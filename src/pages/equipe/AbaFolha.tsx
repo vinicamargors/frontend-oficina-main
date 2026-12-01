@@ -60,7 +60,7 @@ export function AbaFolha({
         </div>
         <ul aria-label="Folha do mês" className="divide-y divide-line">
           {ativos.map((u) => {
-            const temSalario = Boolean(u.salario_base && u.salario_base > 0);
+            const temSalario = u.salario_base != null;
             const comissoes = 0; // Sem comissões fictícias
             const vales = (u.vale_transporte || 0) + (u.vale_refeicao || 0);
             const liquido = totalFolhaColaborador(u);

@@ -119,6 +119,7 @@ function paginar<T extends object>(todos: T[], q: URLSearchParams, campos: strin
 
 const GET: Array<[RegExp, Handler]> = [
   [/^\/usuarios\/me$/, ({ req }) => usuarioPorId(usuarioDoToken(req.headers()['authorization']) ?? '') ?? perfilDoCargo('DONO')],
+  [/^\/formas-pagamento\/?$/, () => ['PIX', 'Cartão de Crédito', 'Cartão de Débito', 'Dinheiro', 'Boleto / Faturado', 'TED / Transferência']],
   [/^\/empresas\/?$/, () => [empresa]],
   [/^\/empresas\/[^/]+\/configuracoes$/, () => configuracoesEmpresa],
   [/^\/usuarios\/[^/]+\/equipe$/, ({ cenario }) => listaUsuarios(cenario)],

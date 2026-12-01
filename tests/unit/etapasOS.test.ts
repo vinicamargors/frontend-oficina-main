@@ -31,7 +31,7 @@ describe('mensagemEtapa', () => {
 
 describe('FORMAS_PAGAMENTO', () => {
   it('mantém as strings enviadas ao backend', () => {
-    expect(FORMAS_PAGAMENTO).toEqual(['PIX', 'Cartão de Crédito', 'Cartão de Débito', 'Dinheiro', 'Boleto / Faturado']);
+    expect(FORMAS_PAGAMENTO).toEqual(['PIX', 'Cartão de Crédito', 'Cartão de Débito', 'Dinheiro', 'Boleto / Faturado', 'TED / Transferência']);
   });
 });
 

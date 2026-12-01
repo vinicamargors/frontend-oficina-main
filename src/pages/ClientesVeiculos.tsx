@@ -837,6 +837,7 @@ export function ClientesVeiculos({
                   name="nome"
                   type="text"
                   required
+                  maxLength={150}
                   autoComplete="name"
                   value={cliNome}
                   onChange={(e) => setCliNome(e.target.value)}
@@ -851,6 +852,7 @@ export function ClientesVeiculos({
                   type="tel"
                   inputMode="tel"
                   required
+                  maxLength={20}
                   autoComplete="tel"
                   value={cliTelefone}
                   onChange={(e) => setCliTelefone(e.target.value)}
@@ -863,6 +865,7 @@ export function ClientesVeiculos({
                   id="cli-cpf-cnpj"
                   name="cpf_cnpj"
                   type="text"
+                  maxLength={20}
                   autoCorrect="off"
                   autoCapitalize="off"
                   spellCheck={false}
@@ -877,6 +880,7 @@ export function ClientesVeiculos({
                   id="cli-endereco"
                   name="endereco"
                   type="text"
+                  maxLength={300}
                   autoComplete="street-address"
                   value={cliEndereco}
                   onChange={(e) => setCliEndereco(e.target.value)}
@@ -995,6 +999,7 @@ export function ClientesVeiculos({
                             id={`modelo-${rasc.tempId}`}
                             name={`modelo_${idx}`}
                             type="text"
+                            maxLength={100}
                             value={rasc.modelo}
                             onChange={(e) => atualizarRascunhoVeiculo(rasc.tempId, { modelo: e.target.value })}
                             placeholder="Ex: Onix 1.0 Turbo"
@@ -1008,6 +1013,7 @@ export function ClientesVeiculos({
                             id={`marca-${rasc.tempId}`}
                             name={`marca_${idx}`}
                             type="text"
+                            maxLength={50}
                             value={rasc.marca}
                             onChange={(e) => atualizarRascunhoVeiculo(rasc.tempId, { marca: e.target.value })}
                             placeholder="Ex: Chevrolet"
@@ -1021,6 +1027,7 @@ export function ClientesVeiculos({
                             id={`cor-${rasc.tempId}`}
                             name={`cor_${idx}`}
                             type="text"
+                            maxLength={30}
                             value={rasc.cor}
                             onChange={(e) => atualizarRascunhoVeiculo(rasc.tempId, { cor: e.target.value })}
                             placeholder="Prata"
@@ -1130,6 +1137,7 @@ export function ClientesVeiculos({
                   name="modelo"
                   type="text"
                   required
+                  maxLength={100}
                   value={editVeiModelo}
                   onChange={(e) => setEditVeiModelo(e.target.value)}
                   className={CLASSE_CAMPO}
@@ -1142,6 +1150,7 @@ export function ClientesVeiculos({
                   id="edit-vei-marca"
                   name="marca"
                   type="text"
+                  maxLength={50}
                   value={editVeiMarca}
                   onChange={(e) => setEditVeiMarca(e.target.value)}
                   className={CLASSE_CAMPO}
@@ -1154,6 +1163,7 @@ export function ClientesVeiculos({
                   id="edit-vei-cor"
                   name="cor"
                   type="text"
+                  maxLength={30}
                   value={editVeiCor}
                   onChange={(e) => setEditVeiCor(e.target.value)}
                   className={CLASSE_CAMPO}

@@ -419,6 +419,10 @@ export function Estoque({ empresaId }: EstoqueProps) {
     e.preventDefault();
     if (!itemParaAjuste) return;
     const qtd = Math.max(1, parseInt(ajusteQtd, 10) || 1);
+    if (ajusteTipo === 'saida' && qtd > itemParaAjuste.quantidade) {
+      setErro(`Quantidade maior que o saldo disponível (${itemParaAjuste.quantidade} un.).`);
+      return;
+    }
 
     try {
       setAjustando(true);
@@ -870,6 +874,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
             <input
               type="text"
               required
+              maxLength={200}
               value={formNome}
               onChange={(e) => setFormNome(e.target.value)}
               placeholder="Ex: Pastilha de freio dianteira Onix 1.0"
@@ -890,6 +895,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
             <Field rotulo="Código / SKU / cód. de barras">
               <input
                 type="text"
+                maxLength={50}
                 value={formCodigo}
                 onChange={(e) => setFormCodigo(e.target.value)}
                 placeholder="Ex: ONX-7741"
@@ -1010,7 +1016,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
               </div>
               <p className={`text-sm tabular-nums ${saldoDepois < 0 ? 'font-medium text-danger' : 'text-ink-muted'}`}>
                 Saldo depois: {saldoDepois} un.
-                {saldoDepois < 0 && ' · Saldo ficará negativo'}
+                {saldoDepois < 0 && ' · Saldo insuficiente para esta saída'}
               </p>
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <Button variante="secundario" onClick={() => setModalAjusteAberto(false)}>
@@ -1020,10 +1026,11 @@ export function Estoque({ empresaId }: EstoqueProps) {
                   type="submit"
                   variante={ajusteEntrada ? 'primario' : 'perigo'}
                   carregando={ajustando}
+                  disabled={ajustando || (!ajusteEntrada && saldoDepois < 0)}
                 >
                   {ajusteEntrada
                     ? `Confirmar entrada de ${qtdAjuste} un.`
-                    : `Confirmar saída de ${qtdAjuste} un.${saldoDepois < 0 ? ' (saldo negativo)' : ''}`}
+                    : `Confirmar saída de ${qtdAjuste} un.`}
                 </Button>
               </div>
             </form>
@@ -1046,6 +1053,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
                 ref={campoNovaCategoria}
                 type="text"
                 required
+                maxLength={30}
                 value={novaCategoriaNome}
                 onChange={(e) => setNovaCategoriaNome(e.target.value)}
                 placeholder="Ex: Suspensão"

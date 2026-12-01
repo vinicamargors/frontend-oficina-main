@@ -579,15 +579,15 @@ test.describe('menu por teclado e categorias ambíguas', () => {
     await expect(botao).toHaveText(antes!);
   });
 
-  test('saída acima do saldo avisa que o saldo ficará negativo (sem bloquear)', async ({ page }, info) => {
+  test('saída acima do saldo avisa saldo insuficiente e bloqueia confirmação', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
     await abrir(page, tema);
     await menuDe(page, ITEM.nome); // saldo 3
     await page.getByRole('menuitem', { name: /Registrar saída/ }).click();
     const d = page.getByRole('dialog', { name: 'Saída do estoque' });
     await d.getByRole('spinbutton', { name: /Quantidade/ }).fill('5');
-    await expect(d).toContainText('Saldo ficará negativo');
-    const confirmar = d.getByRole('button', { name: /Confirmar saída de 5 un\. \(saldo negativo\)/ });
-    await expect(confirmar).toBeEnabled();
+    await expect(d).toContainText('Saldo insuficiente para esta saída');
+    const confirmar = d.getByRole('button', { name: /Confirmar saída de 5 un\./ });
+    await expect(confirmar).toBeDisabled();
   });
 });

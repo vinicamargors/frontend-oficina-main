@@ -58,7 +58,7 @@ export function LinhaColaborador({
   aoReativar: () => void;
 }) {
   const ativo = u.ativo !== false;
-  const temSalario = Boolean(u.salario_base && u.salario_base > 0);
+  const temSalario = u.salario_base != null;
   const cargo = rotuloCargo(u.cargo);
   const comissao = `${u.comissao_servico_pct ?? comissaoServicoPadrao}% M.O. · ${u.comissao_peca_pct ?? comissaoPecaPadrao}% peças`;
   const salario = temSalario ? (
