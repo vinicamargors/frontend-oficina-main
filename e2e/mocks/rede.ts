@@ -102,6 +102,21 @@ export function urlIgnoradaNoConsole(url: string): boolean {
 // ------------------------------------------------------------------ roteador da API
 type Handler = (ctx: { m: RegExpMatchArray; q: URLSearchParams; cenario: Cenario; req: Request }) => unknown;
 
+/**
+ * Espelha o backend (main 12760f6, core/paginacao.py): `busca` = ILIKE %termo% nos campos (sem tirar acento nem hífen da placa),
+ * ordem por um campo e depois por id, envelope {items,total,skip,limit}.
+ */
+function paginar<T extends object>(todos: T[], q: URLSearchParams, campos: string[], ordem: string) {
+  const norm = (v: unknown) => String(v ?? '').toLowerCase();
+  const busca = (q.get('busca') ?? '').trim().toLowerCase();
+  const lista = todos
+    .filter((i) => !busca || campos.some((c) => norm((i as Record<string, unknown>)[c]).includes(busca)))
+    .sort((a, b) => norm((a as Record<string, unknown>)[ordem]).localeCompare(norm((b as Record<string, unknown>)[ordem])));
+  const skip = Number(q.get('skip') ?? 0);
+  const limit = Number(q.get('limit') ?? 50);
+  return { items: lista.slice(skip, skip + limit), total: lista.length, skip, limit };
+}
+
 const GET: Array<[RegExp, Handler]> = [
   [/^\/usuarios\/me$/, ({ req }) => usuarioPorId(usuarioDoToken(req.headers()['authorization']) ?? '') ?? perfilDoCargo('DONO')],
   [/^\/empresas\/?$/, () => [empresa]],
@@ -111,6 +126,10 @@ const GET: Array<[RegExp, Handler]> = [
   [/^\/dashboards\/[^/]+$/, ({ cenario }) => dashboard(cenario)],
   [/^\/os\/?$/, ({ q, cenario }) => listaOS(cenario, q)],
   [/^\/os\/[^/]+\/([^/]+)\/imprimir$/, ({ m, cenario }) => dossie(cenario, m[1])],
+  [/^\/clientes\/[^/]+\/paginado$/, ({ q, cenario }) => paginar(listaClientes(cenario), q, ['nome', 'telefone', 'cpf_cnpj'], 'nome')],
+  [/^\/veiculos\/[^/]+\/paginado$/, ({ q, cenario }) => paginar(listaVeiculos(cenario).filter((v) => !q.get('cliente_id') || v.cliente_id === q.get('cliente_id')), q, ['placa', 'modelo', 'marca'], 'placa')],
+  [/^\/estoque\/[^/]+\/paginado$/, ({ q, cenario }) => paginar(listaEstoque(cenario, q.get('categoria')).itens, q, ['nome', 'codigo'], 'nome')],
+  [/^\/estoque\/[^/]+\/resumo$/, ({ q, cenario }) => listaEstoque(cenario, q.get('categoria')).stats],
   [/^\/clientes\/[^/]+$/, ({ cenario }) => listaClientes(cenario)],
   [/^\/veiculos\/consulta-placa\/[^/]+$/, () => ({ marca: 'Volkswagen', modelo: 'Gol 1.0', cor: 'Prata', ano: 2014, chassi: '9BWZZZ377VT004251' })],
   [/^\/veiculos\/[^/]+$/, ({ q, cenario }) => listaVeiculos(cenario, q.get('placa'))],

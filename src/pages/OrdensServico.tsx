@@ -151,7 +151,15 @@ export function OrdensServico({
 
   // Dados auxiliares
   const [veiculos, setVeiculos] = useState<Veiculo[]>([]);
-  const [clientes, setClientes] = useState<Cliente[]>([]);
+  // Seletores com busca no servidor: nada de baixar todos os clientes/veículos/peças.
+  // `clientesFiltrados` = resultado da busca atual; `veiculos` = só os do cliente escolhido.
+  const [clientesFiltrados, setClientesFiltrados] = useState<Cliente[]>([]);
+  const [carrosEncontrados, setCarrosEncontrados] = useState<Record<string, Veiculo[]>>({});
+  const [clienteEscolhido, setClienteEscolhido] = useState<Cliente | null>(null);
+  const [totalClientes, setTotalClientes] = useState<number | null>(null);
+  const [buscandoClientes, setBuscandoClientes] = useState(false);
+  const [versaoEstoque, setVersaoEstoque] = useState(0);
+  const [pecasEstoqueFiltradas, setPecasEstoqueFiltradas] = useState<EstoqueItem[]>([]);
   const [estoque, setEstoque] = useState<EstoqueItem[]>([]);
   const [mecanicos, setMecanicos] = useState<Usuario[]>([]);
 
@@ -334,58 +342,67 @@ export function OrdensServico({
     return mapa;
   }, [veiculos]);
 
-  // Busca reativa de clientes (Placa, Nome, CPF ou Telefone)
-  const clientesFiltrados = useMemo(() => {
-    const termoBruto = buscaClienteTexto.trim().toLowerCase();
-    if (!termoBruto) return [];
-    const termoAlfanum = termoBruto.replace(/[^a-z0-9]/g, '');
-    const termoDigitos = termoBruto.replace(/\D/g, '');
-
-    return clientes.filter((c) => {
-      const nomeMatch = (c.nome || '').toLowerCase().includes(termoBruto);
-      const foneBruto = (c.telefone || '').toLowerCase();
-      const foneDigitos = foneBruto.replace(/\D/g, '');
-      const foneMatch =
-        foneBruto.includes(termoBruto) ||
-        (termoDigitos.length >= 2 && foneDigitos.includes(termoDigitos));
-
-      const cpfBruto = (c.cpf_cnpj || '').toLowerCase();
-      const cpfDigitos = cpfBruto.replace(/\D/g, '');
-      const cpfMatch =
-        cpfBruto.includes(termoBruto) ||
-        (termoDigitos.length >= 2 && cpfDigitos.includes(termoDigitos));
-
-      const carrosDoCliente = veiculosPorCliente.get(c.id) || [];
-      const placaOuModeloMatch = carrosDoCliente.some((v) => {
-        const placaRaw = (v.placa || '').toLowerCase();
-        const placaLimpa = placaRaw.replace(/[^a-z0-9]/g, '');
-        const modeloRaw = (v.modelo || '').toLowerCase();
-        return (
-          placaRaw.includes(termoBruto) ||
-          (termoAlfanum.length >= 2 && placaLimpa.includes(termoAlfanum)) ||
-          modeloRaw.includes(termoBruto)
-        );
+  // Busca de clientes no servidor (nome, telefone, CPF) e de veículos (placa, modelo, marca); o dono do veículo
+  // achado entra na lista. Resposta antiga é descartada.
+  const buscaClienteAplicada = useDebouncedValue(buscaClienteTexto, 300);
+  const seqBuscaCliente = useRef(0);
+  useEffect(() => {
+    const termo = buscaClienteAplicada.trim();
+    const minha = ++seqBuscaCliente.current;
+    if (view !== 'nova' || !empresaId || !termo) {
+      setClientesFiltrados([]);
+      setBuscandoClientes(false);
+      return;
+    }
+    setBuscandoClientes(true);
+    Promise.all([
+      api.listarClientesPaginado(empresaId, { busca: termo, limit: 20 }),
+      api.listarVeiculosPaginado(empresaId, { busca: termo, limit: 20 }),
+    ])
+      .then(([cli, vei]) => {
+        if (minha !== seqBuscaCliente.current) return;
+        const lista = [...cli.items];
+        const carros: Record<string, Veiculo[]> = {};
+        for (const v of vei.items) {
+          (carros[v.cliente_id] ||= []).push(v);
+          if (!lista.some((c) => c.id === v.cliente_id)) {
+            lista.push({ id: v.cliente_id, nome: v.clientes?.nome || 'Cliente', telefone: v.clientes?.telefone || '', empresa_id: empresaId });
+          }
+        }
+        setClientesFiltrados(lista);
+        setCarrosEncontrados(carros);
+      })
+      .catch(() => {
+        if (minha === seqBuscaCliente.current) setClientesFiltrados([]);
+      })
+      .finally(() => {
+        if (minha === seqBuscaCliente.current) setBuscandoClientes(false);
       });
+  }, [buscaClienteAplicada, empresaId, view]);
 
-      return nomeMatch || foneMatch || cpfMatch || placaOuModeloMatch;
-    });
-  }, [clientes, veiculosPorCliente, buscaClienteTexto]);
-
-  // Busca reativa de peças do estoque:
-  // 1) Somente quantidade > 0 e diferente de MAO_OBRA
-  // 2) Só aparece quando o usuário começa a digitar (Nome ou SKU/Código)
-  const pecasEstoqueFiltradas = useMemo(() => {
-    const termo = buscaEstoqueTexto.trim().toLowerCase();
-    if (!termo) return [];
-    return estoque.filter((p) => {
-      if (Number(p.quantidade) <= 0 || p.categoria === 'MAO_OBRA') return false;
-      const nomeMatch = (p.nome || '').toLowerCase().includes(termo);
-      const skuLimpo =
-        p.codigo && p.codigo !== 'None' ? String(p.codigo).toLowerCase() : '';
-      const skuMatch = skuLimpo.includes(termo);
-      return nomeMatch || skuMatch;
-    });
-  }, [estoque, buscaEstoqueTexto]);
+  // Peças do estoque achadas no servidor (nome ou código). Só com saldo e sem mão de obra.
+  const buscaEstoqueAplicada = useDebouncedValue(buscaEstoqueTexto, 300);
+  const seqBuscaEstoque = useRef(0);
+  useEffect(() => {
+    const termo = buscaEstoqueAplicada.trim();
+    const minha = ++seqBuscaEstoque.current;
+    if (!empresaId || !termo) {
+      setPecasEstoqueFiltradas([]);
+      return;
+    }
+    api
+      .listarEstoquePaginado(empresaId, { busca: termo, limit: 50 })
+      .then((r) => {
+        if (minha !== seqBuscaEstoque.current) return;
+        const uteis = r.items.filter((p) => Number(p.quantidade) > 0 && p.categoria !== 'MAO_OBRA');
+        setPecasEstoqueFiltradas(uteis);
+        // guarda as peças vistas: o saldo da peça escolhida é conferido nelas
+        setEstoque((prev) => [...prev.filter((p) => !uteis.some((u) => u.id === p.id)), ...uteis]);
+      })
+      .catch(() => {
+        if (minha === seqBuscaEstoque.current) setPecasEstoqueFiltradas([]);
+      });
+  }, [buscaEstoqueAplicada, empresaId, versaoEstoque]);
 
   // Ref: o refresh de token troca o objeto `user`; como dependência reabriria a OS (e perderia o que foi digitado)
   const userRef = useRef(user);
@@ -404,13 +421,10 @@ export function OrdensServico({
       setStatusAutoSave('idle');
 
       try {
-        const [dossieRes, estoqueRes] = await Promise.all([
-          api.obterDossieOS(empresaId, osId),
-          api.listarEstoque(empresaId).catch(() => ({ itens: [], stats: null })),
-        ]);
+        const dossieRes = await api.obterDossieOS(empresaId, osId);
 
         setDossie(dossieRes);
-        setEstoque(estoqueRes.itens || []);
+        setEstoque([]);
         setEditKm(
           dossieRes.ordem.km_atual != null ? String(dossieRes.ordem.km_atual) : ''
         );
@@ -458,14 +472,13 @@ export function OrdensServico({
     setModoVeiculoCliente('DO_CLIENTE');
     setNovaOsKm('');
     setNovaOsProblema('');
+    setVeiculos([]);
+    setClienteEscolhido(null);
+    setClientesFiltrados([]);
     try {
-      const [vList, cList] = await Promise.all([
-        api.listarVeiculos(empresaId),
-        api.listarClientes(empresaId),
-      ]);
-      setVeiculos(vList || []);
-      setClientes(cList || []);
-      if ((cList || []).length === 0) {
+      const { total } = await api.listarClientesPaginado(empresaId, { limit: 1 });
+      setTotalClientes(total);
+      if (total === 0) {
         setModoClienteOS('NOVO_CLIENTE');
         setModoVeiculoCliente('NOVO_VEICULO');
       }
@@ -482,15 +495,20 @@ export function OrdensServico({
     }
   }, [initialOsId, abrirBancadaOS, abrirTelaNovaOS]);
 
-  const handleSelecionarClienteNaLista = (cliente: Cliente) => {
+  const handleSelecionarClienteNaLista = async (cliente: Cliente) => {
     const termoAlfanum = buscaClienteTexto
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9]/g, '');
     setClienteSelecionadoId(cliente.id);
+    setClienteEscolhido(cliente);
     setBuscaClienteTexto('');
 
-    const carrosCliente = veiculosPorCliente.get(cliente.id) || [];
+    const carrosCliente = await api
+      .listarVeiculosPaginado(empresaId, { clienteId: cliente.id, limit: 200 })
+      .then((r) => r.items)
+      .catch(() => [] as Veiculo[]);
+    setVeiculos(carrosCliente);
     if (carrosCliente.length === 0) {
       setModoVeiculoCliente('NOVO_VEICULO');
       setVeiculoSelecionadoId('');
@@ -516,8 +534,9 @@ export function OrdensServico({
     }
   };
 
-  const handleConsultarPlaca = async () => {
-    const limpa = novaPlaca.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const handleConsultarPlaca = async (placaOverride?: string | unknown) => {
+    const origem = typeof placaOverride === 'string' ? placaOverride : novaPlaca;
+    const limpa = origem.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
     if (limpa.length < 7) {
       setAvisoPlaca('Digite os 7 caracteres da placa (ex.: ABC1D23).');
       return;
@@ -860,12 +879,10 @@ export function OrdensServico({
       const qtdLancada = payload.length;
       setItensPendentes([]);
 
-      const [atualizado, estoqueAtualizado] = await Promise.all([
-        api.obterDossieOS(empresaId, selectedOsId),
-        api.listarEstoque(empresaId).catch(() => ({ itens: estoque })),
-      ]);
+      const atualizado = await api.obterDossieOS(empresaId, selectedOsId);
       setDossie(atualizado);
-      setEstoque(estoqueAtualizado.itens || []);
+      setEstoque([]);
+      setVersaoEstoque((v) => v + 1);
       setFeedbackMsg(
         `${qtdLancada} ${
           qtdLancada === 1 ? 'item lançado' : 'itens lançados'
@@ -1075,7 +1092,7 @@ export function OrdensServico({
   useTourDaPagina(TOUR_BANCADA, view === 'bancada' && !loadingDossie && !!dossie);
 
   if (view === 'nova') {
-    const clienteSelecionado = clientes.find((c) => c.id === clienteSelecionadoId);
+    const clienteSelecionado = clienteEscolhido?.id === clienteSelecionadoId ? clienteEscolhido : undefined;
     const carrosDoClienteSelecionado = clienteSelecionadoId
       ? veiculosPorCliente.get(clienteSelecionadoId) || []
       : [];
@@ -1135,7 +1152,7 @@ export function OrdensServico({
                       : 'bg-surface text-ink-muted hover:bg-muted'
                   }`}
                 >
-                  Buscar cliente ({clientes.length})
+                  Buscar cliente{totalClientes != null ? ` (${totalClientes})` : ''}
                 </button>
                 <button
                   type="button"
@@ -1192,7 +1209,9 @@ export function OrdensServico({
                     aria-label="Clientes encontrados"
                     className="bg-surface rounded-xl shadow-card ring-1 ring-line divide-y divide-line max-h-72 overflow-y-auto"
                   >
-                    {clientesFiltrados.length === 0 ? (
+                    {buscandoClientes && clientesFiltrados.length === 0 ? (
+                      <div className="p-4 text-sm text-ink-muted">Buscando…</div>
+                    ) : clientesFiltrados.length === 0 ? (
                       <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <span className="text-sm text-ink-muted">
                           Nenhum cliente encontrado para &ldquo;{buscaClienteTexto}&rdquo;.
@@ -1211,7 +1230,7 @@ export function OrdensServico({
                       </div>
                     ) : (
                       clientesFiltrados.slice(0, 40).map((cli) => {
-                        const carrosCli = veiculosPorCliente.get(cli.id) || [];
+                        const carrosCli = carrosEncontrados[cli.id] || [];
                         const resumoCarros =
                           carrosCli.length > 0
                             ? carrosCli
@@ -1222,7 +1241,7 @@ export function OrdensServico({
                                     })`
                                 )
                                 .join(' • ')
-                            : 'Nenhum veículo vinculado ainda';
+                            : 'ver ao escolher';
 
                         return (
                           <button
@@ -1481,7 +1500,15 @@ export function OrdensServico({
                         autoCapitalize="characters"
                         spellCheck={false}
                         value={novaPlaca}
-                        onChange={(e) => setNovaPlaca(e.target.value.toUpperCase())}
+                        onChange={(e) => {
+                          const valor = e.target.value.toUpperCase();
+                          const limpaAntes = novaPlaca.replace(/[^a-zA-Z0-9]/g, '');
+                          const limpaDepois = valor.replace(/[^a-zA-Z0-9]/g, '');
+                          setNovaPlaca(valor);
+                          if (limpaDepois.length === 7 && limpaDepois !== limpaAntes) {
+                            void handleConsultarPlaca(valor);
+                          }
+                        }}
                         placeholder="ABC1D23…"
                         className={`${CLASSE_CAMPO} font-mono font-semibold uppercase tracking-widest`}
                       />

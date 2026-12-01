@@ -1,5 +1,5 @@
 import { ChevronDown, ClipboardList, Edit2, MessageCircle, Plus } from 'lucide-react';
-import type { Cliente, UltimaOS, Veiculo } from '../../types';
+import type { Cliente, Veiculo } from '../../types';
 import { Badge, Button, PlateChip, formatarPlaca } from '../../components/ui';
 import { AcoesVeiculo } from './AcoesVeiculo';
 import { MenuAcoes } from './MenuAcoes';
@@ -12,8 +12,6 @@ import { montarLinkWhatsApp } from './auxiliares';
 export function LinhaCliente({
   cliente,
   carros,
-  osPorVeiculo,
-  totalOS,
   expandido,
   aoAlternar,
   aoEditar,
@@ -24,9 +22,8 @@ export function LinhaCliente({
   aoAbrirOS,
 }: {
   cliente: Cliente;
-  carros: Veiculo[];
-  osPorVeiculo: Record<string, UltimaOS[]>;
-  totalOS: number;
+  /** `undefined` = ainda não carregados (a lista paginada não traz os veículos; eles vêm ao abrir a linha). */
+  carros?: Veiculo[];
   expandido: boolean;
   aoAlternar: () => void;
   aoEditar: () => void;
@@ -38,7 +35,8 @@ export function LinhaCliente({
 }) {
   const zapUrl = montarLinkWhatsApp(cliente.telefone, cliente.nome);
   const idDetalhe = `cliente-${cliente.id}-detalhe`;
-  const qtd = `${carros.length} ${carros.length === 1 ? 'veículo' : 'veículos'}`;
+  const lista = carros ?? [];
+  const qtd = carros ? `${carros.length} ${carros.length === 1 ? 'veículo' : 'veículos'}` : null;
   const detalhes = [cliente.cpf_cnpj, cliente.endereco].filter(Boolean).join(' · ');
 
   return (
@@ -59,19 +57,19 @@ export function LinhaCliente({
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium text-ink">{cliente.nome}</span>
             <span className="mt-0.5 block truncate text-xs tabular-nums text-ink-muted">
-              {cliente.telefone || 'Sem fone'} · {qtd}
+              {[cliente.telefone || 'Sem fone', qtd].filter(Boolean).join(' · ')}
             </span>
-            {carros.length > 0 && (
+            {lista.length > 0 && (
               <span className="mt-0.5 block truncate font-mono text-xs tracking-wide text-ink-muted lg:hidden">
-                {carros.map((v) => formatarPlaca(v.placa)).join(' · ')}
+                {lista.map((v) => formatarPlaca(v.placa)).join(' · ')}
               </span>
             )}
           </span>
           <span className="hidden shrink-0 items-center gap-2 lg:flex">
-            {carros.slice(0, 2).map((v) => (
+            {lista.slice(0, 2).map((v) => (
               <PlateChip key={v.id} placa={v.placa} />
             ))}
-            {carros.length > 2 && <Badge>+{carros.length - 2}</Badge>}
+            {lista.length > 2 && <Badge>+{lista.length - 2}</Badge>}
           </span>
         </button>
 
@@ -92,7 +90,7 @@ export function LinhaCliente({
           itens={[
             { rotulo: 'Editar ficha', icone: Edit2, aoClicar: aoEditar },
             { rotulo: 'Adicionar veículo', icone: Plus, aoClicar: aoAdicionarVeiculo },
-            { rotulo: `Histórico de OS (${totalOS})`, icone: ClipboardList, aoClicar: aoHistorico },
+            { rotulo: 'Histórico de OS', icone: ClipboardList, aoClicar: aoHistorico },
           ]}
         />
       </div>
@@ -100,7 +98,9 @@ export function LinhaCliente({
       {expandido && (
         <div id={idDetalhe} className="pb-3 pl-4 pr-2 lg:pl-11">
           {detalhes && <p className="pb-2 text-xs text-ink-muted">{detalhes}</p>}
-          {carros.length === 0 ? (
+          {!carros ? (
+            <p className="border-t border-line py-3 text-sm text-ink-subtle">Carregando veículos…</p>
+          ) : carros.length === 0 ? (
             <p className="border-t border-line py-3 text-sm text-ink-subtle">Sem veículo vinculado.</p>
           ) : (
             <ul aria-label={`Veículos de ${cliente.nome}`} className="divide-y divide-line border-t border-line">
@@ -119,7 +119,6 @@ export function LinhaCliente({
                     </div>
                     <AcoesVeiculo
                       placa={v.placa}
-                      qtdOS={(osPorVeiculo[v.id] || []).length}
                       aoHistorico={() => aoHistoricoVeiculo(v)}
                       aoEditar={() => aoEditarVeiculo(v)}
                       aoAbrirOS={() => aoAbrirOS(v)}

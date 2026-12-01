@@ -218,6 +218,13 @@ test.describe('ações da peça', () => {
     expect(await ultimaEscrita(page)).toBeUndefined();
     await expect(lista(page).getByRole('listitem')).toHaveCount(estoque.length);
 
+    // o servidor devolve a lista sem a peça depois do DELETE
+    let apagou = false;
+    await page.route(/\/api\/v1\/estoque\/[^/]+\/paginado/, async (route) => {
+      const sobra = estoque.filter((e) => !apagou || e.id !== ITEM.id);
+      await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ items: sobra, total: sobra.length, skip: 0, limit: 50 }) });
+    });
+    page.on('request', (r) => { if (r.method() === 'DELETE') apagou = true; });
     await menuDe(page, ITEM.nome);
     await page.getByRole('menuitem', { name: /Excluir peça/ }).click();
     await d.getByRole('button', { name: 'Excluir peça' }).click();
@@ -497,14 +504,13 @@ test.describe('menu por teclado e categorias ambíguas', () => {
   test('saldo zero: setas e Home/End pulam "Registrar saída" desabilitado', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
     await simularBackend(page, 'cheio');
-    await page.route('**/api/v1/estoque/*', async (route) => {
-      if (route.request().method() !== 'GET') return route.fallback();
-      const itens = [{ ...estoque[0], quantidade: 0 }];
+    await page.route('**/api/v1/estoque/*/paginado*', async (route) => {
+      const items = [{ ...estoque[0], quantidade: 0 }];
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         headers: { 'access-control-allow-origin': '*' },
-        body: JSON.stringify({ itens, stats: { total_itens: 1, estoque_baixo: 1, valor_total_custo: 0, valor_total_venda: 0 } }),
+        body: JSON.stringify({ items, total: 1, skip: 0, limit: 50 }),
       });
     });
     await entrarComo(page, 'DONO', tema);
@@ -529,17 +535,18 @@ test.describe('menu por teclado e categorias ambíguas', () => {
   test('ELETRICA e ELÉTRICA no mesmo estoque: chips e opções distinguíveis; criar "elétrica" não duplica', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
     await simularBackend(page, 'cheio');
-    await page.route('**/api/v1/estoque/*', async (route) => {
-      if (route.request().method() !== 'GET') return route.fallback();
-      const itens = [
+    await page.route('**/api/v1/estoque/*/paginado*', async (route) => {
+      const todos = [
         { ...estoque[11], categoria: 'ELETRICA' },
         { ...estoque[12], categoria: 'ELÉTRICA' },
       ];
+      const cat = new URL(route.request().url()).searchParams.get('categoria');
+      const items = cat ? todos.filter((i) => i.categoria === cat) : todos;
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         headers: { 'access-control-allow-origin': '*' },
-        body: JSON.stringify({ itens, stats: { total_itens: 2, estoque_baixo: 0, valor_total_custo: 0, valor_total_venda: 0 } }),
+        body: JSON.stringify({ items, total: items.length, skip: 0, limit: 50 }),
       });
     });
     await page.route('**/api/v1/estoque/*/categorias', (route) =>

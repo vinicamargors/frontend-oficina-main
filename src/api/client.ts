@@ -9,7 +9,8 @@ import {
   Empresa,
   EstoqueCreateInput,
   EstoqueItem,
-  EstoqueListResponse,
+  EstoqueResumo,
+  Paginado,
   EstoqueUpdateInput,
   FinanceiroResponse,
   InteligenciaFinanceiraResponse,
@@ -137,6 +138,21 @@ const post = <T>(path: string, corpo: unknown) =>
 const put = <T>(path: string, corpo: unknown) =>
   request<T>(path, { method: 'PUT', body: JSON.stringify(corpo) });
 
+export const ITENS_POR_PAGINA_LISTA = 50;
+export interface ParamsPagina {
+  busca?: string;
+  skip?: number;
+  limit?: number;
+}
+function paramsPagina(p: ParamsPagina, extras: Record<string, string | undefined> = {}): string {
+  const q = new URLSearchParams();
+  if (p.busca?.trim()) q.set('busca', p.busca.trim());
+  for (const [k, v] of Object.entries(extras)) if (v) q.set(k, v);
+  q.set('skip', String(p.skip ?? 0));
+  q.set('limit', String(p.limit ?? ITENS_POR_PAGINA_LISTA));
+  return q.toString();
+}
+
 export type OrdenacaoOS = 'data_desc' | 'data_asc' | 'valor_desc' | 'valor_asc';
 
 export const api = {
@@ -210,15 +226,23 @@ export const api = {
     }),
 
   // Clientes & Veículos & Estoque
-  listarClientes: (empresaId: string) => request<Cliente[]>(`/clientes/${empresaId}`),
+  // Listas paginadas no servidor (50 por página): busca, total e ordem vêm de lá
+  listarClientesPaginado: (empresaId: string, p: ParamsPagina = {}) =>
+    request<Paginado<Cliente>>(`/clientes/${empresaId}/paginado?${paramsPagina(p)}`),
+
+  listarVeiculosPaginado: (empresaId: string, p: ParamsPagina & { clienteId?: string } = {}) =>
+    request<Paginado<Veiculo>>(`/veiculos/${empresaId}/paginado?${paramsPagina(p, { cliente_id: p.clienteId })}`),
+
+  listarEstoquePaginado: (empresaId: string, p: ParamsPagina & { categoria?: string } = {}) =>
+    request<Paginado<EstoqueItem>>(`/estoque/${empresaId}/paginado?${paramsPagina(p, { categoria: p.categoria })}`),
+
+  obterResumoEstoque: (empresaId: string, categoria?: string) =>
+    request<EstoqueResumo>(`/estoque/${empresaId}/resumo${categoria ? `?categoria=${encodeURIComponent(categoria)}` : ''}`),
 
   criarCliente: (dados: ClienteCreateInput) => post<Cliente>('/clientes/', dados),
 
   atualizarCliente: (empresaId: string, clienteId: string, dados: ClienteUpdateInput) =>
     put<Cliente>(`/clientes/${empresaId}/${clienteId}`, dados),
-
-  listarVeiculos: (empresaId: string, placa?: string) =>
-    request<Veiculo[]>(`/veiculos/${empresaId}${placa ? `?placa=${encodeURIComponent(placa)}` : ''}`),
 
   criarVeiculo: (dados: VeiculoCreateInput) =>
     post<Veiculo>('/veiculos/', { ...dados, placa: dados.placa.toUpperCase().trim() }),
@@ -243,11 +267,6 @@ export const api = {
   consultarPlaca: (placa: string) =>
     request<ConsultaPlacaResponse>(
       `/veiculos/consulta-placa/${encodeURIComponent(placa.replace(/[^a-zA-Z0-9]/g, '').toUpperCase())}`
-    ),
-
-  listarEstoque: (empresaId: string, categoria?: string) =>
-    request<EstoqueListResponse>(
-      `/estoque/${empresaId}${categoria ? `?categoria=${encodeURIComponent(categoria)}` : ''}`
     ),
 
   // Categorias da oficina (servidor): padrão + criadas + as que os itens usam
