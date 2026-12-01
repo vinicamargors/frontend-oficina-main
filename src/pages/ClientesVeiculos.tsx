@@ -394,8 +394,9 @@ export function ClientesVeiculos({
     setErro('');
   };
 
-  const handleConsultarPlacaEdit = async () => {
-    const limpa = editVeiPlaca.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const handleConsultarPlacaEdit = async (placaOverride?: string | unknown) => {
+    const origem = typeof placaOverride === 'string' ? placaOverride : editVeiPlaca;
+    const limpa = origem.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
     if (limpa.length < 7) {
       setMsgPlacaEdit('Digite os 7 caracteres da placa.');
       return;
@@ -968,7 +969,15 @@ export function ClientesVeiculos({
                             spellCheck={false}
                             maxLength={8}
                             value={rasc.placa}
-                            onChange={(e) => atualizarRascunhoVeiculo(rasc.tempId, { placa: e.target.value.toUpperCase() })}
+                            onChange={(e) => {
+                              const valor = e.target.value.toUpperCase();
+                              const limpaAntes = rasc.placa.replace(/[^a-zA-Z0-9]/g, '');
+                              const limpaDepois = valor.replace(/[^a-zA-Z0-9]/g, '');
+                              atualizarRascunhoVeiculo(rasc.tempId, { placa: valor });
+                              if (limpaDepois.length === 7 && limpaDepois !== limpaAntes) {
+                                void consultarPlacaNoRascunho(rasc.tempId, valor);
+                              }
+                            }}
                             placeholder="ABC1D23"
                             className={`${CLASSE_CAMPO} font-mono uppercase`}
                           />
@@ -1095,7 +1104,15 @@ export function ClientesVeiculos({
                   spellCheck={false}
                   maxLength={8}
                   value={editVeiPlaca}
-                  onChange={(e) => setEditVeiPlaca(e.target.value.toUpperCase())}
+                  onChange={(e) => {
+                    const valor = e.target.value.toUpperCase();
+                    const limpaAntes = editVeiPlaca.replace(/[^a-zA-Z0-9]/g, '');
+                    const limpaDepois = valor.replace(/[^a-zA-Z0-9]/g, '');
+                    setEditVeiPlaca(valor);
+                    if (limpaDepois.length === 7 && limpaDepois !== limpaAntes) {
+                      void handleConsultarPlacaEdit(valor);
+                    }
+                  }}
                   className={`${CLASSE_CAMPO} font-mono uppercase`}
                 />
                 {botaoPlaca(buscandoPlacaEdit, handleConsultarPlacaEdit)}

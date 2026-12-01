@@ -534,8 +534,9 @@ export function OrdensServico({
     }
   };
 
-  const handleConsultarPlaca = async () => {
-    const limpa = novaPlaca.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const handleConsultarPlaca = async (placaOverride?: string | unknown) => {
+    const origem = typeof placaOverride === 'string' ? placaOverride : novaPlaca;
+    const limpa = origem.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
     if (limpa.length < 7) {
       setAvisoPlaca('Digite os 7 caracteres da placa (ex.: ABC1D23).');
       return;
@@ -1499,7 +1500,15 @@ export function OrdensServico({
                         autoCapitalize="characters"
                         spellCheck={false}
                         value={novaPlaca}
-                        onChange={(e) => setNovaPlaca(e.target.value.toUpperCase())}
+                        onChange={(e) => {
+                          const valor = e.target.value.toUpperCase();
+                          const limpaAntes = novaPlaca.replace(/[^a-zA-Z0-9]/g, '');
+                          const limpaDepois = valor.replace(/[^a-zA-Z0-9]/g, '');
+                          setNovaPlaca(valor);
+                          if (limpaDepois.length === 7 && limpaDepois !== limpaAntes) {
+                            void handleConsultarPlaca(valor);
+                          }
+                        }}
                         placeholder="ABC1D23…"
                         className={`${CLASSE_CAMPO} font-mono font-semibold uppercase tracking-widest`}
                       />
