@@ -1,9 +1,10 @@
 import { formatBRL } from '../lib/format';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { api } from '../api/client';
+import { api, ITENS_POR_PAGINA_LISTA } from '../api/client';
+import { useDebouncedValue } from '../lib/useDebouncedValue';
 import { hojeLocalISO } from '../lib/data';
 import { useAuth } from '../context/AuthContext';
-import { EstoqueItem, EstoqueCreateInput, EstoqueUpdateInput } from '../types';
+import { EstoqueItem, EstoqueCreateInput, EstoqueUpdateInput, EstoqueResumo } from '../types';
 import {
   Package,
   AlertTriangle,
@@ -106,7 +107,12 @@ export function Estoque({ empresaId }: EstoqueProps) {
   const canSeeFinanceiro =
     user?.cargo === 'DONO' || user?.cargo === 'FINANCEIRO' || user?.cargo === 'master';
 
+  // Só a página atual vem do servidor; os totais dos indicadores vêm de /resumo (a oficina toda, sem filtro).
   const [itens, setItens] = useState<EstoqueItem[]>([]);
+  const [totalFiltrado, setTotalFiltrado] = useState(0);
+  const [pagina, setPagina] = useState(1);
+  const [resumo, setResumo] = useState<EstoqueResumo | null>(null);
+  const [categoriasFalhou, setCategoriasFalhou] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [sucessoMsg, setSucessoMsg] = useState<string | null>(null);
@@ -115,6 +121,9 @@ export function Estoque({ empresaId }: EstoqueProps) {
   const [busca, setBusca] = useState('');
   const [categoriaAtiva, setCategoriaAtiva] = useState<string>('TODAS');
   const [apenasEstoqueBaixo, setApenasEstoqueBaixo] = useState(false);
+  const buscaAplicada = useDebouncedValue(busca, 300);
+  const seqLista = useRef(0);
+  const primeiraCarga = useRef(true);
 
   // Categorias Customizáveis da Oficina
   // Vem do servidor (padrão + criadas + as que os itens usam); o servidor guarda, não o navegador
@@ -125,6 +134,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
   const [novaCategoriaNome, setNovaCategoriaNome] = useState('');
   // Categoria com itens aguardando confirmação para reclassificar e excluir
   const [categoriaParaExcluir, setCategoriaParaExcluir] = useState<string | null>(null);
+  const [qtdCategoriaParaExcluir, setQtdCategoriaParaExcluir] = useState(0);
   // Saída pendente de confirmação ("Descartar alterações?") quando o formulário da peça tem dados não salvos
   const [saidaPendente, setSaidaPendente] = useState<(() => void) | null>(null);
 
@@ -157,34 +167,96 @@ export function Estoque({ empresaId }: EstoqueProps) {
   const [itemParaExcluir, setItemParaExcluir] = useState<EstoqueItem | null>(null);
   const [excluindo, setExcluindo] = useState(false);
 
-  // Carrega Estoque
-  const carregarEstoque = useCallback(async () => {
+  // Todas as páginas do filtro (200 por vez): só para o CSV e para o filtro "Crítico", que o servidor não tem.
+  const buscarTodos = useCallback(async (termo: string = buscaAplicada): Promise<EstoqueItem[]> => {
+    const todos: EstoqueItem[] = [];
+    for (let skip = 0; ; skip += 200) {
+      const r = await api.listarEstoquePaginado(empresaId, {
+        categoria: categoriaAtiva !== 'TODAS' ? categoriaAtiva : undefined,
+        busca: termo,
+        skip,
+        limit: 200,
+      });
+      todos.push(...r.items);
+      if (todos.length >= r.total || r.items.length === 0) return todos;
+    }
+  }, [empresaId, categoriaAtiva, buscaAplicada]);
+
+  const carregarResumo = useCallback(async () => {
     try {
-      setCarregando(true);
-      setErro(null);
-      // Separadas: se só as categorias falharem, as peças continuam na tela (e as categorias saem das próprias peças)
-      const [res, cats] = await Promise.all([
-        api.listarEstoque(empresaId),
-        api.listarCategoriasEstoque(empresaId).catch(() => null),
-      ]);
-      setItens(res.itens || []);
-      if (cats) {
-        setCategoriasCustom(await migrarCategoriasLegadas(empresaId, cats));
-      } else {
-        setCategoriasCustom(Array.from(new Set((res.itens || []).map((i) => (i.categoria || 'PECAS').toUpperCase()))));
-        setErro('Não foi possível carregar as categorias agora; mostrando só as que as peças já usam. Recarregue a página para tentar de novo.');
-      }
-    } catch (e) {
-      const err = e as Error;
-      setErro(err.message || 'Erro ao carregar lista de estoque.');
-    } finally {
-      setCarregando(false);
+      setResumo(await api.obterResumoEstoque(empresaId));
+    } catch {
+      // os indicadores são acessório: a lista mostra o erro de verdade
     }
   }, [empresaId]);
 
+  const carregarLista = useCallback(async () => {
+    const minha = ++seqLista.current;
+    try {
+      if (primeiraCarga.current) setCarregando(true);
+      setErro(null);
+      const skip = (pagina - 1) * ITENS_POR_PAGINA_LISTA;
+      let items: EstoqueItem[];
+      let total: number;
+      if (apenasEstoqueBaixo) {
+        const criticos = (await buscarTodos()).filter((i) => (i.quantidade ?? 0) <= (i.minimo_alerta ?? 5));
+        items = criticos.slice(skip, skip + ITENS_POR_PAGINA_LISTA);
+        total = criticos.length;
+      } else {
+        const r = await api.listarEstoquePaginado(empresaId, {
+          categoria: categoriaAtiva !== 'TODAS' ? categoriaAtiva : undefined,
+          busca: buscaAplicada,
+          skip,
+          limit: ITENS_POR_PAGINA_LISTA,
+        });
+        items = r.items;
+        total = r.total;
+      }
+      if (minha !== seqLista.current) return;
+      setItens(items);
+      setTotalFiltrado(total);
+    } catch (e) {
+      if (minha !== seqLista.current) return;
+      setErro((e as Error).message || 'Erro ao carregar lista de estoque.');
+    } finally {
+      if (minha === seqLista.current) {
+        primeiraCarga.current = false;
+        setCarregando(false);
+      }
+    }
+  }, [empresaId, categoriaAtiva, apenasEstoqueBaixo, buscaAplicada, pagina, buscarTodos]);
+
   useEffect(() => {
-    carregarEstoque();
-  }, [carregarEstoque]);
+    carregarLista();
+  }, [carregarLista]);
+
+  useEffect(() => {
+    carregarResumo();
+  }, [carregarResumo]);
+
+  // Filtro novo volta para a primeira página
+  useEffect(() => {
+    setPagina(1);
+  }, [categoriaAtiva, apenasEstoqueBaixo, buscaAplicada]);
+
+  // Categorias (separadas das peças: se falharem, as peças continuam na tela)
+  useEffect(() => {
+    api
+      .listarCategoriasEstoque(empresaId)
+      .then(async (cats) => setCategoriasCustom(await migrarCategoriasLegadas(empresaId, cats)))
+      .catch(() => {
+        setCategoriasFalhou(true);
+        setErro('Não foi possível carregar as categorias agora; mostrando só as que as peças já usam. Recarregue a página para tentar de novo.');
+      });
+  }, [empresaId]);
+
+  // Sem as categorias do servidor, os chips saem das peças que estão na tela
+  useEffect(() => {
+    if (!categoriasFalhou) return;
+    setCategoriasCustom((prev) => Array.from(new Set([...prev, ...itens.map((i) => (i.categoria || 'PECAS').toUpperCase())])));
+  }, [categoriasFalhou, itens]);
+
+  const recarregar = () => Promise.all([carregarLista(), carregarResumo()]);
 
   const dispararFeedback = (msg: string) => {
     setSucessoMsg(msg);
@@ -223,14 +295,14 @@ export function Estoque({ empresaId }: EstoqueProps) {
   };
 
   const handleExcluirCategoria = async (catNome: string, confirmado = false) => {
-    const itensUsando = itens.filter(
-      (i) => (i.categoria || '').toUpperCase() === catNome.toUpperCase()
-    );
-
     // Com itens, pede confirmação na própria folha; o servidor move os itens para "Diversos" e remove a categoria
-    if (itensUsando.length > 0 && !confirmado) {
-      setCategoriaParaExcluir(catNome);
-      return;
+    if (!confirmado) {
+      const usando = await api.obterResumoEstoque(empresaId, catNome).then((r) => r.total_itens).catch(() => 1);
+      if (usando > 0) {
+        setQtdCategoriaParaExcluir(usando);
+        setCategoriaParaExcluir(catNome);
+        return;
+      }
     }
     setCategoriaParaExcluir(null);
     setErro(null);
@@ -238,7 +310,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
     try {
       await api.excluirCategoriaEstoque(empresaId, catNome);
       // Sem recarregar a página toda (isso desmonta a folha e o foco se perde): o servidor já moveu os itens para DIVERSOS
-      setItens((prev) => prev.map((i) => ((i.categoria || '').toUpperCase() === catNome.toUpperCase() ? { ...i, categoria: 'DIVERSOS' } : i)));
+      void recarregar();
       setCategoriasCustom((prev) => Array.from(new Set([...prev.filter((c) => c !== catNome), 'DIVERSOS'])));
       requestAnimationFrame(() => campoNovaCategoria.current?.focus());
     } catch (err) {
@@ -307,6 +379,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
         };
         const atualizado = await api.atualizarItemEstoque(empresaId, itemEmEdicao.id, payload);
         setItens((prev) => prev.map((i) => (i.id === atualizado.id ? atualizado : i)));
+        void carregarResumo();
         dispararFeedback(`Item "${atualizado.nome}" atualizado com sucesso!`);
       } else {
         const payload: EstoqueCreateInput = {
@@ -320,7 +393,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
           empresa_id: empresaId,
         };
         const criado = await api.criarItemEstoque(payload);
-        setItens((prev) => [criado, ...prev]);
+        void recarregar();
         dispararFeedback(`"${criado.nome}" cadastrado com sucesso!`);
       }
 
@@ -352,6 +425,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
       setErro(null);
       const atualizado = await api.ajustarEstoque(empresaId, itemParaAjuste.id, ajusteTipo, qtd);
       setItens((prev) => prev.map((i) => (i.id === atualizado.id ? atualizado : i)));
+      void carregarResumo();
       dispararFeedback(
         `${ajusteTipo === 'entrada' ? 'Entrada de' : 'Saída de'} ${qtd} un. em "${
           itemParaAjuste.nome
@@ -372,7 +446,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
     try {
       setExcluindo(true);
       await api.deletarItemEstoque(empresaId, itemParaExcluir.id);
-      setItens((prev) => prev.filter((i) => i.id !== itemParaExcluir.id));
+      void recarregar();
       dispararFeedback(`"${itemParaExcluir.nome}" foi removido do estoque.`);
       setItemParaExcluir(null);
     } catch (e) {
@@ -384,12 +458,22 @@ export function Estoque({ empresaId }: EstoqueProps) {
   };
 
   // Exportação CSV compatível com Excel (UTF-8 com BOM e ponto e vírgula)
-  const handleExportarCsv = () => {
+  const handleExportarCsv = async () => {
+    setErro(null);
+    let itensFiltrados: EstoqueItem[];
+    try {
+      // O arquivo leva tudo do filtro atual, não só a página que está na tela
+      itensFiltrados = apenasEstoqueBaixo
+        ? (await buscarTodos(busca)).filter((i) => (i.quantidade ?? 0) <= (i.minimo_alerta ?? 5))
+        : await buscarTodos(busca);
+    } catch (e) {
+      setErro((e as Error).message || 'Não foi possível gerar o arquivo agora.');
+      return;
+    }
     if (itensFiltrados.length === 0) {
       setErro('Não há itens para exportar no filtro atual.');
       return;
     }
-    setErro(null);
 
     const cabecalho = canSeeFinanceiro
       ? [
@@ -451,65 +535,18 @@ export function Estoque({ empresaId }: EstoqueProps) {
     dispararFeedback('Arquivo CSV gerado e baixado com sucesso!');
   };
 
-  // Filtragem Reativa Instantânea
-  const itensFiltrados = useMemo(() => {
-    let lista = itens;
-
-    if (categoriaAtiva !== 'TODAS') {
-      lista = lista.filter(
-        (i) => (i.categoria || 'PECAS').toUpperCase() === categoriaAtiva.toUpperCase()
-      );
-    }
-
-    if (apenasEstoqueBaixo) {
-      lista = lista.filter((i) => (i.quantidade ?? 0) <= (i.minimo_alerta ?? 5));
-    }
-
-    if (busca.trim()) {
-      const q = busca.toLowerCase().trim();
-      lista = lista.filter(
-        (i) =>
-          i.nome.toLowerCase().includes(q) ||
-          (i.codigo && i.codigo.toLowerCase().includes(q)) ||
-          (i.categoria && i.categoria.toLowerCase().includes(q))
-      );
-    }
-
-    return lista;
-  }, [itens, categoriaAtiva, apenasEstoqueBaixo, busca]);
-
-  // Cálculos de KPIs Estratégicos
-  const stats = useMemo(() => {
-    let criticos = 0;
-    let totalCusto = 0;
-    let totalVenda = 0;
-
-    for (const item of itens) {
-      const qtd = Number(item.quantidade || 0);
-      if (qtd <= Number(item.minimo_alerta ?? 5)) criticos++;
-      totalCusto += qtd * Number(item.custo || 0);
-      totalVenda += qtd * Number(item.venda || 0);
-    }
-
-    return {
-      totalItens: itens.length,
-      criticos,
-      totalCusto,
-      totalVenda,
-      lucroProjetado: totalVenda - totalCusto,
-    };
-  }, [itens]);
-
-
-  // Contagem por categoria para os chips e para o gerenciador de categorias
-  const contagemPorCategoria = useMemo(() => {
-    const mapa: Record<string, number> = {};
-    for (const i of itens) {
-      const k = (i.categoria || 'PECAS').toUpperCase();
-      mapa[k] = (mapa[k] ?? 0) + 1;
-    }
-    return mapa;
-  }, [itens]);
+  const stats = useMemo(
+    () => ({
+      criticos: resumo?.estoque_baixo ?? 0,
+      totalCusto: resumo?.valor_total_custo ?? 0,
+      totalVenda: resumo?.valor_total_venda ?? 0,
+      lucroProjetado: (resumo?.valor_total_venda ?? 0) - (resumo?.valor_total_custo ?? 0),
+    }),
+    [resumo]
+  );
+  const totalItens = resumo?.total_itens ?? 0;
+  const itensFiltrados = itens;
+  const totalPaginas = Math.max(1, Math.ceil(totalFiltrado / ITENS_POR_PAGINA_LISTA));
 
   const temFiltro = Boolean(busca.trim()) || apenasEstoqueBaixo || categoriaAtiva !== 'TODAS';
   const limparFiltros = () => {
@@ -594,7 +631,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
     </div>
   );
 
-  useTourDaPagina(TOUR_ESTOQUE, !carregando && itens.length > 0);
+  useTourDaPagina(TOUR_ESTOQUE, !carregando && totalItens > 0);
   const verFinanceiro = canSeeFinanceiro;
   const qtdAjuste = Math.max(1, parseInt(ajusteQtd, 10) || 1);
   const saldoDepois = itemParaAjuste ? saldoApos(itemParaAjuste.quantidade ?? 0, ajusteTipo, qtdAjuste) : 0;
@@ -606,7 +643,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
         titulo="Estoque de peças"
         complemento={
           carregando ? undefined : (
-            <span className="text-[1.375rem] font-semibold tabular-nums text-ink-subtle">{itens.length}</span>
+            <span className="text-[1.375rem] font-semibold tabular-nums text-ink-subtle">{totalItens}</span>
           )
         }
         abaixo={<span className="hidden sm:inline">Peças, fluidos e componentes, com saldo e alerta de mínimo.</span>}
@@ -626,7 +663,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
             </Button>
             <Button
               variante="secundario"
-              onClick={carregarEstoque}
+              onClick={recarregar}
               disabled={carregando}
               title="Atualizar lista de estoque"
               aria-label="Atualizar estoque"
@@ -696,7 +733,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               placeholder="Buscar peça…"
-              aria-label="Buscar peça por nome, código SKU ou categoria"
+              aria-label="Buscar peça por nome ou código SKU"
               autoComplete="off"
               autoCorrect="off"
               autoCapitalize="off"
@@ -712,8 +749,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
         <ChipsCategoria
           categorias={categoriasCustom}
           rotulos={rotulosCategoria}
-          contagens={contagemPorCategoria}
-          total={itens.length}
+          total={totalItens}
           criticos={stats.criticos}
           categoriaAtiva={categoriaAtiva}
           apenasCriticos={apenasEstoqueBaixo}
@@ -793,6 +829,29 @@ export function Estoque({ empresaId }: EstoqueProps) {
             ))}
           </ul>
         </Panel>
+      )}
+
+      {totalPaginas > 1 && (
+        <nav aria-label="Paginação do estoque" className="mt-4 flex flex-col items-center justify-between gap-3 sm:flex-row">
+          <p className="text-sm tabular-nums text-ink-muted">
+            Mostrando{' '}
+            <span className="font-medium text-ink">
+              {(pagina - 1) * ITENS_POR_PAGINA_LISTA + 1}–{Math.min(pagina * ITENS_POR_PAGINA_LISTA, totalFiltrado)}
+            </span>{' '}
+            de <span className="font-medium text-ink">{totalFiltrado}</span>
+          </p>
+          <div className="flex items-center gap-2">
+            <Button variante="secundario" className="!min-h-11" aria-label="Página anterior" disabled={pagina <= 1} onClick={() => setPagina((p) => Math.max(1, p - 1))}>
+              Anterior
+            </Button>
+            <span className="px-2 text-sm tabular-nums text-ink-muted">
+              {pagina} de {totalPaginas}
+            </span>
+            <Button variante="secundario" className="!min-h-11" aria-label="Próxima página" disabled={pagina >= totalPaginas} onClick={() => setPagina((p) => Math.min(totalPaginas, p + 1))}>
+              Próxima
+            </Button>
+          </div>
+        </nav>
       )}
 
       {/* FOLHA 1: CADASTRO / EDIÇÃO DE PEÇA NO ESTOQUE */}
@@ -1006,7 +1065,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
             className="space-y-3 rounded-xl bg-warning/15 p-4"
           >
             <p className="text-sm font-medium text-ink">
-              Existem {contagemPorCategoria[categoriaParaExcluir.toUpperCase()] ?? 0} itens usando a categoria "
+              Existem {qtdCategoriaParaExcluir} itens usando a categoria "
               {rotuloDe(categoriaParaExcluir)}". Deseja reclassificá-los para "Diversos" e excluir a categoria?
             </p>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -1024,10 +1083,7 @@ export function Estoque({ empresaId }: EstoqueProps) {
           {categoriasCustom.map((cat) => (
             <li key={cat} className="flex min-h-12 items-center justify-between gap-2">
               <span className="min-w-0 truncate text-sm font-medium text-ink">
-                {rotuloDe(cat)}{' '}
-                <span className="font-normal tabular-nums text-ink-muted">
-                  ({contagemPorCategoria[cat.toUpperCase()] ?? 0} itens)
-                </span>
+                {rotuloDe(cat)}
               </span>
               <button
                 type="button"

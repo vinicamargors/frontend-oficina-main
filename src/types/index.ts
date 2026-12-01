@@ -182,6 +182,15 @@ export interface UltimaOS {
   } | null;
 }
 
+export interface Paginado<T> {
+  items: T[];
+  total: number;
+  skip: number;
+  limit: number;
+}
+
+export type EstoqueResumo = EstoqueListResponse['stats'];
+
 export interface OSPaginatedResponse {
   items: UltimaOS[];
   total: number;

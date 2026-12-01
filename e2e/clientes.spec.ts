@@ -48,7 +48,7 @@ test.describe('lista de clientes', () => {
     await expect(page.getByRole('heading', { level: 1 }).locator('xpath=..')).toContainText(String(clientes.length));
     await expect(page.getByText(`${veiculos.length} veículos cadastrados`)).toBeVisible();
     await expect(page.getByRole('button', { name: /Novo cliente/ })).toHaveCount(1);
-    await expect(page.getByRole('searchbox', { name: /Pesquisar por placa/ })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name: /Pesquisar cliente/ })).toBeVisible();
     await expect(page.getByRole('tab', { name: /Clientes/ })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('tab', { name: /Placas/ })).toBeVisible();
 
@@ -93,17 +93,38 @@ test.describe('lista de clientes', () => {
     await expect(zap).toHaveAttribute('target', '_blank');
   });
 
-  test('busca por placa, telefone e nome; sem resultado mostra estado vazio com "Limpar"', async ({ page }, info) => {
+  test('busca por nome no servidor; sem resultado mostra estado vazio com "Limpar"', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
     await abrir(page, tema);
-    const busca = page.getByRole('searchbox', { name: /Pesquisar por placa/ });
-    await busca.fill('qwe4r56');
-    await expect(lista(page).getByRole('listitem')).toHaveCount(1);
-    await expect(lista(page)).toContainText(clientes[2].nome);
+    const busca = page.getByRole('searchbox', { name: /Pesquisar cliente/ });
+    await busca.fill(clientes[2].nome.split(' ')[0]);
+    await expect(lista(page).getByRole('listitem').first()).toContainText(clientes[2].nome);
     await busca.fill('zzzz');
     await expect(page.getByRole('heading', { name: 'Nenhum cliente encontrado' })).toBeVisible();
     await page.getByRole('button', { name: 'Limpar busca' }).click();
     await expect(lista(page).getByRole('listitem')).toHaveCount(clientes.length);
+  });
+
+  test('placa digitada na aba Clientes sugere a aba Placas e lá acha o veículo', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    await abrir(page, tema);
+    await page.getByRole('searchbox', { name: /Pesquisar cliente/ }).fill('QWE4R56');
+    await expect(page.getByRole('heading', { name: 'Nenhum cliente encontrado' })).toBeVisible();
+    await page.getByRole('button', { name: 'Procurar nas placas' }).click();
+    await expect(page.getByRole('list', { name: 'Veículos' }).getByRole('listitem')).toHaveCount(1);
+  });
+
+  test('digitar rápido busca uma vez só no servidor (debounce) e envia skip/limit', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    await abrir(page, tema);
+    const urls: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'GET' && r.url().includes('/clientes/') && r.url().includes('/paginado')) urls.push(r.url());
+    });
+    await page.getByRole('searchbox', { name: /Pesquisar cliente/ }).pressSequentially('João', { delay: 40 });
+    await expect(lista(page).getByRole('listitem').first()).toContainText('João');
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toMatch(/busca=Jo%C3%A3o&skip=0&limit=50/);
   });
 });
 
@@ -430,7 +451,7 @@ test.describe('visão por placas', () => {
     }
     await expect(l.getByRole('listitem').first()).toContainText(JOAO.nome);
 
-    await page.getByRole('searchbox', { name: /Pesquisar por placa/ }).fill('KLM9');
+    await page.getByRole('searchbox', { name: /Pesquisar veículo/ }).fill('KLM9');
     await expect(l.getByRole('listitem')).toHaveCount(1);
     const li = l.getByRole('listitem').first();
     await li.getByRole('button', { name: 'Mais ações do veículo KLM9N21' }).click();
@@ -443,10 +464,12 @@ test.describe('visão por placas', () => {
 test.describe('paginação', () => {
   const TOTAL = 120;
   async function comMuitos(page: Page) {
-    await page.route(/\/api\/v1\/clientes\/[^/?]+$/, async (route) => {
-      if (route.request().method() !== 'GET') return route.fallback();
+    await page.route(/\/api\/v1\/clientes\/[^/?]+\/paginado/, async (route) => {
+      const q = new URL(route.request().url()).searchParams;
+      const skip = Number(q.get('skip') ?? 0);
+      const limit = Number(q.get('limit') ?? 50);
       const muitos = Array.from({ length: TOTAL }, (_, i) => ({ ...clientes[i % clientes.length], id: `c-${i}`, nome: `Cliente ${String(i + 1).padStart(3, '0')}` }));
-      await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(muitos) });
+      await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ items: muitos.slice(skip, skip + limit), total: TOTAL, skip, limit }) });
     });
   }
 
@@ -483,7 +506,7 @@ test.describe('paginação', () => {
 test('enquanto carrega, o cabeçalho não mostra contagem zerada', async ({ page }, info) => {
   const { tema } = contextoDoProjeto(info);
   await simularBackend(page, 'cheio');
-  await page.route(/\/api\/v1\/clientes\/[^/?]+$/, async (route) => {
+  await page.route(/\/api\/v1\/(clientes|veiculos)\/[^/?]+\/paginado/, async (route) => {
     await new Promise((r) => setTimeout(r, 1500));
     await route.fallback();
   });

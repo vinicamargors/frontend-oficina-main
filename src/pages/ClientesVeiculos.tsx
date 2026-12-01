@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { useDebouncedValue } from '../lib/useDebouncedValue';
 import { api } from '../api/client';
 import { Cliente, StatusOS, UltimaOS, Usuario, Veiculo } from '../types';
 import {
@@ -33,10 +34,7 @@ import { TOUR_CLIENTES } from '../tour/passos/clientes';
 import { LinhaVeiculo } from './clientes/LinhaVeiculo';
 import {
   PAGE_SIZE,
-  agruparPor,
   faixaDaPagina,
-  filtrarClientes,
-  filtrarVeiculos,
   formatarDataCurta,
   formatarMoeda,
 } from './clientes/auxiliares';
@@ -88,9 +86,15 @@ export function ClientesVeiculos({
   // Saída pendente de confirmação ("Descartar alterações?") quando uma folha de formulário tem dados não salvos
   const [saidaPendente, setSaidaPendente] = useState<(() => void) | null>(null);
 
+  // Só a página atual vem do servidor; `totais` são os cadastrados (sem busca) para o cabeçalho e as abas.
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [veiculos, setVeiculos] = useState<Veiculo[]>([]);
-  const [historicoGeralOS, setHistoricoGeralOS] = useState<UltimaOS[]>([]);
+  const [totalItems, setTotalItems] = useState(0);
+  const [totais, setTotais] = useState<{ clientes: number; veiculos: number } | null>(null);
+  // Veículos por cliente: a lista paginada de clientes não os traz, então chegam ao abrir a linha/ficha.
+  const [carrosPorCliente, setCarrosPorCliente] = useState<Record<string, Veiculo[]>>({});
+  const buscaAplicada = useDebouncedValue(searchTerm, 300);
+  const seqLista = useRef(0);
   const [mecanicos, setMecanicos] = useState<Usuario[]>([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
@@ -142,35 +146,79 @@ export function ClientesVeiculos({
     setViewMode(initialViewMode);
   }, [initialViewMode]);
 
-  const carregarDados = async () => {
+  const carregarTotais = useCallback(async () => {
     if (!empresaId) return;
+    try {
+      const [c, v] = await Promise.all([
+        api.listarClientesPaginado(empresaId, { limit: 1 }),
+        api.listarVeiculosPaginado(empresaId, { limit: 1 }),
+      ]);
+      setTotais({ clientes: c.total, veiculos: v.total });
+    } catch {
+      // os totais do cabeçalho são acessório: a lista mostra o erro de verdade
+    }
+  }, [empresaId]);
+
+  const carregarLista = useCallback(async () => {
+    if (!empresaId) return;
+    const minha = ++seqLista.current;
     setLoading(true);
     setErro('');
     try {
-      const [clis, veis, hist, usus] = await Promise.all([
-        api.listarClientes(empresaId),
-        api.listarVeiculos(empresaId),
-        api.listarHistoricoOS({ empresaId }),
-        api.getUsuarios(empresaId).catch(() => []),
-      ]);
-      setClientes(clis);
-      setVeiculos(veis);
-      setHistoricoGeralOS(hist);
-      setMecanicos(usus.filter((u) => u.ativo));
+      const params = { busca: buscaAplicada, skip: (currentPage - 1) * PAGE_SIZE, limit: PAGE_SIZE };
+      if (viewMode === 'clientes') {
+        const r = await api.listarClientesPaginado(empresaId, params);
+        if (minha !== seqLista.current) return;
+        setClientes(r.items);
+        setTotalItems(r.total);
+      } else {
+        const r = await api.listarVeiculosPaginado(empresaId, params);
+        if (minha !== seqLista.current) return;
+        setVeiculos(r.items);
+        setTotalItems(r.total);
+      }
     } catch (err: unknown) {
-      setErro(
-        err instanceof Error
-          ? err.message
-          : 'Não foi possível carregar clientes e veículos.'
-      );
+      if (minha !== seqLista.current) return;
+      setErro(err instanceof Error ? err.message : 'Não foi possível carregar clientes e veículos.');
     } finally {
-      setLoading(false);
+      if (minha === seqLista.current) setLoading(false);
     }
-  };
+  }, [empresaId, buscaAplicada, currentPage, viewMode]);
 
   useEffect(() => {
-    carregarDados();
+    carregarLista();
+  }, [carregarLista]);
+
+  useEffect(() => {
+    carregarTotais();
+  }, [carregarTotais]);
+
+  useEffect(() => {
+    if (!empresaId) return;
+    api
+      .getUsuarios(empresaId)
+      .then((usus) => setMecanicos(usus.filter((u) => u.ativo)))
+      .catch(() => setMecanicos([]));
   }, [empresaId]);
+
+  // Depois de salvar: a lista, os totais e os veículos já carregados ficam velhos
+  const carregarDados = async () => {
+    setCarrosPorCliente({});
+    await Promise.all([carregarLista(), carregarTotais()]);
+  };
+
+  const carregarCarros = useCallback(
+    async (clienteId: string): Promise<Veiculo[]> => {
+      try {
+        const r = await api.listarVeiculosPaginado(empresaId, { clienteId, limit: 200 });
+        setCarrosPorCliente((prev) => ({ ...prev, [clienteId]: r.items }));
+        return r.items;
+      } catch {
+        return [];
+      }
+    },
+    [empresaId]
+  );
 
   const notificarSucesso = (msg: string) => {
     setFeedbackSucesso(msg);
@@ -179,55 +227,20 @@ export function ClientesVeiculos({
     }, 4500);
   };
 
-  // Mapas auxiliares rápidos
-  const veiculosPorCliente = useMemo(() => agruparPor(veiculos, (v) => v.cliente_id), [veiculos]);
-
-  const clientePorId = useMemo(() => {
-    const map: Record<string, Cliente> = {};
-    for (const c of clientes) {
-      map[c.id] = c;
-    }
-    return map;
-  }, [clientes]);
-
-  const osPorVeiculo = useMemo(() => agruparPor(historicoGeralOS, (os) => os.veiculo_id), [historicoGeralOS]);
-
-  const osPorCliente = useMemo(() => agruparPor(historicoGeralOS, (os) => os.cliente_id), [historicoGeralOS]);
-
-  // Filtro unificado por Nome, Telefone, CPF/CNPJ, Placa ou Modelo
-  const clientesFiltrados = useMemo(
-    () => filtrarClientes(clientes, veiculosPorCliente, searchTerm),
-    [clientes, veiculosPorCliente, searchTerm]
-  );
-
-  const veiculosFiltrados = useMemo(
-    () => filtrarVeiculos(veiculos, clientePorId, searchTerm),
-    [veiculos, clientePorId, searchTerm]
-  );
-
-  const totalItems =
-    viewMode === 'clientes' ? clientesFiltrados.length : veiculosFiltrados.length;
   const { inicio: inicioRegistro, fim: fimRegistro, totalPaginas: totalPages } = faixaDaPagina(
     currentPage,
     totalItems,
     PAGE_SIZE
   );
 
-  const clientesPaginados = useMemo(() => {
-    const start = (currentPage - 1) * PAGE_SIZE;
-    return clientesFiltrados.slice(start, start + PAGE_SIZE);
-  }, [clientesFiltrados, currentPage]);
-
-  const veiculosPaginados = useMemo(() => {
-    const start = (currentPage - 1) * PAGE_SIZE;
-    return veiculosFiltrados.slice(start, start + PAGE_SIZE);
-  }, [veiculosFiltrados, currentPage]);
-
   const alternarExpandido = (id: string) =>
     setExpandidos((prev) => {
       const novo = new Set(prev);
       if (novo.has(id)) novo.delete(id);
-      else novo.add(id);
+      else {
+        novo.add(id);
+        if (!carrosPorCliente[id]) void carregarCarros(id);
+      }
       return novo;
     });
 
@@ -245,6 +258,7 @@ export function ClientesVeiculos({
 
   // Abertura da Ficha de Edição do Cliente (+ opção de já adicionar veículo)
   const abrirFichaEditarCliente = (cliente: Cliente, comNovoVeiculo = false) => {
+    if (!carrosPorCliente[cliente.id]) void carregarCarros(cliente.id);
     setClienteEmEdicao(cliente);
     setCliNome(cliente.nome || '');
     setCliTelefone(cliente.telefone || '');
@@ -435,9 +449,9 @@ export function ClientesVeiculos({
     }
   };
 
-  // Abrir Histórico de OS
-  const abrirHistoricoVeiculo = (veiculo: Veiculo, cliente?: Cliente) => {
-    const ordens = osPorVeiculo[veiculo.id] || [];
+  // Abrir Histórico de OS (buscado ao abrir: a lista de clientes não carrega o histórico de todo mundo)
+  const abrirHistoricoVeiculo = async (veiculo: Veiculo, cliente?: Cliente) => {
+    const ordens = await api.listarHistoricoOS({ empresaId, veiculoId: veiculo.id }).catch(() => []);
     setHistoricoModal({
       titulo: `Histórico do Veículo ${formatarPlaca(veiculo.placa)}`,
       subtitulo: `${veiculo.modelo}${veiculo.marca ? ` • ${veiculo.marca}` : ''} — Cliente: ${
@@ -449,13 +463,14 @@ export function ClientesVeiculos({
     });
   };
 
-  const abrirHistoricoCliente = (cliente: Cliente) => {
-    const ordens = osPorCliente[cliente.id] || [];
+  const abrirHistoricoCliente = async (cliente: Cliente) => {
+    const [ordens, carros] = await Promise.all([
+      api.listarHistoricoOS({ empresaId, clienteId: cliente.id }).catch(() => []),
+      carrosPorCliente[cliente.id] ?? carregarCarros(cliente.id),
+    ]);
     setHistoricoModal({
       titulo: `Histórico de OS — ${cliente.nome}`,
-      subtitulo: `Telefone: ${cliente.telefone} • ${
-        (veiculosPorCliente[cliente.id] || []).length
-      } veículo(s) cadastrado(s)`,
+      subtitulo: `Telefone: ${cliente.telefone} • ${carros.length} veículo(s) cadastrado(s)`,
       cliente,
       ordens,
     });
@@ -465,7 +480,7 @@ export function ClientesVeiculos({
   const iniciarNovaOsParaVeiculo = (veiculo: Veiculo, cliente?: Cliente) => {
     const dono =
       cliente ||
-      clientePorId[veiculo.cliente_id] || {
+      {
         id: veiculo.cliente_id,
         nome: veiculo.clientes?.nome || 'Cliente',
         telefone: veiculo.clientes?.telefone || '',
@@ -593,11 +608,11 @@ export function ClientesVeiculos({
       <PageHeader
         titulo="Clientes & veículos"
         complemento={
-          loading ? undefined : (
-            <span className="text-[1.375rem] font-semibold tabular-nums text-ink-subtle">{clientes.length}</span>
+          loading || !totais ? undefined : (
+            <span className="text-[1.375rem] font-semibold tabular-nums text-ink-subtle">{totais.clientes}</span>
           )
         }
-        abaixo={loading ? undefined : <span className="tabular-nums">{veiculos.length} veículos cadastrados</span>}
+        abaixo={loading || !totais ? undefined : <span className="tabular-nums">{totais.veiculos} veículos cadastrados</span>}
         acoes={
           <Button icone={Plus} data-tour="clientes-novo" onClick={abrirFichaNovoCliente}>
             Novo cliente
@@ -644,8 +659,8 @@ export function ClientesVeiculos({
             autoCorrect="off"
             autoCapitalize="off"
             spellCheck={false}
-            placeholder="Placa, nome, WhatsApp, CPF ou modelo…"
-            aria-label="Pesquisar por placa, cliente, telefone, CPF ou modelo"
+            placeholder={viewMode === 'clientes' ? 'Nome, WhatsApp ou CPF…' : 'Placa, modelo ou marca…'}
+            aria-label={viewMode === 'clientes' ? 'Pesquisar cliente por nome, telefone ou CPF' : 'Pesquisar veículo por placa, modelo ou marca'}
             className={`${CLASSE_CAMPO} pl-9`}
           />
         </div>
@@ -659,8 +674,8 @@ export function ClientesVeiculos({
             setCurrentPage(1);
           }}
           itens={[
-            { id: 'clientes', rotulo: `Clientes · ${clientes.length}`, icone: Users },
-            { id: 'veiculos', rotulo: `Placas · ${veiculos.length}`, icone: Car },
+            { id: 'clientes', rotulo: `Clientes · ${totais?.clientes ?? 0}`, icone: Users },
+            { id: 'veiculos', rotulo: `Placas · ${totais?.veiculos ?? 0}`, icone: Car },
           ]}
         />
         </div>
@@ -685,29 +700,40 @@ export function ClientesVeiculos({
             <p className="text-sm text-ink-muted text-pretty">
               {semBusca
                 ? 'Use “Novo cliente” para cadastrar o primeiro cliente com seus veículos.'
-                : 'Confira a grafia ou busque por outra placa, nome ou telefone.'}
+                : 'Confira a grafia ou busque por outro nome, telefone ou CPF. Para achar pela placa, use a aba Placas.'}
             </p>
             {!semBusca && (
-              <Button
-                variante="secundario"
-                onClick={() => {
-                  setSearchTerm('');
-                  setCurrentPage(1);
-                }}
-              >
-                Limpar busca
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variante="secundario"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setCurrentPage(1);
+                  }}
+                >
+                  Limpar busca
+                </Button>
+                {viewMode === 'clientes' && (
+                  <Button
+                    variante="secundario"
+                    onClick={() => {
+                      setViewMode('veiculos');
+                      setCurrentPage(1);
+                    }}
+                  >
+                    Procurar nas placas
+                  </Button>
+                )}
+              </div>
             )}
           </Panel>
         ) : viewMode === 'clientes' ? (
           <Panel as="ul" espaco="nenhum" aria-label="Clientes" data-tour="clientes-lista" className="divide-y divide-line">
-            {clientesPaginados.map((cli) => (
+            {clientes.map((cli) => (
               <LinhaCliente
                 key={cli.id}
                 cliente={cli}
-                carros={veiculosPorCliente[cli.id] || []}
-                osPorVeiculo={osPorVeiculo}
-                totalOS={(osPorCliente[cli.id] || []).length}
+                carros={carrosPorCliente[cli.id]}
                 expandido={expandidos.has(cli.id)}
                 aoAlternar={() => alternarExpandido(cli.id)}
                 aoEditar={() => abrirFichaEditarCliente(cli, false)}
@@ -721,15 +747,14 @@ export function ClientesVeiculos({
           </Panel>
         ) : (
           <Panel as="ul" espaco="nenhum" aria-label="Veículos" data-tour="clientes-lista" className="divide-y divide-line">
-            {veiculosPaginados.map((v) => {
-              const dono = clientePorId[v.cliente_id];
+            {veiculos.map((v) => {
+              const dono: Cliente | undefined = undefined;
               return (
                 <LinhaVeiculo
                   key={v.id}
                   veiculo={v}
-                  nomeDono={dono?.nome || v.clientes?.nome || 'Cliente'}
-                  telDono={dono?.telefone || v.clientes?.telefone || ''}
-                  qtdOS={(osPorVeiculo[v.id] || []).length}
+                  nomeDono={v.clientes?.nome || 'Cliente'}
+                  telDono={v.clientes?.telefone || ''}
                   aoHistorico={() => abrirHistoricoVeiculo(v, dono)}
                   aoEditar={() => abrirModalEditarVeiculo(v)}
                   aoAbrirOS={() => iniciarNovaOsParaVeiculo(v, dono)}
@@ -861,16 +886,16 @@ export function ClientesVeiculos({
             </div>
           </fieldset>
 
-          {clienteEmEdicao && (veiculosPorCliente[clienteEmEdicao.id] || []).length > 0 && (
+          {clienteEmEdicao && (carrosPorCliente[clienteEmEdicao.id] || []).length > 0 && (
             <div>
               <h3 className="mb-1 text-base font-semibold text-ink">
                 Veículos já vinculados{' '}
                 <span className="tabular-nums text-ink-subtle">
-                  {(veiculosPorCliente[clienteEmEdicao.id] || []).length}
+                  {(carrosPorCliente[clienteEmEdicao.id] || []).length}
                 </span>
               </h3>
               <ul className="divide-y divide-line">
-                {(veiculosPorCliente[clienteEmEdicao.id] || []).map((v) => (
+                {(carrosPorCliente[clienteEmEdicao.id] || []).map((v) => (
                   <li key={v.id} className="flex items-center gap-3 py-2">
                     <PlateChip placa={v.placa} />
                     <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">

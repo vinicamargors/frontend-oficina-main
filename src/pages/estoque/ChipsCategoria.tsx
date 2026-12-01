@@ -8,7 +8,6 @@ import { AlertTriangle } from 'lucide-react';
 export function ChipsCategoria({
   categorias,
   rotulos,
-  contagens,
   total,
   criticos,
   categoriaAtiva,
@@ -20,7 +19,6 @@ export function ChipsCategoria({
   categorias: string[];
   /** Texto de cada categoria (chave em maiúsculas), já com desambiguação. */
   rotulos: Record<string, string>;
-  contagens: Record<string, number>;
   total: number;
   criticos: number;
   categoriaAtiva: string;
@@ -87,7 +85,7 @@ export function ChipsCategoria({
       )}
       {categorias.map((cat) => {
         const ativo = categoriaAtiva === cat && !apenasCriticos;
-        return chip(cat, ativo, () => aoCategoria(cat), <>{rotulos[cat.toUpperCase()] ?? cat} {contar(contagens[cat.toUpperCase()] ?? 0, ativo)}</>);
+        return chip(cat, ativo, () => aoCategoria(cat), <>{rotulos[cat.toUpperCase()] ?? cat}</>);
       })}
     </div>
   );

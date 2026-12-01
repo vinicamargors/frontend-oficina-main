@@ -186,13 +186,13 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
           dataInicial: dataInicio,
           dataFinal: dataFim,
         }),
-        api.listarEstoque(empresaId),
+        api.obterResumoEstoque(empresaId),
       ]);
 
       setDadosFinanceiros(resFin);
       setBiData(resBi);
       setTransacoes(resTrans.transacoes || []);
-      setPatrimonioEstoque(resEstoque.stats.valor_total_custo || 0);
+      setPatrimonioEstoque(resEstoque.valor_total_custo || 0);
     } catch (e) {
       const err = e as Error;
       setErro(err.message || 'Erro ao carregar dados financeiros.');

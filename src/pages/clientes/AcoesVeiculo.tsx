@@ -12,16 +12,16 @@ export function AcoesVeiculo({
   aoAbrirOS,
 }: {
   placa: string;
-  qtdOS: number;
+  qtdOS?: number;
   aoHistorico: () => void;
   aoEditar: () => void;
   aoAbrirOS: () => void;
 }) {
   return (
     <div className="flex shrink-0 items-center">
-      <button type="button" onClick={aoHistorico} aria-label={`Histórico do veículo ${formatarPlaca(placa)}`} title={`Histórico (${qtdOS} OS)`} className={ICONE}>
+      <button type="button" onClick={aoHistorico} aria-label={`Histórico do veículo ${formatarPlaca(placa)}`} title={qtdOS == null ? 'Histórico de OS' : `Histórico (${qtdOS} OS)`} className={ICONE}>
         <History size={18} strokeWidth={1.5} aria-hidden="true" />
-        <span className="text-xs font-medium tabular-nums">{qtdOS}</span>
+        {qtdOS != null && <span className="text-xs font-medium tabular-nums">{qtdOS}</span>}
       </button>
       <button type="button" onClick={aoEditar} aria-label={`Editar veículo ${formatarPlaca(placa)}`} title="Editar dados do veículo" className={ICONE}>
         <Edit2 size={18} strokeWidth={1.5} aria-hidden="true" />

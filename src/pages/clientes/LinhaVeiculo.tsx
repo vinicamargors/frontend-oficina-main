@@ -17,7 +17,7 @@ export function LinhaVeiculo({
   veiculo: Veiculo;
   nomeDono: string;
   telDono: string;
-  qtdOS: number;
+  qtdOS?: number;
   aoHistorico: () => void;
   aoEditar: () => void;
   aoAbrirOS: () => void;
@@ -62,7 +62,7 @@ export function LinhaVeiculo({
       <MenuAcoes
         rotulo={`Mais ações do veículo ${formatarPlaca(veiculo.placa)}`}
         itens={[
-          { rotulo: `Histórico (${qtdOS})`, icone: History, aoClicar: aoHistorico },
+          { rotulo: qtdOS == null ? 'Histórico de OS' : `Histórico (${qtdOS})`, icone: History, aoClicar: aoHistorico },
           { rotulo: 'Editar veículo', icone: Edit2, aoClicar: aoEditar },
         ]}
       />
