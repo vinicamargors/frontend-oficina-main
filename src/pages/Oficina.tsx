@@ -412,26 +412,26 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
         <Secao tour="oficina-identificacao" titulo="Identificação" apoio="Nome, documentos e contatos da oficina." carregando={mostrarEsqueleto} campos={7}>
           <div className="sm:col-span-2">
             <Field rotulo="Nome fantasia *">
-              <input type="text" required value={nomeFantasia} onChange={(e) => setNomeFantasia(e.target.value)} />
+              <input type="text" required maxLength={150} value={nomeFantasia} onChange={(e) => setNomeFantasia(e.target.value)} />
             </Field>
           </div>
           <Field rotulo="Razão social">
-            <input type="text" value={razaoSocial} onChange={(e) => setRazaoSocial(e.target.value)} />
+            <input type="text" maxLength={150} value={razaoSocial} onChange={(e) => setRazaoSocial(e.target.value)} />
           </Field>
           <Field rotulo="CNPJ">
-            <input type="text" value={cnpj} onChange={(e) => setCnpj(e.target.value)} placeholder="00.000.000/0001-00" />
+            <input type="text" maxLength={20} value={cnpj} onChange={(e) => setCnpj(e.target.value)} placeholder="00.000.000/0001-00" />
           </Field>
           <Field rotulo="Inscrição estadual">
-            <input type="text" value={inscricaoEstadual} onChange={(e) => setInscricaoEstadual(e.target.value)} />
+            <input type="text" maxLength={50} value={inscricaoEstadual} onChange={(e) => setInscricaoEstadual(e.target.value)} />
           </Field>
           <Field rotulo="E-mail">
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input type="email" maxLength={255} value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
           <Field rotulo="Telefone fixo">
-            <input type="tel" value={telefone} onChange={(e) => setTelefone(e.target.value)} />
+            <input type="tel" maxLength={30} value={telefone} onChange={(e) => setTelefone(e.target.value)} />
           </Field>
           <Field rotulo="WhatsApp (com DDD)">
-            <input type="tel" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="Ex: 11999998888" />
+            <input type="tel" maxLength={30} value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="Ex: 11999998888" />
           </Field>
         </Secao>
 
@@ -444,6 +444,7 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
               <Field rotulo="Endereço completo">
                 <input
                   type="text"
+                  maxLength={300}
                   value={endereco}
                   onChange={(e) => setEndereco(e.target.value)}
                   onBlur={() => resolverCoordenadasAutomaticas(endereco)}
@@ -457,7 +458,7 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
         <Secao tour="oficina-pix" titulo="Pagamento (PIX)" apoio="Como o cliente paga a ordem de serviço." carregando={mostrarEsqueleto} campos={1}>
           <div className="sm:col-span-2">
             <Field rotulo="Chave PIX" dica="Aparece nas ordens de serviço impressas. Pode ser CNPJ, e-mail, celular ou chave aleatória.">
-              <input type="text" value={chavePix} onChange={(e) => setChavePix(e.target.value)} placeholder="CNPJ, e-mail, celular ou chave aleatória" />
+              <input type="text" maxLength={100} value={chavePix} onChange={(e) => setChavePix(e.target.value)} placeholder="CNPJ, e-mail, celular ou chave aleatória" />
             </Field>
           </div>
         </Secao>

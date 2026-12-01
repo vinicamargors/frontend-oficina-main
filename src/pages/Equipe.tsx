@@ -259,7 +259,7 @@ export function Equipe({ empresaId }: EquipeProps) {
     setFormCargo(u.cargo);
     setFormSenha('');
     setFormSalario(
-      u.salario_base && u.salario_base > 0 ? String(u.salario_base) : ''
+      u.salario_base !== undefined && u.salario_base !== null ? String(u.salario_base) : ''
     );
     setFormComissaoServico(
       u.comissao_servico_pct !== undefined && u.comissao_servico_pct !== null
@@ -882,12 +882,13 @@ export function Equipe({ empresaId }: EquipeProps) {
             <legend className="mb-3 text-sm font-semibold text-ink">Dados e acesso</legend>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field rotulo="Nome completo *">
-                <input type="text" required value={formNome} onChange={(e) => setFormNome(e.target.value)} className={CLASSE_CAMPO} />
+                <input type="text" required maxLength={100} value={formNome} onChange={(e) => setFormNome(e.target.value)} className={CLASSE_CAMPO} />
               </Field>
               <Field rotulo="E-mail de acesso *">
                 <input
                   type="email"
                   required
+                  maxLength={255}
                   autoComplete="off"
                   value={formEmail}
                   onChange={(e) => setFormEmail(e.target.value)}
@@ -898,6 +899,7 @@ export function Equipe({ empresaId }: EquipeProps) {
                 <input
                   type="tel"
                   inputMode="tel"
+                  maxLength={20}
                   value={formTelefone}
                   onChange={(e) => setFormTelefone(e.target.value)}
                   className={`${CLASSE_CAMPO} tabular-nums`}
@@ -1219,7 +1221,7 @@ export function Equipe({ empresaId }: EquipeProps) {
                   <tr>
                     <td className="py-1">Salário base mensal</td>
                     <td className="py-1 text-right">
-                      {colaboradorHolerite.salario_base && colaboradorHolerite.salario_base > 0
+                      {colaboradorHolerite.salario_base != null
                         ? formatBRL(colaboradorHolerite.salario_base)
                         : 'Não informado'}
                     </td>
@@ -1263,7 +1265,7 @@ export function Equipe({ empresaId }: EquipeProps) {
               <div className="border-t-2 border-black pt-2 flex flex-wrap items-center justify-between gap-x-3 text-sm font-semibold">
                 <span>Valor líquido a receber:</span>
                 <span className="text-base whitespace-nowrap">
-                  {colaboradorHolerite.salario_base && colaboradorHolerite.salario_base > 0
+                  {colaboradorHolerite.salario_base != null
                     ? formatBRL(
                         colaboradorHolerite.salario_base +
                           (colaboradorHolerite.vale_transporte || 0) +
@@ -1347,6 +1349,7 @@ export function Equipe({ empresaId }: EquipeProps) {
           <Field rotulo="Observações">
             <input
               type="text"
+              maxLength={500}
               value={escalaObs}
               onChange={(e) => setEscalaObs(e.target.value)}
               placeholder="Ex: 15 dias de férias aprovadas…"

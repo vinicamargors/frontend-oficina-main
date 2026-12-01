@@ -3,7 +3,7 @@ import { EMPRESA_ID, OS_BANCADA_ID, OS_FINALIZADA_ID, TOKEN_AVALIACAO, abrirTela
 import { coletarErros, contextoDoProjeto } from './contexto';
 
 // As opções da folha são exatamente as strings de FORMAS_PAGAMENTO (src/pages/OrdensServico.tsx).
-const FORMAS = ['PIX', 'Cartão de Crédito', 'Cartão de Débito', 'Dinheiro', 'Boleto / Faturado'];
+const FORMAS = ['PIX', 'Cartão de Crédito', 'Cartão de Débito', 'Dinheiro', 'Boleto / Faturado', 'TED / Transferência'];
 const ROTULOS = ['Orçamento', 'Aguardando peça', 'Em execução', 'Finalizado', 'Pago / entregue'];
 
 type Escrita = { metodo: string; caminho: string; corpo: Record<string, unknown> } | undefined;

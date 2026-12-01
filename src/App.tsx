@@ -136,6 +136,17 @@ function AppShell() {
 
   useEffect(() => {
     if (!isAuthenticated || !userId) return;
+    document.title = 'Mecanify — Gestão de oficina';
+    const url = new URL(window.location.href);
+    const modo = url.searchParams.get('modo');
+    if (modo === 'login' || modo === 'cadastro' || modo === 'recuperar' || modo === 'nova-senha') {
+      url.searchParams.delete('modo');
+      window.history.replaceState({}, '', url.toString());
+    }
+  }, [isAuthenticated, userId]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !userId) return;
 
     // Trava de segurança: redireciona para pátio se o cargo não puder acessar a aba atual
     if ((activeTab === 'equipe' || activeTab === 'oficina') && !canSeeConfig) {

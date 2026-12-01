@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useTourDaPagina } from '../tour/useTourDaPagina';
 import { TOUR_FINANCEIRO } from '../tour/passos/financeiro';
+import { FORMAS_PAGAMENTO, useFormasPagamento } from './ordens/formasPagamento';
 import { Button, CLASSE_CAMPO, Field, PageHeader, Panel, Tabs, type TabItem } from '../components/ui';
 import { Folha } from '../components/Folha';
 import {
@@ -67,18 +68,6 @@ const CATEGORIAS_RECEITA = [
   'OUTROS',
 ];
 
-const FORMAS_PAGAMENTO = [
-  'PIX',
-  'Cartão de Crédito',
-  'Cartão de Débito',
-  'Dinheiro',
-  'Boleto / Faturado',
-  'TED / Transferência',
-];
-// A baixa oferece as mesmas formas do lançamento (inclui TED, que a lista da OS não tem)
-const FORMAS_BAIXA = FORMAS_PAGAMENTO;
-
-// Aba Contas leva em texto quantas despesas estão pendentes/atrasadas (antes: ponto vermelho só de cor)
 const montarAbas = (despesasEmAberto: number): TabItem[] => [
   { id: 'balanco', rotulo: 'Balanço' },
   { id: 'dre', rotulo: 'DRE' },
@@ -138,7 +127,8 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
   const [formCategoria, setFormCategoria] = useState('ALUGUEL');
   const [formValor, setFormValor] = useState('');
   const [formVencimento, setFormVencimento] = useState(hojeLocalISO);
-  const [formForma, setFormForma] = useState('PIX');
+  const formasPagamento = useFormasPagamento();
+  const [formForma, setFormForma] = useState(FORMAS_PAGAMENTO[0]);
   const [formObservacoes, setFormObservacoes] = useState('');
   const [formJaPago, setFormJaPago] = useState(false);
 
@@ -957,7 +947,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
             </Field>
             <Field rotulo="Forma de pagamento">
               <select value={formForma} onChange={(e) => setFormForma(e.target.value)} className={CLASSE_CAMPO}>
-                {FORMAS_PAGAMENTO.map((fp) => (
+                {formasPagamento.map((fp) => (
                   <option key={fp} value={fp}>
                     {fp}
                   </option>
@@ -1028,7 +1018,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
             </div>
             <fieldset className="space-y-2" disabled={baixando}>
               <legend className="mb-2 text-sm font-medium text-ink">Forma de pagamento</legend>
-              {(formaBaixa && !FORMAS_BAIXA.includes(formaBaixa) ? [formaBaixa, ...FORMAS_BAIXA] : FORMAS_BAIXA).map((fp) => {
+              {(formaBaixa && !formasPagamento.includes(formaBaixa) ? [formaBaixa, ...formasPagamento] : formasPagamento).map((fp) => {
                 const marcada = formaBaixa === fp;
                 return (
                   <label

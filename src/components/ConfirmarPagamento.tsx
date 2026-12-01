@@ -2,7 +2,7 @@ import { formatBRL } from '../lib/format';
 import { useEffect, useId, useState } from 'react';
 import { Button } from './ui';
 import { Folha } from './Folha';
-import { FORMAS_PAGAMENTO } from '../pages/ordens/formasPagamento';
+import { useFormasPagamento } from '../pages/ordens/formasPagamento';
 
 
 /**
@@ -21,6 +21,7 @@ export function ConfirmarPagamento({
   aoCancelar: () => void;
 }) {
   const [forma, setForma] = useState<string | null>(null);
+  const formasPagamento = useFormasPagamento();
   const nomeGrupo = useId();
 
   // Ao fechar, esquece a escolha: a próxima abertura começa sem nada marcado.
@@ -44,7 +45,7 @@ export function ConfirmarPagamento({
 
         <fieldset className="space-y-2">
           <legend className="mb-2 text-sm font-medium text-ink">Forma de pagamento</legend>
-          {FORMAS_PAGAMENTO.map((fp) => {
+          {formasPagamento.map((fp) => {
             const marcada = forma === fp;
             return (
               <label

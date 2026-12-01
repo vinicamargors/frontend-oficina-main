@@ -40,7 +40,7 @@ import {
 } from '../types';
 
 const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || 'https://autotec-backend.onrender.com/api/v1'
+  import.meta.env.VITE_API_URL || '/api/v1'
 ).replace(/\/$/, '');
 
 /** Erro devolvido pelo backend. `status` 0 = sem conexão. */
@@ -120,8 +120,15 @@ async function enviar<T>(path: string, init?: RequestInit): Promise<T> {
       try {
         const errBody = await response.json();
         if (errBody?.detail) {
-          detail =
-            typeof errBody.detail === 'string' ? errBody.detail : JSON.stringify(errBody.detail);
+          if (Array.isArray(errBody.detail)) {
+            const msgs = errBody.detail
+              .map((d: unknown) => (typeof d === 'string' ? d : (d as { msg?: string })?.msg))
+              .filter(Boolean);
+            detail = msgs.length > 0 ? msgs.join(' ') : JSON.stringify(errBody.detail);
+          } else {
+            detail =
+              typeof errBody.detail === 'string' ? errBody.detail : JSON.stringify(errBody.detail);
+          }
         }
       } catch {
         // resposta sem corpo JSON
@@ -468,6 +475,8 @@ export const api = {
     }>(`/equipe/folha/${empresaId}/lancar-contas-a-pagar`, dados),
 
   // Configurações da Oficina (empresa + configuracoes_empresa)
+  getFormasPagamento: () => request<string[]>('/formas-pagamento/'),
+
   obterConfiguracoesOficina: async (empresaId: string): Promise<ConfiguracoesOficina> => {
     const [empresas, cfg] = await Promise.all([
       request<Empresa[]>(`/empresas/?empresa_id=${empresaId}`),

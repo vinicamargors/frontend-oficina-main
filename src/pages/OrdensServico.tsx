@@ -41,7 +41,7 @@ import {
 import { Badge, Button, Field, PageHeader, Panel, PlateChip, formatarPlaca, Skeleton, StatusBadge, STATUS_OS, Tabs, CLASSE_CAMPO, classesBotao } from '../components/ui';
 import { ConfirmarPagamento } from '../components/ConfirmarPagamento';
 import { ConfirmarEtapa } from '../components/ConfirmarEtapa';
-import { FORMAS_PAGAMENTO } from './ordens/formasPagamento';
+import { FORMAS_PAGAMENTO, useFormasPagamento } from './ordens/formasPagamento';
 import { ETAPAS_OS, mensagemEtapa } from './ordens/etapas';
 import { LinhaOrdem } from './ordens/LinhaOrdem';
 import { PedirAvaliacao } from './ordens/PedirAvaliacao';
@@ -95,6 +95,7 @@ export function OrdensServico({
   initialOsId,
 }: OrdensServicoProps) {
   const { user } = useAuth();
+  const formasPagamento = useFormasPagamento();
   const canSeeFinanceiro =
     user?.cargo === 'DONO' || user?.cargo === 'FINANCEIRO' || user?.cargo === 'master';
 
@@ -1319,6 +1320,7 @@ export function OrdensServico({
                     name="cliente_nome"
                     type="text"
                     required
+                    maxLength={150}
                     value={novoClienteNome}
                     onChange={(e) => setNovoClienteNome(e.target.value)}
                     placeholder="Ex.: Marcos Oliveira…"
@@ -1339,6 +1341,7 @@ export function OrdensServico({
                     type="tel"
                     inputMode="tel"
                     required
+                    maxLength={20}
                     value={novoClienteTelefone}
                     onChange={(e) => setNovoClienteTelefone(e.target.value)}
                     placeholder="(11) 99999-0000…"
@@ -1359,6 +1362,7 @@ export function OrdensServico({
                     type="text"
                     inputMode="numeric"
                     autoCorrect="off"
+                    maxLength={20}
                     value={novoClienteCpf}
                     onChange={(e) => setNovoClienteCpf(e.target.value)}
                     placeholder="000.000.000-00…"
@@ -1550,6 +1554,7 @@ export function OrdensServico({
                         name="modelo_veiculo"
                         type="text"
                         required
+                        maxLength={100}
                         value={novoModelo}
                         onChange={(e) => setNovoModelo(e.target.value)}
                         placeholder="Ex.: Onix 1.0 Turbo…"
@@ -1568,6 +1573,7 @@ export function OrdensServico({
                         id="input-nova-marca"
                         name="marca_veiculo"
                         type="text"
+                        maxLength={50}
                         value={novaMarca}
                         onChange={(e) => setNovaMarca(e.target.value)}
                         placeholder="Chevrolet…"
@@ -1587,6 +1593,7 @@ export function OrdensServico({
                           id="input-nova-cor"
                           name="cor_veiculo"
                           type="text"
+                          maxLength={30}
                           value={novaCor}
                           onChange={(e) => setNovaCor(e.target.value)}
                           placeholder="Prata"
@@ -2170,7 +2177,7 @@ export function OrdensServico({
             {statusAtual === 'PAGO' && (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="mr-1 text-sm text-ink-muted">Forma de pagamento:</span>
-                {FORMAS_PAGAMENTO.map((fp) => {
+                {formasPagamento.map((fp) => {
                   // Só destaca a forma gravada; OS paga antiga sem forma não destaca nenhuma.
                   const atual = os.forma_pagamento === fp;
                   return (
@@ -2324,6 +2331,7 @@ export function OrdensServico({
                           name="nome_item"
                           type="text"
                           required
+                          maxLength={200}
                           value={itemNome}
                           onChange={(e) => setItemNome(e.target.value)}
                           placeholder={
@@ -2513,6 +2521,7 @@ export function OrdensServico({
                                   <Field rotulo="Descrição">
                                     <input
                                       type="text"
+                                      maxLength={200}
                                       value={editItemNome}
                                       onChange={(e) => setEditItemNome(e.target.value)}
                                     />
