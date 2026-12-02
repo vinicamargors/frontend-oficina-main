@@ -36,6 +36,7 @@ export interface Empresa {
   email?: string | null;
   telefone?: string | null;
   endereco?: string | null;
+  observacoes_os?: string | null;
   ativo: boolean;
   plano: string;
 }
@@ -286,6 +287,7 @@ export interface OSDossie {
     telefone?: string;
     email?: string;
     endereco?: string;
+    observacoes_os?: string;
   };
 }
 
@@ -493,6 +495,7 @@ export interface ConfiguracoesOficina {
   whatsapp?: string | null;
   email?: string | null;
   endereco?: string | null;
+  observacoes_os?: string | null;
   chave_pix?: string | null;
   cor_primaria?: string | null;
   cor_secundaria?: string | null;

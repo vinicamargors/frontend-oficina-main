@@ -43,7 +43,8 @@ export const empresa: Empresa = {
   cnpj: '12.345.678/0001-90',
   email: 'contato@oficinamodelo.example.com',
   telefone: '(11) 3333-4444',
-  endereco: 'Rua das Oficinas, 100 — Centro, São Paulo/SP',
+  endereco: 'Rua das Oficinas, 100 — Centro, São Paulo/SP — CEP 01001-000',
+  observacoes_os: 'Sem garantia para peças trazidas pelo cliente.',
   ativo: true,
   plano: 'pro',
 };
@@ -378,6 +379,7 @@ export function dossie(cenario: Cenario, osId: string): OSDossie {
       telefone: empresa.telefone || undefined,
       email: empresa.email || undefined,
       endereco: empresa.endereco || undefined,
+      observacoes_os: empresa.observacoes_os || undefined,
     },
   };
 }

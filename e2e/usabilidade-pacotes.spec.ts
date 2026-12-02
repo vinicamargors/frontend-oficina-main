@@ -16,13 +16,13 @@ const ultimaEscrita = (page: Page) =>
   page.evaluate(() => (window as unknown as { __ultimaEscrita?: unknown }).__ultimaEscrita as Escrita);
 
 test.describe('Pacote 1 — OS, Bancada, PIX e travas financeiras', () => {
-  test('lançamento direto em 1 clique grava na hora sem fila intermediária e WhatsApp inclui chave PIX', async ({ page }, info) => {
+  test('pré-lista em lote com atalho Enter, QR Code PIX (Pague por PIX) e observações fixas na impressão A4', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
     await simularBackend(page, 'cheio');
     await entrarComo(page, 'DONO', tema);
     await abrirTela(page, 'bancada');
 
-    // Chave PIX no link de WhatsApp e na folha A4 impressa (sem enum cru de status)
+    // Chave PIX no link de WhatsApp e QR Code + observações fixas na folha A4 impressa (sem enum cru de status)
     const zap = page.getByRole('link', { name: 'Mandar orçamento no WhatsApp' }).filter({ visible: true }).first();
     await expect
       .poll(async () => decodeURIComponent((await zap.getAttribute('href')) || ''))
@@ -32,15 +32,29 @@ test.describe('Pacote 1 — OS, Bancada, PIX e travas financeiras', () => {
     const textoImpresso = await page.locator('.area-impressao').innerText();
     expect(textoImpresso).toContain('Etapa: Em execução');
     expect(textoImpresso).not.toContain('EXECUCAO');
+    expect(textoImpresso.toUpperCase()).toContain('PAGUE POR PIX');
     expect(textoImpresso).toContain(configuracoesEmpresa.chave_pix);
+    expect(textoImpresso).toContain('Sem garantia para peças trazidas pelo cliente.');
+    await expect(page.locator('.area-impressao').getByRole('img', { name: 'QR Code PIX para pagamento' })).toBeVisible();
     await page.emulateMedia({ media: 'screen' });
 
-    // Lançar item em 1 clique
+    // Montar pré-lista com Enter sem disparar request a cada item e lançar em lote
     await page.locator('#input-item-nome').fill('Troca de fluido DOT4');
     await page.locator('#input-item-custo').fill('35');
     await page.locator('#input-item-venda').fill('90');
-    await page.getByRole('button', { name: 'Lançar na OS' }).click();
+    await page.locator('#input-item-venda').press('Enter');
+    await expect(page.locator('#input-item-nome')).toHaveValue('');
+    expect(await ultimaEscrita(page)).toBeUndefined();
+    await expect(page.getByText('Pré-lista (1 item)')).toBeVisible();
 
+    await page.locator('#input-item-nome').fill('Filtro de óleo');
+    await page.locator('#input-item-custo').fill('20');
+    await page.locator('#input-item-venda').fill('55');
+    await page.getByRole('button', { name: /Adicionar à pré-lista/ }).click();
+    await expect(page.getByText('Pré-lista (2 itens)')).toBeVisible();
+    expect(await ultimaEscrita(page)).toBeUndefined();
+
+    await page.getByRole('button', { name: 'Lançar todos na OS (2)' }).click();
     await expect.poll(() => ultimaEscrita(page)).toBeTruthy();
     const escrita = (await ultimaEscrita(page))!;
     expect(escrita.metodo).toBe('POST');
@@ -54,8 +68,16 @@ test.describe('Pacote 1 — OS, Bancada, PIX e travas financeiras', () => {
         custo_unitario: 35,
         venda_unitario: 90,
       },
+      {
+        estoque_id: null,
+        tipo: 'PECA',
+        nome_item: 'Filtro de óleo',
+        quantidade: 1,
+        custo_unitario: 20,
+        venda_unitario: 55,
+      },
     ]);
-    await expect(page.locator('#input-item-nome')).toHaveValue('');
+    await expect(page.getByText(/Pré-lista \(/)).toHaveCount(0);
     exigirRedeCompleta(page);
   });
 
@@ -78,7 +100,9 @@ test.describe('Pacote 1 — OS, Bancada, PIX e travas financeiras', () => {
     const dlgPag = page.getByRole('dialog', { name: 'Confirmar pagamento' });
     await dlgPag.getByRole('radio', { name: 'PIX', exact: true }).check();
     await expect(dlgPag).toContainText(configuracoesEmpresa.chave_pix);
+    await expect(dlgPag.getByRole('img', { name: 'QR Code PIX para pagamento' })).toBeVisible();
     await expect(dlgPag.getByRole('button', { name: 'Copiar chave' })).toBeVisible();
+    await expect(dlgPag.getByRole('button', { name: 'Copiar código PIX' })).toBeVisible();
     await dlgPag.getByRole('button', { name: 'Cancelar' }).click();
     expect(await ultimaEscrita(page)).toBeUndefined();
   });
@@ -99,7 +123,7 @@ test.describe('Pacote 1 — OS, Bancada, PIX e travas financeiras', () => {
     await abrirTela(page, 'bancada');
 
     await expect(page.getByText(/Ordem paga e encerrada/)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Lançar na OS' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Adicionar à pré-lista/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Remover / })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Dinheiro', exact: true }).click();
