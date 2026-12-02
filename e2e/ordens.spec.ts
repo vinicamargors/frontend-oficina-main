@@ -606,3 +606,31 @@ test.describe('bancada: pedir avaliação (fase 5)', () => {
     await expect(botao(page)).toBeEnabled();
   });
 });
+
+test.describe('bancada: peça avulsa, custo e margem padrão (fase 10)', () => {
+  test('abre em Peça avulsa, exibe aviso vermelho sem custo e calcula venda pela margem padrão', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    await simularBackend(page, 'cheio');
+    await page.route(/\/api\/v1\/empresas\/[^/]+\/configuracoes$/, (r) => {
+      if (r.request().method() === 'GET') {
+        return r.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          headers: { 'access-control-allow-origin': '*' },
+          body: JSON.stringify({ margem_padrao_pct: 50 }),
+        });
+      }
+      return r.continue();
+    });
+    await entrarComo(page, 'DONO', tema);
+    await abrirTela(page, 'bancada');
+
+    await expect(page.getByRole('tab', { name: 'Peça avulsa' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByText(/Não informar o custo unitário de peça e serviço impossibilita o cálculo financeiro/i)).toBeVisible();
+    await expect(page.getByText(/Margem padrão .* \(50%\)/)).toBeVisible();
+
+    await page.locator('#input-item-custo').fill('100');
+    await expect(page.locator('#input-item-venda')).toHaveValue('150.00');
+    await expect(page.getByText(/Não informar o custo unitário/)).toHaveCount(0);
+  });
+});

@@ -156,6 +156,7 @@ test.describe('dados da oficina', () => {
           latitude_gps: configuracoesEmpresa.latitude_gps,
           longitude_gps: configuracoesEmpresa.longitude_gps,
           raio_gps_metros: 200,
+          margem_padrao_pct: null,
         },
       },
       {

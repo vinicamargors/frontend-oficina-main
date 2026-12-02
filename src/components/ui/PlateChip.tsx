@@ -1,6 +1,15 @@
+export function normalizarPlaca(placa: string): string {
+  return placa.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 7);
+}
+
+export function validarPlaca(placa: string): boolean {
+  const limpa = placa.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  return /^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(limpa);
+}
+
 // Única exceção de cor fixa da interface: a placa é idêntica nos dois temas.
 export function formatarPlaca(placa: string): string {
-  const p = placa.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const p = normalizarPlaca(placa);
   return /^[A-Z]{3}\d{4}$/.test(p) ? `${p.slice(0, 3)}-${p.slice(3)}` : p;
 }
 

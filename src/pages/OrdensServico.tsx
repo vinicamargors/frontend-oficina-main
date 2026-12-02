@@ -38,7 +38,7 @@ import {
   X,
   SlidersHorizontal,
 } from 'lucide-react';
-import { Badge, Button, Field, PageHeader, Panel, PlateChip, formatarPlaca, Skeleton, StatusBadge, STATUS_OS, Tabs, CLASSE_CAMPO, classesBotao } from '../components/ui';
+import { Badge, Button, Field, PageHeader, Panel, PlateChip, formatarPlaca, normalizarPlaca, validarPlaca, Skeleton, StatusBadge, STATUS_OS, Tabs, CLASSE_CAMPO, classesBotao } from '../components/ui';
 import { ConfirmarPagamento } from '../components/ConfirmarPagamento';
 import { ConfirmarEtapa } from '../components/ConfirmarEtapa';
 import { FORMAS_PAGAMENTO, useFormasPagamento } from './ordens/formasPagamento';
@@ -174,7 +174,10 @@ export function OrdensServico({
   // Lançamento de Itens em Lote + Busca Reativa de Estoque (Nome e SKU, Qtd > 0)
   const [modoItem, setModoItem] = useState<
     'PECA_ESTOQUE' | 'PECA_AVULSA' | 'MAO_OBRA' | 'TERCEIRIZADO'
-  >('PECA_ESTOQUE');
+  >('PECA_AVULSA');
+  const [margemPadraoPct, setMargemPadraoPct] = useState<number | null>(null);
+  const [nomeOficina, setNomeOficina] = useState<string>('');
+  const vendaManualRef = useRef(false);
   const [buscaEstoqueTexto, setBuscaEstoqueTexto] = useState('');
   const [itemEstoqueId, setItemEstoqueId] = useState<string>('');
   const [itemNome, setItemNome] = useState<string>('');
@@ -439,6 +442,13 @@ export function OrdensServico({
           .catch(() => {
             if (userRef.current) setMecanicos([userRef.current]);
           });
+        api
+          .obterConfiguracoesOficina(empresaId)
+          .then((cfg) => {
+            setMargemPadraoPct(cfg.margem_padrao_pct ?? null);
+            setNomeOficina(cfg.nome_fantasia || '');
+          })
+          .catch(() => {});
       } catch (err: unknown) {
         const e = err as Error;
         setErroOperacao(e.message || 'Não foi possível abrir os detalhes desta OS.');
@@ -597,9 +607,9 @@ export function OrdensServico({
         }
         veiculoIdFinal = veiculoSelecionadoId;
       } else {
-        const placaFormatada = novaPlaca.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-        if (placaFormatada.length < 7) {
-          throw new Error('Informe uma placa válida com 7 caracteres.');
+        const placaFormatada = normalizarPlaca(novaPlaca);
+        if (!validarPlaca(novaPlaca)) {
+          throw new Error('Placa inválida. Use 7 caracteres no padrão ABC1234 ou ABC1D23.');
         }
         if (!novoModelo.trim()) {
           throw new Error('Informe o modelo do veículo (ex.: Gol 1.6, Onix, HB20).');
@@ -790,8 +800,9 @@ export function OrdensServico({
   const handleSelecionarPecaEstoqueReativa = (peca: EstoqueItem) => {
     setItemEstoqueId(peca.id);
     setItemNome(peca.nome);
-    setItemCusto(String(peca.custo ?? 0));
+    setItemCusto(peca.custo != null ? String(peca.custo) : '');
     setItemVenda(String(peca.venda ?? 0));
+    vendaManualRef.current = false;
     setBuscaEstoqueTexto('');
   };
 
@@ -802,9 +813,15 @@ export function OrdensServico({
 
     const nomeFinal = itemNome.trim();
     const qtdFinal = Number(itemQtd || 1);
-    const vendaFinal = Number(String(itemVenda).replace(',', '.') || 0);
+    const vendaTexto = itemVenda.trim();
+    const vendaFinal = Number(vendaTexto.replace(',', '.'));
+    const custoTexto = itemCusto.trim();
     const custoFinal =
-      modoItem === 'MAO_OBRA' ? 0 : Number(String(itemCusto).replace(',', '.') || 0);
+      modoItem === 'MAO_OBRA'
+        ? 0
+        : custoTexto === ''
+        ? null
+        : Number(custoTexto.replace(',', '.'));
 
     if (!nomeFinal) {
       setErroOperacao('Informe a descrição da peça ou mão de obra.');
@@ -812,6 +829,14 @@ export function OrdensServico({
     }
     if (qtdFinal <= 0) {
       setErroOperacao('A quantidade deve ser maior que zero.');
+      return;
+    }
+    if (vendaTexto === '' || Number.isNaN(vendaFinal) || vendaFinal < 0) {
+      setErroOperacao('Informe o valor de venda unitário.');
+      return;
+    }
+    if (custoFinal !== null && (Number.isNaN(custoFinal) || custoFinal < 0)) {
+      setErroOperacao('Informe um custo unitário válido (ou 0 se gratuito).');
       return;
     }
 
@@ -856,6 +881,7 @@ export function OrdensServico({
     setItemQtd('1');
     setItemCusto('');
     setItemVenda('');
+    vendaManualRef.current = false;
   };
 
   const handleLancarTodosItensNaOS = async () => {
@@ -905,9 +931,13 @@ export function OrdensServico({
     const totalMaoObra = novosItens
       .filter((i) => i.tipo === 'MAO_OBRA')
       .reduce((acc, i) => acc + Number(i.quantidade) * Number(i.venda_unitario), 0);
-    const custoTotal = novosItens
-      .filter((i) => i.tipo !== 'MAO_OBRA')
-      .reduce((acc, i) => acc + Number(i.quantidade) * Number(i.custo_unitario || 0), 0);
+    const lucroLocal = novosItens.reduce((acc, i) => {
+      const q = Number(i.quantidade);
+      const v = Number(i.venda_unitario);
+      if (i.tipo === 'MAO_OBRA') return acc + q * (v - Number(i.custo_unitario || 0));
+      if (i.custo_unitario == null) return acc;
+      return acc + q * (v - Number(i.custo_unitario));
+    }, 0);
 
     setDossie({
       ...dossie,
@@ -917,7 +947,7 @@ export function OrdensServico({
         total_pecas: totalPecas,
         total_mao_obra: totalMaoObra,
         total_geral: totalPecas + totalMaoObra,
-        lucro_estimado: totalPecas + totalMaoObra - custoTotal,
+        lucro_estimado: lucroLocal,
       },
     });
   };
@@ -945,18 +975,26 @@ export function OrdensServico({
     setEditItemNome(item.nome_item);
     setEditItemTipo(item.tipo);
     setEditItemQtd(String(item.quantidade));
-    setEditItemCusto(String(item.custo_unitario ?? 0));
+    setEditItemCusto(item.custo_unitario != null ? String(item.custo_unitario) : '');
     setEditItemVenda(String(item.venda_unitario ?? 0));
   };
 
   const handleSalvarEdicaoItem = async (itemId: string) => {
     if (!selectedOsId || !dossie) return;
     const qtdNum = Math.max(1, Number(editItemQtd || 1));
-    const vendaNum = Number(String(editItemVenda).replace(',', '.') || 0);
+    const vendaTexto = editItemVenda.trim();
+    const vendaNum = Number(vendaTexto.replace(',', '.'));
+    if (vendaTexto === '' || Number.isNaN(vendaNum) || vendaNum < 0) {
+      setErroOperacao('Informe o valor de venda unitário.');
+      return;
+    }
+    const custoTexto = editItemCusto.trim();
     const custoNum =
       editItemTipo === 'MAO_OBRA'
         ? 0
-        : Number(String(editItemCusto).replace(',', '.') || 0);
+        : custoTexto === ''
+        ? null
+        : Number(custoTexto.replace(',', '.'));
     const nomeTrim = editItemNome.trim();
     if (!nomeTrim) return;
 
@@ -1744,9 +1782,16 @@ export function OrdensServico({
       0
     );
     const custoTotalOS = dossie.itens
-      .filter((i) => i.tipo !== 'MAO_OBRA')
-      .reduce((acc, i) => acc + i.quantidade * Number(i.custo_unitario || 0), 0);
-    const lucroTotalOS = Number(os.total_geral || 0) - custoTotalOS;
+      .filter((i) => i.tipo !== 'MAO_OBRA' && i.custo_unitario != null)
+      .reduce((acc, i) => acc + i.quantidade * Number(i.custo_unitario), 0);
+    const itensSemCusto = dossie.itens.filter(
+      (i) => i.tipo !== 'MAO_OBRA' && i.custo_unitario == null
+    ).length;
+    const lucroTotalOS = dossie.itens.reduce((acc, i) => {
+      if (i.tipo === 'MAO_OBRA') return acc + i.quantidade * (i.venda_unitario - Number(i.custo_unitario || 0));
+      if (i.custo_unitario == null) return acc;
+      return acc + i.quantidade * (i.venda_unitario - Number(i.custo_unitario));
+    }, 0);
 
     const itensLancadosFiltrados = dossie.itens.filter((i) => {
       if (abaItensLancados !== 'TODOS' && i.tipo !== abaItensLancados) return false;
@@ -2366,9 +2411,21 @@ export function OrdensServico({
                             name="custo_unitario"
                             type="number"
                             step="0.01"
+                            min={0}
                             inputMode="decimal"
                             value={itemCusto}
-                            onChange={(e) => setItemCusto(e.target.value)}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setItemCusto(val);
+                              if (margemPadraoPct != null && margemPadraoPct > 0 && !vendaManualRef.current) {
+                                const num = Number(val.replace(',', '.'));
+                                if (val.trim() !== '' && Number.isFinite(num) && num >= 0) {
+                                  setItemVenda((num * (1 + margemPadraoPct / 100)).toFixed(2));
+                                } else if (val.trim() === '') {
+                                  setItemVenda('');
+                                }
+                              }
+                            }}
                             placeholder="0,00"
                             className={`${CLASSE_CAMPO} tabular-nums`}
                           />
@@ -2383,22 +2440,42 @@ export function OrdensServico({
                           : 'col-span-1 sm:col-span-3'
                       }
                     >
-                      <Field rotulo="Venda (R$)">
+                      <Field rotulo="Venda (R$) *">
                         <input
                           id="input-item-venda"
                           name="venda_unitario"
                           type="number"
                           step="0.01"
+                          min={0}
                           inputMode="decimal"
                           required
                           value={itemVenda}
-                          onChange={(e) => setItemVenda(e.target.value)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            vendaManualRef.current = val.trim() !== '';
+                            setItemVenda(val);
+                          }}
                           placeholder="0,00"
                           className={`${CLASSE_CAMPO} tabular-nums`}
                         />
                       </Field>
                     </div>
                   </div>
+
+                  {canSeeFinanceiro && modoItem !== 'MAO_OBRA' && (
+                    <div className="space-y-1">
+                      {itemCusto.trim() === '' && (
+                        <p role="note" className="text-xs font-medium text-danger">
+                          Não informar o custo unitário de peça e serviço impossibilita o cálculo financeiro da oficina; se for gratuito, coloque 0.
+                        </p>
+                      )}
+                      {margemPadraoPct != null && margemPadraoPct > 0 && (
+                        <p className="text-xs text-ink-muted">
+                          Margem padrão {nomeOficina || 'da oficina'} ({margemPadraoPct}%)
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   <Button type="submit" variante="secundario" icone={Plus} className="w-full">
                     Incluir na fila de lançamento
@@ -2613,10 +2690,14 @@ export function OrdensServico({
                               <div className="mt-1 text-xs tabular-nums text-ink-muted">
                                 {formatBRL(item.venda_unitario)} un.
                                 {canSeeFinanceiro && item.tipo !== 'MAO_OBRA' && (
-                                  <>
-                                    {' '}· custo {formatBRL(item.custo_unitario)} · lucro{' '}
-                                    <span className="text-success">{formatBRL(lucroItem)}</span>
-                                  </>
+                                  item.custo_unitario == null ? (
+                                    <> · custo não informado · lucro não calculado</>
+                                  ) : (
+                                    <>
+                                      {' '}· custo {formatBRL(item.custo_unitario)} · lucro{' '}
+                                      <span className="text-success">{formatBRL(lucroItem)}</span>
+                                    </>
+                                  )
                                 )}
                               </div>
                             </div>
@@ -2709,7 +2790,14 @@ export function OrdensServico({
                         <dd className="font-medium tabular-nums text-ink">{formatBRL(custoTotalOS)}</dd>
                       </div>
                       <div className="flex items-center justify-between gap-3 py-2">
-                        <dt className="text-ink-muted">Lucro líquido</dt>
+                        <dt className="text-ink-muted">
+                          Lucro líquido
+                          {itensSemCusto > 0 && (
+                            <span className="block text-[11px] text-ink-subtle">
+                              {itensSemCusto} {itensSemCusto === 1 ? 'item sem custo fora' : 'itens sem custo fora'}
+                            </span>
+                          )}
+                        </dt>
                         <dd className="font-semibold tabular-nums text-success">{formatBRL(lucroTotalOS)}</dd>
                       </div>
                     </>

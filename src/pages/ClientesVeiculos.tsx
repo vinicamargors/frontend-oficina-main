@@ -22,6 +22,8 @@ import {
   Panel,
   PlateChip,
   formatarPlaca,
+  normalizarPlaca,
+  validarPlaca,
   Skeleton,
   StatusBadge,
   STATUS_OS,
@@ -326,6 +328,10 @@ export function ClientesVeiculos({
         setErro('Para cada veículo adicionado, informe ao menos a placa e o modelo.');
         return;
       }
+      if (!validarPlaca(r.placa)) {
+        setErro(`Placa "${r.placa}" inválida. Use 7 caracteres no padrão ABC1234 ou ABC1D23.`);
+        return;
+      }
     }
 
     setSalvandoFicha(true);
@@ -352,7 +358,7 @@ export function ClientesVeiculos({
       // Cria todos os veículos novos adicionados na ficha
       for (const r of rascunhosValidos) {
         await api.criarVeiculo({
-          placa: r.placa.toUpperCase().trim(),
+          placa: normalizarPlaca(r.placa),
           modelo: r.modelo.trim(),
           marca: r.marca.trim() || null,
           cor: r.cor.trim() || null,
@@ -425,12 +431,17 @@ export function ClientesVeiculos({
       setErro('Placa e modelo são obrigatórios.');
       return;
     }
+    if (!validarPlaca(editVeiPlaca)) {
+      setErro('Placa inválida. Use 7 caracteres no padrão ABC1234 ou ABC1D23.');
+      return;
+    }
 
     setSalvandoVeiculoEdit(true);
     setErro('');
     try {
+      const placaNormalizada = normalizarPlaca(editVeiPlaca);
       await api.atualizarVeiculo(empresaId, veiculoEmEdicao.id, {
-        placa: editVeiPlaca.toUpperCase().trim(),
+        placa: placaNormalizada,
         modelo: editVeiModelo.trim(),
         marca: editVeiMarca.trim() || null,
         cor: editVeiCor.trim() || null,
@@ -440,7 +451,7 @@ export function ClientesVeiculos({
       });
       await carregarDados();
       setVeiculoEmEdicao(null);
-      notificarSucesso(`Veículo ${editVeiPlaca.toUpperCase()} atualizado!`);
+      notificarSucesso(`Veículo ${placaNormalizada} atualizado!`);
     } catch (err: unknown) {
       setErro(
         err instanceof Error ? err.message : 'Erro ao atualizar dados do veículo.'
