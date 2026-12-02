@@ -15,6 +15,7 @@ import { api } from './api/client';
 import { Empresa, StatusOS } from './types';
 import { Button, Logo, ThemeToggle } from './components/ui';
 import { Folha } from './components/Folha';
+import { FolhaPonto } from './components/FolhaPonto';
 import {
   Ellipsis,
   LayoutDashboard,
@@ -26,6 +27,7 @@ import {
   Building2,
   UserCheck,
   CircleHelp,
+  Clock,
 } from 'lucide-react';
 
 type NavTab =
@@ -66,7 +68,13 @@ function AppShell() {
     return params.get('osId') || undefined;
   });
 
+  const [estoqueCriticoInicial, setEstoqueCriticoInicial] = useState<boolean>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('critico') === '1';
+  });
+
   const [maisAberto, setMaisAberto] = useState(false);
+  const [pontoAberto, setPontoAberto] = useState(false);
   const [barra, setBarra] = useState<HTMLElement | null>(null);
   const folhaRef = useRef<HTMLDivElement>(null);
   const maisBtnRef = useRef<HTMLButtonElement>(null);
@@ -183,7 +191,14 @@ function AppShell() {
     else acao();
   };
 
-  const handleNavigateTab = (tab: string, status?: StatusOS, osId?: string, substituir = false, guia?: string) => {
+  const handleNavigateTab = (
+    tab: string,
+    status?: StatusOS,
+    osId?: string,
+    substituir = false,
+    guia?: string,
+    critico?: boolean
+  ) => {
     let nextTab = (tab as NavTab) || 'patio';
 
     // Impede navegação indevida por perfil
@@ -197,6 +212,7 @@ function AppShell() {
     setActiveTab(nextTab);
     setStatusFilter(status);
     setSelectedOsId(osId);
+    setEstoqueCriticoInicial(Boolean(critico && nextTab === 'estoque'));
 
     const url = new URL(window.location.href);
     url.searchParams.delete('modo');
@@ -213,6 +229,11 @@ function AppShell() {
     } else {
       url.searchParams.delete('osId');
     }
+    if (critico && nextTab === 'estoque') {
+      url.searchParams.set('critico', '1');
+    } else {
+      url.searchParams.delete('critico');
+    }
     // `substituir`: a tela que sai deixou uma entrada extra no histórico (formulário sujo); a nova tela fica no lugar dela
     if (substituir) window.history.replaceState({}, '', url.toString());
     else window.history.pushState({}, '', url.toString());
@@ -226,6 +247,7 @@ function AppShell() {
       setActiveTab((params.get('tab') as NavTab) || 'patio');
       setStatusFilter((params.get('status') as StatusOS) || undefined);
       setSelectedOsId(params.get('osId') || undefined);
+      setEstoqueCriticoInicial(params.get('critico') === '1');
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -427,6 +449,17 @@ function AppShell() {
         </div>
 
         <div className="pt-4 mt-4 border-t border-line space-y-2">
+          {effectiveEmpresaId && (
+            <Button
+              variante="secundario"
+              tamanho="sm"
+              icone={Clock}
+              onClick={() => setPontoAberto(true)}
+              className="w-full !justify-start"
+            >
+              Bater ponto
+            </Button>
+          )}
           <div className="flex items-center gap-2 px-3">
             <div className="min-w-0 flex-1">
               <div className="text-sm font-medium text-ink truncate">{user.nome}</div>
@@ -444,7 +477,18 @@ function AppShell() {
       <div className="flex-1 flex flex-col min-w-0 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0 print:pb-0">
         <header className="print:hidden lg:hidden bg-canvas px-4 h-14 flex items-center gap-3 sticky top-0 z-30">
           <Logo tamanho={26} />
-          <span className="text-xs text-ink-muted truncate">{empresaAtual?.nome_fantasia}</span>
+          <span className="text-xs text-ink-muted truncate flex-1">{empresaAtual?.nome_fantasia}</span>
+          {effectiveEmpresaId && (
+            <Button
+              variante="secundario"
+              tamanho="sm"
+              icone={Clock}
+              onClick={() => setPontoAberto(true)}
+              className="shrink-0"
+            >
+              Ponto
+            </Button>
+          )}
         </header>
 
         <main id="conteudo-principal" className="flex-1 w-full p-4 md:p-8 print:p-0">
@@ -470,7 +514,7 @@ function AppShell() {
               onNavigateTab={handleNavigateTab}
             />
           ) : activeTab === 'estoque' ? (
-            <Estoque empresaId={effectiveEmpresaId} />
+            <Estoque empresaId={effectiveEmpresaId} initialApenasCritico={estoqueCriticoInicial} />
           ) : activeTab === 'financeiro' && canSeeFinanceiro ? (
             <Financeiro empresaId={effectiveEmpresaId} />
           ) : activeTab === 'equipe' && canSeeConfig ? (
@@ -491,7 +535,7 @@ function AppShell() {
             tabIndex={-1}
             aria-label="Fechar"
             onClick={() => setMaisAberto(false)}
-            className="fixed inset-0 z-40 bg-ink/40 cursor-default"
+            className="fixed inset-0 z-40 bg-ink/40 dark:bg-black/60 cursor-default"
           />
           <div
             role="dialog"
@@ -524,6 +568,19 @@ function AppShell() {
                 })}
               </ul>
             )}
+            {effectiveEmpresaId && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMaisAberto(false);
+                  setPontoAberto(true);
+                }}
+                className="w-full min-h-12 px-3 rounded-lg text-sm font-medium flex items-center gap-3 text-left cursor-pointer text-ink-muted hover:bg-muted/60 hover:text-ink transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <Clock size={20} strokeWidth={1.75} className="shrink-0 text-brand-ink" aria-hidden="true" />
+                <span className="truncate">Bater ponto</span>
+              </button>
+            )}
             {seletorMaster('seletor-oficina-mobile')}
             <div className="pt-3 border-t border-line flex items-center gap-2 px-3">
               <div className="min-w-0 flex-1">
@@ -538,6 +595,13 @@ function AppShell() {
           </div>
         </div>
       )}
+
+      <FolhaPonto
+        aberto={pontoAberto}
+        empresaId={effectiveEmpresaId}
+        nomeUsuario={user.nome}
+        aoFechar={() => setPontoAberto(false)}
+      />
 
       <Folha aberto={saidaPendente !== null} titulo="Descartar alterações?" aoCancelar={() => setSaidaPendente(null)}>
         <p className="text-sm text-ink-muted">O que você digitou nos dados da oficina será perdido.</p>

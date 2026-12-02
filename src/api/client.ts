@@ -35,6 +35,7 @@ import {
   ConfiguracoesOficina,
   EscalaFolga,
   FolhaPrevia,
+  LogAuditoria,
   Veiculo,
   VeiculoCreateInput,
   VeiculoUpdateInput,
@@ -482,6 +483,59 @@ export const api = {
 
   // Configurações da Oficina (empresa + configuracoes_empresa)
   getFormasPagamento: () => request<string[]>('/formas-pagamento/'),
+
+  obterChavePix: (empresaId: string) =>
+    request<Record<string, any>>(`/empresas/${empresaId}/configuracoes`).then(
+      (cfg) => String(cfg.chave_pix || '')
+    ),
+
+  obterRaioPonto: (empresaId: string) =>
+    request<Record<string, any>>(`/empresas/${empresaId}/configuracoes`).then((cfg) => ({
+      raioMetros: Number(cfg.raio_gps_metros || 100),
+      gpsConfigurado: cfg.latitude_gps != null && cfg.longitude_gps != null,
+    })),
+
+  listarLogsAuditoria: (
+    empresaId: string,
+    params?: {
+      tabela?: string;
+      operacao?: string;
+      dataIni?: string;
+      dataFim?: string;
+      limit?: number;
+    }
+  ) => {
+    const q = new URLSearchParams();
+    if (params?.tabela) q.set('tabela', params.tabela);
+    if (params?.operacao) q.set('operacao', params.operacao);
+    if (params?.dataIni) q.set('data_ini', params.dataIni);
+    if (params?.dataFim) q.set('data_fim', params.dataFim);
+    if (params?.limit) q.set('limit', String(params.limit));
+    const qs = q.toString();
+    return request<LogAuditoria[]>(`/logs/${empresaId}${qs ? `?${qs}` : ''}`);
+  },
+
+  exportarLogsAuditoriaTexto: async (
+    empresaId: string,
+    params?: { dataIni?: string; dataFim?: string }
+  ): Promise<string> => {
+    const q = new URLSearchParams();
+    if (params?.dataIni) q.set('data_ini', params.dataIni);
+    if (params?.dataFim) q.set('data_fim', params.dataFim);
+    const qs = q.toString();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const headers = new Headers();
+    if (session?.access_token) headers.set('Authorization', `Bearer ${session.access_token}`);
+    const response = await fetch(`${API_BASE_URL}/logs/${empresaId}/exportar${qs ? `?${qs}` : ''}`, {
+      headers,
+    });
+    if (!response.ok) {
+      throw new ApiError('Não foi possível exportar o relatório de auditoria.', response.status);
+    }
+    return response.text();
+  },
 
   obterConfiguracoesOficina: async (empresaId: string): Promise<ConfiguracoesOficina> => {
     const [empresas, cfg] = await Promise.all([

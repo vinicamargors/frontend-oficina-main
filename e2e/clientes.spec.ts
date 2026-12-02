@@ -105,12 +105,17 @@ test.describe('lista de clientes', () => {
     await expect(lista(page).getByRole('listitem')).toHaveCount(clientes.length);
   });
 
-  test('placa digitada na aba Clientes sugere a aba Placas e lá acha o veículo', async ({ page }, info) => {
-    const { tema } = contextoDoProjeto(info);
+  test('placa digitada na aba Clientes já encontra o dono e exibe a placa; aba Placas também lista o veículo', async ({ page }, info) => {
+    const { tema, largura } = contextoDoProjeto(info);
     await abrir(page, tema);
     await page.getByRole('searchbox', { name: /Pesquisar cliente/ }).fill('QWE4R56');
-    await expect(page.getByRole('heading', { name: 'Nenhum cliente encontrado' })).toBeVisible();
-    await page.getByRole('button', { name: 'Procurar nas placas' }).click();
+    await expect(lista(page).getByRole('listitem')).toHaveCount(1);
+    if (largura >= 1024) {
+      await expect(lista(page).getByRole('img', { name: 'Placa QWE4R56' })).toBeVisible();
+    } else {
+      await expect(lista(page)).toContainText('QWE4R56');
+    }
+    await page.getByRole('tab', { name: /Placas/ }).click();
     await expect(page.getByRole('list', { name: 'Veículos' }).getByRole('listitem')).toHaveCount(1);
   });
 
@@ -579,10 +584,15 @@ test.describe('celular', () => {
     expect(escritas).toEqual([]);
   });
 
-  test('placas aparecem na linha do cliente mesmo recolhida', async ({ page }, info) => {
+  test('placas aparecem na linha do cliente mesmo recolhida (após carregar os veículos)', async ({ page }, info) => {
     const { tema, largura } = contextoDoProjeto(info);
     test.skip(largura >= 1024, 'só celular');
     await abrir(page, tema);
+    const abrirLinha = linha(page, JOAO.nome).getByRole('button', { name: new RegExp(JOAO.nome) }).first();
+    await abrirLinha.click();
+    await expect(linha(page, JOAO.nome).getByRole('list', { name: `Veículos de ${JOAO.nome}` })).toBeVisible();
+    await abrirLinha.click();
+    await expect(abrirLinha).toHaveAttribute('aria-expanded', 'false');
     await expect(linha(page, JOAO.nome)).toContainText('ABC-1234 · DEF5G67');
     for (const l of await lista(page).getByRole('listitem').all()) expect((await l.boundingBox())!.height).toBeLessThanOrEqual(96);
   });

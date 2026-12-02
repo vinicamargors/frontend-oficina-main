@@ -526,3 +526,15 @@ export interface FolhaPrevia {
   valor_total_folha: number;
   colaboradores: FolhaColaboradorPrevia[];
 }
+
+export interface LogAuditoria {
+  id: string;
+  empresa_id: string;
+  tabela: string;
+  operacao: 'INSERT' | 'UPDATE' | 'DELETE' | string;
+  registro_id: string;
+  usuario_id?: string | null;
+  dados_antes?: Record<string, unknown> | null;
+  dados_depois?: Record<string, unknown> | null;
+  criado_em: string;
+}
