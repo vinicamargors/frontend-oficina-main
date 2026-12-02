@@ -31,6 +31,7 @@ import {
 } from '../components/ui';
 import { Folha } from '../components/Folha';
 import { LinhaCliente } from './clientes/LinhaCliente';
+import { rotuloCargo } from './equipe/auxiliares';
 import { useTourDaPagina } from '../tour/useTourDaPagina';
 import { TOUR_CLIENTES } from '../tour/passos/clientes';
 import { LinhaVeiculo } from './clientes/LinhaVeiculo';
@@ -169,10 +170,46 @@ export function ClientesVeiculos({
     try {
       const params = { busca: buscaAplicada, skip: (currentPage - 1) * PAGE_SIZE, limit: PAGE_SIZE };
       if (viewMode === 'clientes') {
-        const r = await api.listarClientesPaginado(empresaId, params);
+        const termo = buscaAplicada.trim();
+        const [r, veiBusca] = await Promise.all([
+          api.listarClientesPaginado(empresaId, params),
+          termo && currentPage === 1
+            ? api.listarVeiculosPaginado(empresaId, { busca: termo, limit: 20 }).catch(() => null)
+            : Promise.resolve(null),
+        ]);
         if (minha !== seqLista.current) return;
-        setClientes(r.items);
-        setTotalItems(r.total);
+        const lista = [...r.items];
+        let total = r.total;
+        if (veiBusca && veiBusca.items.length > 0) {
+          const carrosAchados: Record<string, Veiculo[]> = {};
+          for (const v of veiBusca.items) {
+            if (!v.cliente_id) continue;
+            (carrosAchados[v.cliente_id] ||= []).push(v);
+            if (!lista.some((c) => c.id === v.cliente_id)) {
+              lista.push({
+                id: v.cliente_id,
+                nome: v.clientes?.nome || 'Cliente',
+                telefone: v.clientes?.telefone || '',
+                empresa_id: empresaId,
+              });
+              total += 1;
+            }
+          }
+          setCarrosPorCliente((prev) => {
+            const proximo = { ...prev };
+            for (const [cliId, listaV] of Object.entries(carrosAchados)) {
+              const atuais = proximo[cliId] || [];
+              const mesclado = [...atuais];
+              for (const v of listaV) {
+                if (!mesclado.some((x) => x.id === v.id)) mesclado.push(v);
+              }
+              proximo[cliId] = mesclado;
+            }
+            return proximo;
+          });
+        }
+        setClientes(lista);
+        setTotalItems(total);
       } else {
         const r = await api.listarVeiculosPaginado(empresaId, params);
         if (minha !== seqLista.current) return;
@@ -284,7 +321,7 @@ export function ClientesVeiculos({
     setNovosVeiculosRascunho((prev) => prev.filter((r) => r.tempId !== tempId));
   };
 
-  const consultarPlacaNoRascunho = async (tempId: string, placaCrua: string) => {
+  const consultarPlacaNoRascunho = async (tempId: string, placaCrua: string, automatico = false) => {
     const limpa = placaCrua.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
     if (limpa.length < 7) {
       atualizarRascunhoVeiculo(tempId, {
@@ -295,15 +332,22 @@ export function ClientesVeiculos({
     atualizarRascunhoVeiculo(tempId, { buscandoPlaca: true, msgPlaca: '' });
     try {
       const dados = await api.consultarPlaca(limpa);
-      atualizarRascunhoVeiculo(tempId, {
-        marca: dados.marca || '',
-        modelo: dados.modelo || '',
-        cor: dados.cor || '',
-        ano: dados.ano ? String(dados.ano) : '',
-        chassi: dados.chassi || '',
-        buscandoPlaca: false,
-        msgPlaca: 'Dados do veículo preenchidos pela placa!',
-      });
+      setNovosVeiculosRascunho((prev) =>
+        prev.map((r) =>
+          r.tempId !== tempId
+            ? r
+            : {
+                ...r,
+                marca: automatico && r.marca.trim() ? r.marca : dados.marca || '',
+                modelo: automatico && r.modelo.trim() ? r.modelo : dados.modelo || '',
+                cor: automatico && r.cor.trim() ? r.cor : dados.cor || '',
+                ano: automatico && r.ano.trim() ? r.ano : dados.ano ? String(dados.ano) : '',
+                chassi: automatico && r.chassi.trim() ? r.chassi : dados.chassi || '',
+                buscandoPlaca: false,
+                msgPlaca: 'Dados do veículo preenchidos pela placa!',
+              }
+        )
+      );
     } catch {
       atualizarRascunhoVeiculo(tempId, {
         buscandoPlaca: false,
@@ -671,8 +715,8 @@ export function ClientesVeiculos({
             autoCorrect="off"
             autoCapitalize="off"
             spellCheck={false}
-            placeholder={viewMode === 'clientes' ? 'Nome, WhatsApp ou CPF…' : 'Placa, modelo ou marca…'}
-            aria-label={viewMode === 'clientes' ? 'Pesquisar cliente por nome, telefone ou CPF' : 'Pesquisar veículo por placa, modelo ou marca'}
+            placeholder={viewMode === 'clientes' ? 'Placa, nome, WhatsApp ou CPF…' : 'Placa, modelo ou marca…'}
+            aria-label={viewMode === 'clientes' ? 'Pesquisar cliente por placa, nome, telefone ou CPF' : 'Pesquisar veículo por placa, modelo ou marca'}
             className={`${CLASSE_CAMPO} pl-9`}
           />
         </div>
@@ -990,7 +1034,7 @@ export function ClientesVeiculos({
                               const limpaDepois = valor.replace(/[^a-zA-Z0-9]/g, '');
                               atualizarRascunhoVeiculo(rasc.tempId, { placa: valor });
                               if (limpaDepois.length === 7 && limpaDepois !== limpaAntes) {
-                                void consultarPlacaNoRascunho(rasc.tempId, valor);
+                                void consultarPlacaNoRascunho(rasc.tempId, valor, true);
                               }
                             }}
                             placeholder="ABC1D23"
@@ -1345,7 +1389,7 @@ export function ClientesVeiculos({
                   <option value="">Definir depois na bancada</option>
                   {mecanicos.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.nome} ({m.cargo})
+                      {m.nome} ({rotuloCargo(m.cargo)})
                     </option>
                   ))}
                 </select>

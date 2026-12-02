@@ -40,6 +40,7 @@ import { AbaBalanco } from './financeiro/AbaBalanco';
 import { AbaDre } from './financeiro/AbaDre';
 import { AbaContas } from './financeiro/AbaContas';
 import { AbaBi } from './financeiro/AbaBi';
+import { rotuloCargo } from './equipe/auxiliares';
 
 interface FinanceiroProps {
   empresaId: string;
@@ -668,7 +669,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
           <h2 className="text-base font-semibold text-ink text-balance">Acesso restrito ao módulo financeiro</h2>
           <p className="text-sm text-ink-muted text-pretty">
             Este painel contém informações estratégicas, DRE, margens e dados contábeis da oficina.
-            Seu perfil ({user?.cargo}) não possui permissão para visualizar estes números.
+            Seu perfil ({rotuloCargo(user?.cargo)}) não possui permissão para visualizar estes números.
           </p>
         </Panel>
       </div>

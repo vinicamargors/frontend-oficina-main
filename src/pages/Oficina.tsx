@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback, useId, useRef, type ReactNode } from 'react';
 import { api, COR_PRIMARIA_PADRAO, COR_SECUNDARIA_PADRAO } from '../api/client';
-import { AlertTriangle, CheckCircle2, ExternalLink, RefreshCw } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ExternalLink, FileSearch, RefreshCw } from 'lucide-react';
 import { useTourDaPagina } from '../tour/useTourDaPagina';
 import { TOUR_OFICINA } from '../tour/passos/oficina';
 import { Button, Field, PageHeader, Panel } from '../components/ui';
+import { FolhaAuditoria } from '../components/FolhaAuditoria';
 
 interface OficinaProps {
   empresaId: string;
@@ -65,6 +66,7 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
   // Só a carga mais recente pode preencher o formulário (uma resposta atrasada de outra oficina é ignorada)
   const cargaAtual = useRef(0);
   const [salvando, setSalvando] = useState(false);
+  const [auditoriaAberta, setAuditoriaAberta] = useState(false);
   const [sucessoMsg, setSucessoMsg] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   // Erro de carga guardado com a oficina a que se refere (o de uma oficina não aparece na outra)
@@ -377,10 +379,15 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
   const semDados = !jaCarregou;
   const mostrarEsqueleto = carregando || semDados;
 
-  const botaoAtualizar = (
-    <Button variante="fantasma" icone={RefreshCw} onClick={() => pedirConfirmacao(carregarDados)} disabled={mostrarEsqueleto}>
-      Atualizar
-    </Button>
+  const acoesCabecalho = (
+    <>
+      <Button variante="secundario" icone={FileSearch} onClick={() => setAuditoriaAberta(true)}>
+        Auditoria
+      </Button>
+      <Button variante="fantasma" icone={RefreshCw} onClick={() => pedirConfirmacao(carregarDados)} disabled={mostrarEsqueleto}>
+        Atualizar
+      </Button>
+    </>
   );
 
   // Falha na primeira carga: sem formulário vazio, que poderia ser salvo por cima dos dados reais
@@ -404,9 +411,16 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
     );
   }
 
+  const barraFlutuante = sujo || Boolean(saidaPendente) || Boolean(erro) || Boolean(sucessoMsg);
+
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader titulo="Dados da oficina" acoes={botaoAtualizar} />
+      <FolhaAuditoria
+        aberto={auditoriaAberta}
+        empresaId={empresaId}
+        aoFechar={() => setAuditoriaAberta(false)}
+      />
+      <PageHeader titulo="Dados da oficina" acoes={acoesCabecalho} />
 
       {erroCarga && (
         <p role="alert" className="mb-4 flex items-start gap-2 rounded-xl bg-danger/15 px-4 py-3 text-sm font-medium text-danger">
@@ -613,9 +627,15 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
           </label>
         </Secao>
 
-        {/* BARRA DE SALVAR: no celular fica logo acima da navegação inferior do app */}
+        {/* BARRA DE SALVAR: flutua sobre o conteúdo quando há alterações pendentes/feedback; fica discreta no fim quando limpo */}
         {!mostrarEsqueleto && (
-          <div className="sticky bottom-[var(--barra-inferior-h,calc(60px+max(0.25rem,env(safe-area-inset-bottom))))] z-30 rounded-2xl bg-surface p-3 ring-1 ring-line-strong lg:bottom-4">
+          <div
+            className={
+              barraFlutuante
+                ? 'sticky bottom-[var(--barra-inferior-h,calc(60px+max(0.25rem,env(safe-area-inset-bottom))))] z-30 rounded-2xl bg-surface p-3 ring-1 ring-line-strong lg:bottom-4'
+                : 'rounded-2xl bg-surface p-3'
+            }
+          >
             {saidaPendente ? (
               <div role="alert" ref={(el) => el?.scrollIntoView({ block: 'nearest' })} className="space-y-3">
                 <p className="text-sm font-medium text-ink">Descartar alterações? O que você digitou será perdido.</p>

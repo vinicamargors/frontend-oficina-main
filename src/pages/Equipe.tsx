@@ -34,6 +34,7 @@ import { useTourDaPagina } from '../tour/useTourDaPagina';
 import { TOUR_EQUIPE } from '../tour/passos/equipe';
 import { Button, CLASSE_CAMPO, Field, PageHeader, Panel, Skeleton, type TabItem } from '../components/ui';
 import { Folha } from '../components/Folha';
+import { SeletorTipoPonto } from '../components/FolhaPonto';
 import { AbasEquipe } from './equipe/AbasEquipe';
 import { LinhaColaborador, COLUNAS_COLABORADOR } from './equipe/LinhaColaborador';
 import { AbaFolha } from './equipe/AbaFolha';
@@ -47,6 +48,7 @@ import {
   identidadeHolerite,
   rotuloCargo,
   rotuloTipoEscala,
+  rotuloTipoPonto,
   totalFolhaColaborador,
   vencimentoFolha,
 } from './equipe/auxiliares';
@@ -118,15 +120,22 @@ export function Equipe({ empresaId }: EquipeProps) {
   const [modalColaboradorAberto, setModalColaboradorAberto] = useState(false);
   const [colaboradorEmEdicao, setColaboradorEmEdicao] = useState<Usuario | null>(null);
   const [modalConviteAberto, setModalConviteAberto] = useState(false);
-  const [linkConviteGerado, setLinkConviteGerado] = useState('');
   const [cargoConvite, setCargoConvite] = useState<CargoUsuario>('MECANICO');
   const [nomeConvite, setNomeConvite] = useState('');
   const [telConvite, setTelConvite] = useState('');
+  const [emailConvite, setEmailConvite] = useState('');
+  const [acessoRecemCriado, setAcessoRecemCriado] = useState<{
+    nome: string;
+    email: string;
+    telefone: string;
+    cargo: CargoUsuario;
+  } | null>(null);
   const [colaboradorParaDesativar, setColaboradorParaDesativar] = useState<Usuario | null>(null);
   const [colaboradorParaReativar, setColaboradorParaReativar] = useState<Usuario | null>(null);
   const [confirmarFolhaAberto, setConfirmarFolhaAberto] = useState(false);
   const [escalaParaExcluir, setEscalaParaExcluir] = useState<EscalaFolga | null>(null);
   const [confirmarPontoAberto, setConfirmarPontoAberto] = useState(false);
+  const [tipoPonto, setTipoPonto] = useState<RegistroPonto['tipo']>('ENTRADA');
   const [processando, setProcessando] = useState(false);
   const [erroFolha, setErroFolha] = useState<string | null>(null);
   // Saída pendente de confirmação ("Descartar alterações?") quando o formulário do colaborador tem dados não salvos
@@ -446,6 +455,12 @@ export function Equipe({ empresaId }: EquipeProps) {
         };
         const criado = await api.criarUsuario(payload);
         setUsuarios((prev) => [criado, ...prev]);
+        setAcessoRecemCriado({
+          nome: payload.nome,
+          email: payload.email,
+          telefone: payload.telefone || '',
+          cargo: payload.cargo,
+        });
         dispararFeedback(`Colaborador "${criado.nome}" cadastrado com sucesso!`);
       }
       fecharModalColaborador();
@@ -457,20 +472,33 @@ export function Equipe({ empresaId }: EquipeProps) {
     }
   };
 
-  // Gerador de Convite por WhatsApp & E-mail
-  const handleGerarConvite = () => {
-    const token = `inv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const url = `${window.location.origin}/?convite=${token}&empresaId=${empresaId}&cargo=${cargoConvite}&nome=${encodeURIComponent(
-      nomeConvite
-    )}`;
-    setLinkConviteGerado(url);
+  // Envio das instruções reais de acesso por WhatsApp (usa a URL real de login, nunca token fictício)
+  const montarUrlAcessoReal = () => `${window.location.origin}/?modo=login`;
+
+  const abrirWhatsAppAcesso = (dados: {
+    nome: string;
+    telefone: string;
+    cargo: CargoUsuario;
+    email?: string;
+  }) => {
+    const urlAcesso = montarUrlAcessoReal();
+    const tel = dados.telefone.replace(/\D/g, '');
+    const cargoTexto = rotuloCargo(dados.cargo);
+    const linhas = [
+      `Olá, *${dados.nome.trim() || 'Colaborador'}*! Seu acesso à equipe da oficina *${identidadeOficina.nome}* no Mecanify (${cargoTexto}) está liberado.`,
+      dados.email?.trim() ? `\n📧 *E-mail de acesso:* ${dados.email.trim()}` : '',
+      `🔑 Use a senha inicial informada pela gestão e entre em: ${urlAcesso}`,
+    ].filter(Boolean);
+    window.open(linkWhatsApp(tel, linhas.join('\n')), '_blank');
   };
 
   const handleEnviarConviteWhatsApp = () => {
-    if (!linkConviteGerado) handleGerarConvite();
-    const tel = telConvite.replace(/\D/g, '');
-    const msg = `Olá ${nomeConvite || 'Colaborador'}, você foi convidado para a equipe no Mecanify (${cargoConvite}). Crie sua senha e acesse seu painel aqui: ${linkConviteGerado}`;
-    window.open(linkWhatsApp(tel, msg), '_blank');
+    abrirWhatsAppAcesso({
+      nome: nomeConvite,
+      telefone: telConvite,
+      cargo: cargoConvite,
+      email: emailConvite,
+    });
   };
 
   // Automação: Lançar Folha no Contas a Pagar — prévia e soma vêm do servidor
@@ -575,7 +603,7 @@ export function Equipe({ empresaId }: EquipeProps) {
   };
 
   // Bater Ponto Eletrônico com Trava GPS (falhas aparecem na própria aba, sem alert)
-  const handleBaterPonto = () => {
+  const handleBaterPonto = (tipoEscolhido: RegistroPonto['tipo'] = 'ENTRADA') => {
     if (!navigator.geolocation) {
       setPontoFeedback({ sucesso: false, msg: 'Seu navegador não suporta geolocalização para registro de ponto.' });
       return;
@@ -590,7 +618,7 @@ export function Equipe({ empresaId }: EquipeProps) {
         const userLon = pos.coords.longitude;
         let novoPonto: RegistroPonto;
         try {
-          novoPonto = await api.registrarPonto(empresaId, { tipo: 'ENTRADA', latitude: userLat, longitude: userLon });
+          novoPonto = await api.registrarPonto(empresaId, { tipo: tipoEscolhido, latitude: userLat, longitude: userLon });
         } catch (e) {
           setPontoFeedback({
             sucesso: false,
@@ -606,15 +634,16 @@ export function Equipe({ empresaId }: EquipeProps) {
         // Hora, distância e "dentro do raio" são os que o servidor gravou
         const horaStr = novoPonto.hora.slice(0, 5);
         const distancia = Math.round(novoPonto.distancia_metros ?? 0);
+        const rotulo = rotuloTipoPonto(novoPonto.tipo).toLowerCase();
         if (novoPonto.dentro_raio) {
           setPontoFeedback({
             sucesso: true,
-            msg: `Ponto registrado com sucesso às ${horaStr}! Você está a ${distancia}m da oficina (dentro do raio permitido).`,
+            msg: `Ponto (${rotulo}) registrado com sucesso às ${horaStr}! Você está a ${distancia}m da oficina (dentro do raio permitido).`,
           });
         } else {
           setPontoFeedback({
             sucesso: false,
-            msg: `Ponto registrado fora do raio da oficina! Distância calculada: ${distancia}m (tolerância máxima: ${coordsOficina.raio}m). Marcado como irregular para conferência do gestor.`,
+            msg: `Ponto (${rotulo}) registrado fora do raio da oficina! Distância calculada: ${distancia}m (tolerância máxima: ${coordsOficina.raio}m). Marcado como irregular para conferência do gestor.`,
           });
         }
       },
@@ -710,10 +739,7 @@ export function Equipe({ empresaId }: EquipeProps) {
             <Button
               variante="secundario"
               icone={MessageCircle}
-              onClick={() => {
-                handleGerarConvite();
-                setModalConviteAberto(true);
-              }}
+              onClick={() => setModalConviteAberto(true)}
               aria-label="Convidar no WhatsApp"
               data-tour="equipe-convidar"
               title="Convidar no WhatsApp"
@@ -736,10 +762,28 @@ export function Equipe({ empresaId }: EquipeProps) {
       {/* FEEDBACK DE SUCESSO / ERRO */}
       <div aria-live="polite">
         {sucessoMsg && (
-          <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-success/15 px-4 py-3 text-sm font-medium text-success">
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{sucessoMsg}</span>
-          </p>
+          <div
+            role="status"
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-success/15 px-4 py-3 text-sm font-medium text-success"
+          >
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{sucessoMsg}</span>
+            </span>
+            {acessoRecemCriado && (
+              <Button
+                variante="secundario"
+                tamanho="sm"
+                icone={MessageCircle}
+                onClick={() => {
+                  abrirWhatsAppAcesso(acessoRecemCriado);
+                  setAcessoRecemCriado(null);
+                }}
+              >
+                Enviar acesso no WhatsApp
+              </Button>
+            )}
+          </div>
         )}
       </div>
       {erroCarga && <div className="mb-4">{alertaErro(erroCarga)}</div>}
@@ -845,7 +889,10 @@ export function Equipe({ empresaId }: EquipeProps) {
                 raio={coordsOficina.raio}
                 registrando={registrandoPonto}
                 feedback={pontoFeedback}
-                aoBaterPonto={() => setConfirmarPontoAberto(true)}
+                aoBaterPonto={() => {
+                  setTipoPonto('ENTRADA');
+                  setConfirmarPontoAberto(true);
+                }}
               />
             )}
 
@@ -855,9 +902,36 @@ export function Equipe({ empresaId }: EquipeProps) {
         )}
       </div>
 
-      {/* FOLHA: CONVITE POR WHATSAPP (os campos ficam guardados ao fechar) */}
+      {/* FOLHA: CONVITE POR WHATSAPP (envia a URL real do painel de login e instruções da conta criada) */}
       <Folha aberto={modalConviteAberto} titulo="Convidar por WhatsApp" aoCancelar={() => setModalConviteAberto(false)}>
         <div className="space-y-4">
+          <p className="text-xs text-ink-muted">
+            Envie o link oficial de acesso ao painel. Para a pessoa entrar, cadastre antes o e-mail e a senha inicial em{' '}
+            <strong className="font-medium text-ink">Novo colaborador</strong>.
+          </p>
+          {usuariosAtivos.length > 0 && (
+            <Field rotulo="Preencher com colaborador já cadastrado (opcional)">
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  const escolhido = usuariosAtivos.find((u) => u.id === e.target.value);
+                  if (!escolhido) return;
+                  setNomeConvite(escolhido.nome);
+                  setTelConvite(escolhido.telefone || '');
+                  setEmailConvite(escolhido.email || '');
+                  if (escolhido.cargo !== 'master') setCargoConvite(escolhido.cargo);
+                }}
+                className={CLASSE_CAMPO}
+              >
+                <option value="">Escolher da lista…</option>
+                {usuariosAtivos.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.nome} ({rotuloCargo(u.cargo)})
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field rotulo="Nome do colaborador">
             <input
               type="text"
@@ -867,16 +941,27 @@ export function Equipe({ empresaId }: EquipeProps) {
               className={CLASSE_CAMPO}
             />
           </Field>
-          <Field rotulo="WhatsApp (DDD + número)">
-            <input
-              type="tel"
-              inputMode="tel"
-              value={telConvite}
-              onChange={(e) => setTelConvite(e.target.value)}
-              placeholder="Ex: 11999998888"
-              className={`${CLASSE_CAMPO} tabular-nums`}
-            />
-          </Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field rotulo="WhatsApp (DDD + número)">
+              <input
+                type="tel"
+                inputMode="tel"
+                value={telConvite}
+                onChange={(e) => setTelConvite(e.target.value)}
+                placeholder="Ex: 11999998888"
+                className={`${CLASSE_CAMPO} tabular-nums`}
+              />
+            </Field>
+            <Field rotulo="E-mail cadastrado (opcional)">
+              <input
+                type="email"
+                value={emailConvite}
+                onChange={(e) => setEmailConvite(e.target.value)}
+                placeholder="Ex: carlos@oficina.com.br"
+                className={CLASSE_CAMPO}
+              />
+            </Field>
+          </div>
           <Field rotulo="Cargo">
             <select value={cargoConvite} onChange={(e) => setCargoConvite(e.target.value as CargoUsuario)} className={CLASSE_CAMPO}>
               {CARGOS_DISPONIVEIS.map((c) => (
@@ -1187,23 +1272,27 @@ export function Equipe({ empresaId }: EquipeProps) {
 
       {/* FOLHA: CONFIRMAR BATIDA DE PONTO */}
       <Folha aberto={confirmarPontoAberto} titulo="Registrar ponto agora?" aoCancelar={() => setConfirmarPontoAberto(false)}>
-        <p className="text-sm text-ink-muted">
-          Vamos usar o GPS do aparelho para registrar a entrada de {user?.nome || 'você'} e conferir se está dentro do raio de{' '}
-          {coordsOficina.raio} m da oficina.
-        </p>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button variante="secundario" onClick={() => setConfirmarPontoAberto(false)}>
-            Cancelar
-          </Button>
-          <Button
-            icone={Navigation}
-            onClick={() => {
-              setConfirmarPontoAberto(false);
-              handleBaterPonto();
-            }}
-          >
-            Registrar ponto
-          </Button>
+        <div className="space-y-4">
+          <p className="text-sm text-ink-muted">
+            Vamos usar o GPS do aparelho para registrar o ponto de {user?.nome || 'você'} e conferir se está dentro do raio de{' '}
+            {coordsOficina.raio} m da oficina.
+          </p>
+          <SeletorTipoPonto valor={tipoPonto} aoMudar={setTipoPonto} />
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variante="secundario" onClick={() => setConfirmarPontoAberto(false)}>
+              Cancelar
+            </Button>
+            <Button
+              icone={Navigation}
+              onClick={() => {
+                const escolhido = tipoPonto;
+                setConfirmarPontoAberto(false);
+                handleBaterPonto(escolhido);
+              }}
+            >
+              Registrar ponto
+            </Button>
+          </div>
         </div>
       </Folha>
 

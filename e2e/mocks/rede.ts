@@ -174,6 +174,47 @@ const GET: Array<[RegExp, Handler]> = [
       colaboradores,
     };
   }],
+  [/^\/logs\/[^/]+$/, ({ q, cenario }) => {
+    if (cenario === 'vazio') return [];
+    const base = [
+      {
+        id: 'log-0001',
+        empresa_id: EMPRESA_ID,
+        tabela: 'ordens_servico',
+        operacao: 'UPDATE',
+        registro_id: OS_BANCADA_ID,
+        usuario_id: usuarios[0].id,
+        dados_antes: { status: 'ORCAMENTO' },
+        dados_depois: { status: 'EXECUCAO', placa: 'ABC1D23' },
+        criado_em: '2026-11-10T14:20:00Z',
+      },
+      {
+        id: 'log-0002',
+        empresa_id: EMPRESA_ID,
+        tabela: 'ordens_servico',
+        operacao: 'DELETE',
+        registro_id: 'os-excluida-0001',
+        usuario_id: usuarios[0].id,
+        dados_antes: { status: 'ORCAMENTO' },
+        dados_depois: { motivo_exclusao: 'Cliente desistiu do orçamento' },
+        criado_em: '2026-11-09T11:05:00Z',
+      },
+      {
+        id: 'log-0003',
+        empresa_id: EMPRESA_ID,
+        tabela: 'estoque',
+        operacao: 'INSERT',
+        registro_id: 'est-0001',
+        usuario_id: usuarios[0].id,
+        dados_antes: null,
+        dados_depois: { nome: 'Filtro de óleo PH5949' },
+        criado_em: '2026-11-08T09:15:00Z',
+      },
+    ];
+    const tab = q.get('tabela');
+    const op = q.get('operacao');
+    return base.filter((l) => (!tab || l.tabela === tab) && (!op || l.operacao === op));
+  }],
 ];
 
 const hosts = (url: string) => {
@@ -263,6 +304,14 @@ export async function simularBackend(page: Page, cenario: Cenario): Promise<void
       const caminho = u.pathname.replace(/^\/api\/v1/, '') || '/';
 
       if (metodo === 'GET') {
+        if (/^\/logs\/[^/]+\/exportar$/.test(caminho)) {
+          return route.fulfill({
+            status: 200,
+            contentType: 'text/plain; charset=utf-8',
+            headers: { 'access-control-allow-origin': '*' },
+            body: 'MECANIFY — RELATÓRIO DE AUDITORIA\n[UPDATE] ordens_servico #OS_BANCADA\n',
+          });
+        }
         for (const [re, h] of GET) {
           const m = caminho.match(re);
           if (m) return json(route, h({ m, q: u.searchParams, cenario, req }));

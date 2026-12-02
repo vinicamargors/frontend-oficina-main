@@ -2,10 +2,11 @@ import { formatBRL, linkWhatsApp } from '../lib/format';
 import { useEffect, useState, useCallback, useRef, useId, type DragEvent, type ReactNode } from 'react';
 import { api } from '../api/client';
 import { ItemCritico, StatusOS, UltimaOS } from '../types';
-import { AlertOctagon, AlertTriangle, ChevronDown, CircleCheck, FileText, MessageCircle, Move, RefreshCw } from 'lucide-react';
-import { Button, PageHeader, Panel, PlateChip, Skeleton, StatusBadge, STATUS_OS, formatarPlaca } from '../components/ui';
+import { AlertOctagon, AlertTriangle, ChevronDown, CircleCheck, FileText, MessageCircle, Move, RefreshCw, Search } from 'lucide-react';
+import { Button, CLASSE_CAMPO, PageHeader, Panel, PlateChip, Skeleton, StatusBadge, STATUS_OS, formatarPlaca } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { MenuAcoes, type ItemMenu } from './clientes/MenuAcoes';
+import { rotuloCategoria } from './estoque/auxiliares';
 import {
   ETAPAS_QUADRO,
   TIPO_ARRASTO,
@@ -27,7 +28,14 @@ import { diaAnterior, intervaloDoPeriodo, lerPresetSalvo, salvarPreset, type Per
 
 interface DashboardProps {
   empresaId: string;
-  onNavigateTab: (tab: string, statusFilter?: StatusOS, osId?: string) => void;
+  onNavigateTab: (
+    tab: string,
+    statusFilter?: StatusOS,
+    osId?: string,
+    substituir?: boolean,
+    guia?: string,
+    critico?: boolean
+  ) => void;
 }
 
 
@@ -636,6 +644,7 @@ export function DashboardOperacional({ empresaId, onNavigateTab }: DashboardProp
   };
 
   useTourDaPagina(TOUR_RADAR, !!quadro && !loading && !error);
+  const [filtroQuadro, setFiltroQuadro] = useState('');
   const patioVazio = !!quadro && ETAPAS.every((st) => quadro.etapas[st].total === 0);
   const novaOS = () => onNavigateTab('os', undefined, 'NOVA_OS');
 
@@ -748,7 +757,7 @@ export function DashboardOperacional({ empresaId, onNavigateTab }: DashboardProp
             rotulo="Estoque crítico"
             valor={criticosCount}
             destaque={criticosCount > 0}
-            onClick={() => onNavigateTab('estoque')}
+            onClick={() => onNavigateTab('estoque', undefined, undefined, false, undefined, true)}
           />
         </div>
 
@@ -770,24 +779,66 @@ export function DashboardOperacional({ empresaId, onNavigateTab }: DashboardProp
           </Panel>
         ) : (
           <>
-            {podeMover && !dicaVista && (
-              <p className="mb-2 hidden items-center gap-1.5 text-xs text-ink-muted lg:flex">
-                <Move size={14} aria-hidden="true" />
-                Arraste um card para outra etapa para mudar o status
-              </p>
-            )}
-            {/* Desktop: quadro em 4 colunas com cards. Cada coluna tem p-2 (área de soltar), daí o -mx-2 e sem gap */}
-            <div data-testid="quadro-patio" data-tour="radar-quadro" className="-mx-2 hidden lg:grid lg:grid-cols-4">
-              {ETAPAS.map((st) => (
-                <EtapaQuadro key={st} st={st} etapa={quadro.etapas[st]} onNavigateTab={onNavigateTab} mover={controleMover} />
-              ))}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="relative w-full sm:max-w-xs">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={filtroQuadro}
+                  onChange={(e) => setFiltroQuadro(e.target.value)}
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  aria-label="Filtrar veículos no quadro por placa, cliente ou modelo"
+                  placeholder="Filtrar placa, cliente ou modelo…"
+                  className={`${CLASSE_CAMPO} pl-9`}
+                />
+              </div>
+              {podeMover && !dicaVista && (
+                <p className="hidden items-center gap-1.5 text-xs text-ink-muted lg:flex">
+                  <Move size={14} aria-hidden="true" />
+                  Arraste um card para outra etapa para mudar o status
+                </p>
+              )}
             </div>
-            {/* Celular e tablet: todas as etapas empilhadas, linhas compactas, sem rolagem lateral */}
-            <div data-testid="patio-lista" data-tour="radar-quadro" className="space-y-6 lg:hidden">
-              {ETAPAS.map((st) => (
-                <EtapaQuadro key={st} st={st} etapa={quadro.etapas[st]} onNavigateTab={onNavigateTab} mover={controleMover} compacto />
-              ))}
-            </div>
+            {(() => {
+              const termoLimpo = filtroQuadro.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+              const termoBruto = filtroQuadro.trim().toLowerCase();
+              const etapaFiltrada = (st: StatusOS): Etapa => {
+                const orig = quadro.etapas[st];
+                if (!termoBruto) return orig;
+                const itens = orig.items.filter((os) => {
+                  const placa = (os.veiculos?.placa || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                  const modelo = (os.veiculos?.modelo || '').toLowerCase();
+                  const cli = (os.clientes?.nome || '').toLowerCase();
+                  return (
+                    (termoLimpo.length > 0 && placa.includes(termoLimpo)) ||
+                    modelo.includes(termoBruto) ||
+                    cli.includes(termoBruto)
+                  );
+                });
+                return { items: itens, total: itens.length };
+              };
+              return (
+                <>
+                  {/* Desktop: quadro em 4 colunas com cards. Cada coluna tem p-2 (área de soltar), daí o -mx-2 e sem gap */}
+                  <div data-testid="quadro-patio" data-tour="radar-quadro" className="-mx-2 hidden lg:grid lg:grid-cols-4">
+                    {ETAPAS.map((st) => (
+                      <EtapaQuadro key={st} st={st} etapa={etapaFiltrada(st)} onNavigateTab={onNavigateTab} mover={controleMover} />
+                    ))}
+                  </div>
+                  {/* Celular e tablet: todas as etapas empilhadas, linhas compactas, sem rolagem lateral */}
+                  <div data-testid="patio-lista" data-tour="radar-quadro" className="space-y-6 lg:hidden">
+                    {ETAPAS.map((st) => (
+                      <EtapaQuadro key={st} st={st} etapa={etapaFiltrada(st)} onNavigateTab={onNavigateTab} mover={controleMover} compacto />
+                    ))}
+                  </div>
+                </>
+              );
+            })()}
           </>
         )}
 
@@ -814,7 +865,11 @@ export function DashboardOperacional({ empresaId, onNavigateTab }: DashboardProp
             <Panel espaco="lg">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 className="text-lg font-semibold text-ink text-balance">Reposição de peças</h2>
-                <Button variante="fantasma" tamanho="sm" onClick={() => onNavigateTab('estoque')}>
+                <Button
+                  variante="fantasma"
+                  tamanho="sm"
+                  onClick={() => onNavigateTab('estoque', undefined, undefined, false, undefined, true)}
+                >
                   Abrir estoque
                 </Button>
               </div>
@@ -824,7 +879,7 @@ export function DashboardOperacional({ empresaId, onNavigateTab }: DashboardProp
                     <div className="min-w-0">
                       <div className="truncate text-sm font-medium text-ink">{item.nome}</div>
                       <div className="text-xs text-ink-muted">
-                        {item.categoria} (mín. {item.minimo_alerta})
+                        {rotuloCategoria(item.categoria)} (mín. {item.minimo_alerta})
                       </div>
                     </div>
                     <span className="shrink-0 text-sm font-semibold tabular-nums text-danger">

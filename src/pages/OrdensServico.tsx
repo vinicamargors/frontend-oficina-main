@@ -23,28 +23,28 @@ import {
   Trash2,
   ArrowLeft,
   Car,
-  UserPlus,
   AlertTriangle,
   RefreshCw,
   Plus,
   Minus,
-  Sparkles,
   User,
   ChevronLeft,
   ChevronRight,
-  Layers,
   Pencil,
   Check,
   X,
   SlidersHorizontal,
+  Lock,
 } from 'lucide-react';
-import { Badge, Button, Field, PageHeader, Panel, PlateChip, formatarPlaca, normalizarPlaca, validarPlaca, Skeleton, StatusBadge, STATUS_OS, Tabs, CLASSE_CAMPO, classesBotao } from '../components/ui';
+import { Badge, Button, Field, PageHeader, Panel, PlateChip, normalizarPlaca, validarPlaca, Skeleton, StatusBadge, STATUS_OS, Tabs, CLASSE_CAMPO, classesBotao } from '../components/ui';
+import { Folha } from '../components/Folha';
 import { ConfirmarPagamento } from '../components/ConfirmarPagamento';
 import { ConfirmarEtapa } from '../components/ConfirmarEtapa';
 import { FORMAS_PAGAMENTO, useFormasPagamento } from './ordens/formasPagamento';
 import { ETAPAS_OS, mensagemEtapa } from './ordens/etapas';
 import { LinhaOrdem } from './ordens/LinhaOrdem';
 import { PedirAvaliacao } from './ordens/PedirAvaliacao';
+import { rotuloCargo } from './equipe/auxiliares';
 import { useTourDaPagina } from '../tour/useTourDaPagina';
 import { TOUR_ORDENS } from '../tour/passos/ordens';
 import { TOUR_BANCADA } from '../tour/passos/bancada';
@@ -56,10 +56,6 @@ interface OrdensServicoProps {
   empresaId: string;
   initialStatusFilter?: StatusOS;
   initialOsId?: string;
-}
-
-interface ItemRascunho extends OSItemCreateInput {
-  tempId: string;
 }
 
 const ITENS_POR_PAGINA = 50;
@@ -141,10 +137,17 @@ export function OrdensServico({
   );
   const [dossie, setDossie] = useState<OSDossie | null>(null);
 
-  // Confirmação aberta é da OS/tela em que foi pedida: trocou de OS ou saiu da bancada, ela some
+  // Confirmações contextuais da bancada/abertura: limpas ao trocar de OS ou tela
+  const [itemParaRemover, setItemParaRemover] = useState<OSItem | null>(null);
+  const [formaPagAlteracaoPendente, setFormaPagAlteracaoPendente] = useState<string | null>(null);
+  const [confirmarDescarteNovaOS, setConfirmarDescarteNovaOS] = useState(false);
+
   useEffect(() => {
     setEtapaPendente(null);
     setPagamentoPendente(null);
+    setItemParaRemover(null);
+    setFormaPagAlteracaoPendente(null);
+    setConfirmarDescarteNovaOS(false);
   }, [selectedOsId, view]);
   const [loadingDossie, setLoadingDossie] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
@@ -171,12 +174,13 @@ export function OrdensServico({
   const [, setEditFormaPagamento] = useState<string>('PIX');
   const [statusAutoSave, setStatusAutoSave] = useState<'idle' | 'saving' | 'saved'>('idle');
 
-  // Lançamento de Itens em Lote + Busca Reativa de Estoque (Nome e SKU, Qtd > 0)
+  // Lançamento direto em 1 clique + Busca Reativa de Estoque (Nome e SKU, Qtd > 0)
   const [modoItem, setModoItem] = useState<
     'PECA_ESTOQUE' | 'PECA_AVULSA' | 'MAO_OBRA' | 'TERCEIRIZADO'
   >('PECA_AVULSA');
   const [margemPadraoPct, setMargemPadraoPct] = useState<number | null>(null);
   const [nomeOficina, setNomeOficina] = useState<string>('');
+  const [chavePixOficina, setChavePixOficina] = useState<string>('');
   const vendaManualRef = useRef(false);
   const [buscaEstoqueTexto, setBuscaEstoqueTexto] = useState('');
   const [itemEstoqueId, setItemEstoqueId] = useState<string>('');
@@ -184,8 +188,11 @@ export function OrdensServico({
   const [itemQtd, setItemQtd] = useState<string>('1');
   const [itemCusto, setItemCusto] = useState<string>('');
   const [itemVenda, setItemVenda] = useState<string>('');
-  const [itensPendentes, setItensPendentes] = useState<ItemRascunho[]>([]);
   const [lancandoLote, setLancandoLote] = useState(false);
+
+  useEffect(() => {
+    setChavePixOficina('');
+  }, [empresaId]);
 
   // Filtro/Aba interna da lista de itens lançados na OS + Edição inline de item
   const [abaItensLancados, setAbaItensLancados] = useState<'TODOS' | TipoItemOS>('TODOS');
@@ -412,15 +419,34 @@ export function OrdensServico({
   const userRef = useRef(user);
   userRef.current = user;
 
+  const sincronizarUrlOS = useCallback((osId: string | null) => {
+    const atual = new URL(window.location.href);
+    if (atual.searchParams.get('tab') !== 'os') return;
+    const jaTem = atual.searchParams.get('osId') || null;
+    if (jaTem === osId) return;
+    if (osId) atual.searchParams.set('osId', osId);
+    else atual.searchParams.delete('osId');
+    window.history.pushState({}, '', atual.toString());
+  }, []);
+
+  const voltarParaLista = useCallback(() => {
+    sincronizarUrlOS(null);
+    setView('lista');
+    setSelectedOsId(null);
+    setFeedbackMsg(null);
+    setErroOperacao(null);
+    setConfirmarDescarteNovaOS(false);
+  }, [sincronizarUrlOS]);
+
   const abrirBancadaOS = useCallback(
     async (osId: string, mensagemInicial: string | null = null) => {
+      sincronizarUrlOS(osId);
       setSelectedOsId(osId);
       setView('bancada');
       setLoadingDossie(true);
       setErroOperacao(null);
       setFeedbackMsg(mensagemInicial);
       setMostrarModalExclusao(false);
-      setItensPendentes([]);
       setEditandoItemId(null);
       setStatusAutoSave('idle');
 
@@ -447,6 +473,7 @@ export function OrdensServico({
           .then((cfg) => {
             setMargemPadraoPct(cfg.margem_padrao_pct ?? null);
             setNomeOficina(cfg.nome_fantasia || '');
+            setChavePixOficina(cfg.chave_pix || '');
           })
           .catch(() => {});
       } catch (err: unknown) {
@@ -456,7 +483,7 @@ export function OrdensServico({
         setLoadingDossie(false);
       }
     },
-    [empresaId]
+    [empresaId, sincronizarUrlOS]
   );
 
   const sincronizarDossieSilencioso = useCallback(
@@ -472,6 +499,8 @@ export function OrdensServico({
   );
 
   const abrirTelaNovaOS = useCallback(async () => {
+    sincronizarUrlOS('NOVA_OS');
+    setSelectedOsId(null);
     setView('nova');
     setErroOperacao(null);
     setFeedbackMsg(null);
@@ -483,6 +512,14 @@ export function OrdensServico({
     setModoVeiculoCliente('DO_CLIENTE');
     setNovaOsKm('');
     setNovaOsProblema('');
+    setNovoClienteNome('');
+    setNovoClienteTelefone('');
+    setNovoClienteCpf('');
+    setNovaPlaca('');
+    setNovoModelo('');
+    setNovaMarca('');
+    setNovaCor('');
+    setNovoAno('');
     setVeiculos([]);
     setClienteEscolhido(null);
     setClientesFiltrados([]);
@@ -496,13 +533,16 @@ export function OrdensServico({
     } catch {
       // Continua permitindo cadastro rápido
     }
-  }, [empresaId]);
+  }, [empresaId, sincronizarUrlOS]);
 
   useEffect(() => {
     if (initialOsId === 'NOVA_OS') {
       abrirTelaNovaOS();
     } else if (initialOsId) {
       abrirBancadaOS(initialOsId);
+    } else {
+      setView('lista');
+      setSelectedOsId(null);
     }
   }, [initialOsId, abrirBancadaOS, abrirTelaNovaOS]);
 
@@ -736,10 +776,21 @@ export function OrdensServico({
     />
   );
 
+  useEffect(() => {
+    if (!pagamentoPendente || chavePixOficina || !empresaId) return;
+    api
+      .obterChavePix(empresaId)
+      .then((pix) => {
+        if (pix) setChavePixOficina(pix);
+      })
+      .catch(() => {});
+  }, [pagamentoPendente, chavePixOficina, empresaId]);
+
   const folhaPagamento = (
     <ConfirmarPagamento
       aberto={pagamentoPendente !== null}
       total={pagamentoPendente?.total ?? 0}
+      chavePix={chavePixOficina}
       aoCancelar={() => setPagamentoPendente(null)}
       aoConfirmar={(forma) => {
         const pendente = pagamentoPendente;
@@ -806,8 +857,9 @@ export function OrdensServico({
     setBuscaEstoqueTexto('');
   };
 
-  const handleIncluirItemNaFila = (e: React.FormEvent) => {
+  const handleLancarItemDireto = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedOsId || lancandoLote) return;
     setErroOperacao(null);
     setFeedbackMsg(null);
 
@@ -852,10 +904,7 @@ export function OrdensServico({
 
     if (estoqueVinculado) {
       const pecaEst = estoque.find((p) => p.id === estoqueVinculado);
-      const jaNaFila = itensPendentes
-        .filter((i) => i.estoque_id === estoqueVinculado)
-        .reduce((acc, i) => acc + i.quantidade, 0);
-      if (pecaEst && jaNaFila + qtdFinal > pecaEst.quantidade) {
+      if (pecaEst && qtdFinal > pecaEst.quantidade) {
         setErroOperacao(
           `Saldo insuficiente no estoque para "${pecaEst.nome}". Disponível: ${pecaEst.quantidade} un.`
         );
@@ -863,61 +912,37 @@ export function OrdensServico({
       }
     }
 
-    setItensPendentes((prev) => [
-      ...prev,
-      {
-        tempId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    setLancandoLote(true);
+    try {
+      const novoItem: OSItemCreateInput = {
         estoque_id: estoqueVinculado,
         tipo: tipoApi,
         nome_item: nomeFinal,
         quantidade: qtdFinal,
         custo_unitario: custoFinal,
         venda_unitario: vendaFinal,
-      },
-    ]);
-    setItemEstoqueId('');
-    setBuscaEstoqueTexto('');
-    setItemNome('');
-    setItemQtd('1');
-    setItemCusto('');
-    setItemVenda('');
-    vendaManualRef.current = false;
-  };
-
-  const handleLancarTodosItensNaOS = async () => {
-    if (!selectedOsId || itensPendentes.length === 0) return;
-    setLancandoLote(true);
-    setErroOperacao(null);
-    setFeedbackMsg(null);
-
-    try {
-      const payload: OSItemCreateInput[] = itensPendentes.map(
-        ({ estoque_id, tipo, nome_item, quantidade, custo_unitario, venda_unitario }) => ({
-          estoque_id,
-          tipo,
-          nome_item,
-          quantidade,
-          custo_unitario,
-          venda_unitario,
-        })
-      );
-
-      await api.adicionarItensOSLote(empresaId, selectedOsId, payload);
-      const qtdLancada = payload.length;
-      setItensPendentes([]);
+      };
+      await api.adicionarItensOSLote(empresaId, selectedOsId, [novoItem]);
+      setItemEstoqueId('');
+      setBuscaEstoqueTexto('');
+      setItemNome('');
+      setItemQtd('1');
+      setItemCusto('');
+      setItemVenda('');
+      vendaManualRef.current = false;
 
       const atualizado = await api.obterDossieOS(empresaId, selectedOsId);
       setDossie(atualizado);
       setEstoque([]);
       setVersaoEstoque((v) => v + 1);
-      setFeedbackMsg(
-        `${qtdLancada} ${
-          qtdLancada === 1 ? 'item lançado' : 'itens lançados'
-        } na ordem de serviço!`
-      );
+      setFeedbackMsg(`"${nomeFinal}" lançado na ordem de serviço!`);
+      requestAnimationFrame(() => {
+        const idAlvo = modoItem === 'PECA_ESTOQUE' ? 'busca-peca-estoque' : 'input-item-nome';
+        document.getElementById(idAlvo)?.focus();
+      });
     } catch (err: unknown) {
       const customErr = err as Error;
-      setErroOperacao(customErr.message || 'Erro ao lançar lote de itens na OS.');
+      setErroOperacao(customErr.message || 'Erro ao lançar item na OS.');
     } finally {
       setLancandoLote(false);
     }
@@ -1065,9 +1090,8 @@ export function OrdensServico({
       await api.deletarOS(empresaId, selectedOsId, motivoExclusao.trim());
       setMotivoExclusao('');
       setMostrarModalExclusao(false);
-      setSelectedOsId(null);
       setDossie(null);
-      setView('lista');
+      voltarParaLista();
     } catch (err: unknown) {
       const customErr = err as Error;
       setErroOperacao(customErr.message || 'Não foi possível cancelar a OS.');
@@ -1082,6 +1106,7 @@ export function OrdensServico({
     const placa = d.ordem.veiculos?.placa || '';
     const modelo = d.ordem.veiculos?.modelo || 'Veículo';
     const nomeOficina = d.empresa?.nome_fantasia || 'Mecanify';
+    const pixMsg = chavePixOficina.trim();
 
     const linhasItens = d.itens.map(
       (i) =>
@@ -1100,6 +1125,7 @@ export function OrdensServico({
         ? `\n🔩 *Peças e Serviços:*\n${linhasItens.join('\n')}`
         : '\n_Itens em levantamento técnico._',
       `\n💰 *VALOR TOTAL: ${formatBRL(d.ordem.total_geral)}*`,
+      pixMsg ? `💳 *Chave PIX:* ${pixMsg}` : '',
       `\nPodemos prosseguir com o serviço?`,
     ]
       .filter(Boolean)
@@ -1131,157 +1157,169 @@ export function OrdensServico({
   useTourDaPagina(TOUR_BANCADA, view === 'bancada' && !loadingDossie && !!dossie);
 
   if (view === 'nova') {
-    const clienteSelecionado = clienteEscolhido?.id === clienteSelecionadoId ? clienteEscolhido : undefined;
+    const clienteSelecionado =
+      clienteEscolhido?.id === clienteSelecionadoId ? clienteEscolhido : undefined;
     const carrosDoClienteSelecionado = clienteSelecionadoId
       ? veiculosPorCliente.get(clienteSelecionadoId) || []
       : [];
     const mostrarDropdownReativo =
       modoClienteOS === 'BUSCAR' && buscaClienteTexto.trim().length > 0;
+    const novaOsSuja = Boolean(
+      novoClienteNome.trim() ||
+        novoClienteTelefone.trim() ||
+        novoClienteCpf.trim() ||
+        novaPlaca.trim() ||
+        novoModelo.trim() ||
+        novaOsKm.trim() ||
+        novaOsProblema.trim()
+    );
+
+    const pedirVoltarLista = () => {
+      if (novaOsSuja) setConfirmarDescarteNovaOS(true);
+      else voltarParaLista();
+    };
+
+    const iniciarCadastroAPartirDaBusca = () => {
+      const termo = buscaClienteTexto.trim();
+      if (validarPlaca(termo)) {
+        const placaLimpa = normalizarPlaca(termo);
+        setNovaPlaca(placaLimpa);
+        setNovoClienteNome('');
+        void handleConsultarPlaca(placaLimpa);
+      } else {
+        setNovoClienteNome(termo);
+      }
+      setModoClienteOS('NOVO_CLIENTE');
+      setModoVeiculoCliente('NOVO_VEICULO');
+      setClienteSelecionadoId('');
+      setVeiculoSelecionadoId('');
+    };
 
     return (
-      <div className="space-y-6">
-        <div className="flex flex-col gap-4 rounded-2xl bg-surface p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-base font-semibold sm:text-lg text-ink text-balance sm:text-[1.375rem]">
-              Dar entrada em veículo (nova OS)
-            </h1>
-            <p className="mt-1 text-sm text-ink-muted text-pretty">
-              1º Escolha o cliente (por placa, nome, CPF ou telefone) e 2º selecione o
-              veículo dele.
-            </p>
+      <div className="space-y-4">
+        <Folha
+          aberto={confirmarDescarteNovaOS}
+          titulo="Descartar abertura da OS?"
+          aoCancelar={() => setConfirmarDescarteNovaOS(false)}
+        >
+          <p className="text-sm text-ink-muted">
+            Os dados preenchidos para esta entrada ainda não foram salvos e serão descartados.
+          </p>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variante="secundario" onClick={() => setConfirmarDescarteNovaOS(false)}>
+              Continuar preenchendo
+            </Button>
+            <Button variante="perigo" onClick={voltarParaLista}>
+              Descartar
+            </Button>
           </div>
-          <button
-            type="button"
-            onClick={() => setView('lista')}
-            className="flex min-h-11 w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg bg-muted px-4 text-sm font-medium text-ink hover:bg-line sm:w-auto"
+        </Folha>
+
+        <div className="mb-1">
+          <Button
+            variante="fantasma"
+            tamanho="sm"
+            icone={ArrowLeft}
+            className="-ml-3"
+            onClick={pedirVoltarLista}
           >
-            <ArrowLeft className="w-5 h-5 text-brand-ink" aria-hidden="true" />
-            <span>Voltar ao pátio</span>
-          </button>
+            Voltar às ordens
+          </Button>
         </div>
 
+        <PageHeader
+          titulo="Dar entrada em veículo"
+          abaixo={
+            <span>
+              Busque pela placa do carro, nome ou WhatsApp do cliente para abrir a ordem de serviço.
+            </span>
+          }
+        />
+
         {erroOperacao && (
-          <div
-            aria-live="polite"
-            className="p-4 rounded-xl bg-danger/15 text-danger flex items-center gap-3 text-base font-medium"
+          <p
+            role="alert"
+            className="flex items-center gap-2 rounded-xl bg-danger/15 px-4 py-3 text-sm font-medium text-danger"
           >
-            <AlertTriangle className="w-6 h-6 text-danger shrink-0" aria-hidden="true" />
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{erroOperacao}</span>
-          </div>
+          </p>
         )}
 
-        <form
-          onSubmit={handleCriarNovaOS}
-          className="bg-surface rounded-2xl p-4 sm:p-6 space-y-6"
-        >
-          <fieldset className="bg-muted rounded-xl p-4 sm:p-5 space-y-4">
+        <form onSubmit={handleCriarNovaOS} className="space-y-4">
+          <Panel as="fieldset" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <legend className="text-base font-semibold sm:text-lg text-ink flex items-center gap-2">
-                <User className="w-6 h-6 text-brand-ink" aria-hidden="true" />
-                <span>1. Escolher Cliente</span>
+              <legend className="flex items-center gap-2 text-base font-semibold text-ink">
+                <User className="h-5 w-5 text-brand-ink" aria-hidden="true" />
+                <span>1. Cliente</span>
               </legend>
 
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setModoClienteOS('BUSCAR')}
-                  className={`min-h-[46px] px-4 py-2 rounded-xl font-semibold text-sm cursor-pointer ${
-                    modoClienteOS === 'BUSCAR'
-                      ? 'bg-brand text-on-brand'
-                      : 'bg-surface text-ink-muted hover:bg-muted'
-                  }`}
-                >
-                  Buscar cliente{totalClientes != null ? ` (${totalClientes})` : ''}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
+              <Tabs
+                rotuloGrupo="Origem do cliente"
+                ativo={modoClienteOS}
+                aoMudar={(id) => {
+                  if (id === 'BUSCAR') {
+                    setModoClienteOS('BUSCAR');
+                  } else {
                     setModoClienteOS('NOVO_CLIENTE');
                     setModoVeiculoCliente('NOVO_VEICULO');
                     setClienteSelecionadoId('');
                     setVeiculoSelecionadoId('');
-                  }}
-                  className={`min-h-[46px] px-4 py-2 rounded-xl font-semibold text-sm flex items-center gap-1.5 cursor-pointer ${
-                    modoClienteOS === 'NOVO_CLIENTE'
-                      ? 'bg-muted text-ink'
-                      : 'bg-surface text-ink-muted hover:bg-muted'
-                  }`}
-                >
-                  <UserPlus className="w-4 h-4" aria-hidden="true" />
-                  <span>+ Novo cliente</span>
-                </button>
-              </div>
+                  }
+                }}
+                itens={[
+                  {
+                    id: 'BUSCAR',
+                    rotulo:
+                      totalClientes != null
+                        ? `Buscar cliente (${totalClientes})`
+                        : 'Buscar cliente',
+                  },
+                  { id: 'NOVO_CLIENTE', rotulo: '+ Novo cliente' },
+                ]}
+              />
             </div>
 
             {modoClienteOS === 'BUSCAR' ? (
               <div className="space-y-4">
-                <div>
-                  <label
-                    htmlFor="busca-cliente-os"
-                    className="block text-sm font-semibold text-ink mb-1.5"
-                  >
-                    Pesquisar cliente por placa do veículo, nome, CPF ou telefone
-                  </label>
-                  <div className="relative flex items-center">
-                    <Search
-                      className="w-5 h-5 text-ink-subtle absolute left-4 pointer-events-none"
-                      aria-hidden="true"
-                    />
-                    <input
-                      id="busca-cliente-os"
-                      name="busca_cliente_os"
-                      type="search"
-                      value={buscaClienteTexto}
-                      onChange={(e) => setBuscaClienteTexto(e.target.value)}
-                      autoCorrect="off"
-                      autoCapitalize="off"
-                      spellCheck={false}
-                      placeholder="Comece a digitar nome, telefone, CPF ou placa (ex.: FUK2555)…"
-                      className={`${CLASSE_CAMPO} pl-10`}
-                    />
-                  </div>
-                </div>
+                <Field rotulo="Pesquisar cliente por placa do veículo, nome, CPF ou telefone">
+                  <input
+                    id="busca-cliente-os"
+                    name="busca_cliente_os"
+                    type="search"
+                    value={buscaClienteTexto}
+                    onChange={(e) => setBuscaClienteTexto(e.target.value)}
+                    autoCorrect="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
+                    placeholder="Placa (ex.: ABC1D23), nome, WhatsApp ou CPF…"
+                  />
+                </Field>
 
                 {mostrarDropdownReativo && (
                   <div
                     role="listbox"
                     aria-label="Clientes encontrados"
-                    className="bg-surface rounded-xl shadow-card ring-1 ring-line divide-y divide-line max-h-72 overflow-y-auto"
+                    className="max-h-72 divide-y divide-line overflow-y-auto rounded-xl bg-muted"
                   >
                     {buscandoClientes && clientesFiltrados.length === 0 ? (
                       <div className="p-4 text-sm text-ink-muted">Buscando…</div>
                     ) : clientesFiltrados.length === 0 ? (
-                      <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
                         <span className="text-sm text-ink-muted">
-                          Nenhum cliente encontrado para &ldquo;{buscaClienteTexto}&rdquo;.
+                          Nenhum cliente ou placa encontrado para &ldquo;{buscaClienteTexto}&rdquo;.
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNovoClienteNome(buscaClienteTexto.trim());
-                            setModoClienteOS('NOVO_CLIENTE');
-                            setModoVeiculoCliente('NOVO_VEICULO');
-                          }}
-                          className="min-h-[44px] px-4 py-2 rounded-xl bg-muted text-ink font-semibold text-xs cursor-pointer shrink-0"
+                        <Button
+                          variante="secundario"
+                          tamanho="sm"
+                          onClick={iniciarCadastroAPartirDaBusca}
                         >
                           + Cadastrar novo cliente
-                        </button>
+                        </Button>
                       </div>
                     ) : (
                       clientesFiltrados.slice(0, 40).map((cli) => {
                         const carrosCli = carrosEncontrados[cli.id] || [];
-                        const resumoCarros =
-                          carrosCli.length > 0
-                            ? carrosCli
-                                .map(
-                                  (v) =>
-                                    `${v.placa.toUpperCase()} (${v.modelo}${
-                                      v.marca ? ` ${v.marca}` : ''
-                                    })`
-                                )
-                                .join(' • ')
-                            : 'ver ao escolher';
-
                         return (
                           <button
                             key={cli.id}
@@ -1289,25 +1327,41 @@ export function OrdensServico({
                             role="option"
                             aria-selected={clienteSelecionadoId === cli.id}
                             onClick={() => handleSelecionarClienteNaLista(cli)}
-                            className="w-full px-4 py-3 text-left hover:bg-muted flex items-center justify-between gap-4 cursor-pointer"
+                            className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
                           >
-                            <div className="min-w-0 flex-1">
-                              <div className="text-base font-semibold text-ink truncate">
-                                {cli.nome}{' '}
-                                <span className="text-brand-ink font-mono">
-                                  - {cli.telefone || 'Sem telefone'}
-                                </span>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="truncate text-sm font-semibold text-ink">
+                                {cli.nome}
+                                {cli.telefone && (
+                                  <span className="ml-2 font-mono font-normal tabular-nums text-ink-muted">
+                                    · {cli.telefone}
+                                  </span>
+                                )}
                                 {cli.cpf_cnpj && (
-                                  <span className="ml-2 text-xs font-mono text-ink-subtle">
+                                  <span className="ml-2 font-mono text-xs font-normal text-ink-subtle">
                                     ({cli.cpf_cnpj})
                                   </span>
                                 )}
                               </div>
-                              <div className="text-xs text-ink-subtle mt-0.5 truncate">
-                                Veículos: {resumoCarros}
-                              </div>
+                              {carrosCli.length > 0 ? (
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                                  {carrosCli.map((v) => (
+                                    <span key={v.id} className="inline-flex items-center gap-1.5">
+                                      <PlateChip placa={v.placa} />
+                                      <span>
+                                        {v.modelo}
+                                        {v.marca ? ` · ${v.marca}` : ''}
+                                      </span>
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="text-xs text-ink-subtle">
+                                  Toque para ver os veículos deste cliente
+                                </div>
+                              )}
                             </div>
-                            <span className="px-2.5 py-1 rounded bg-sunken border border-line text-xs font-semibold text-brand-ink shrink-0">
+                            <span className="shrink-0 text-sm font-medium text-brand-ink">
                               Escolher
                             </span>
                           </button>
@@ -1318,41 +1372,35 @@ export function OrdensServico({
                 )}
 
                 {clienteSelecionado && (
-                  <div className="bg-muted rounded-xl ring-2 ring-brand p-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-brand/10 px-4 py-3 ring-1 ring-brand/40">
                     <div>
-                      <div className="text-xs font-semibold text-warning">
-                        Cliente selecionado
-                      </div>
-                      <div className="text-lg font-semibold text-ink">
-                        {clienteSelecionado.nome}{' '}
-                        <span className="text-brand-ink font-mono">
-                          - {clienteSelecionado.telefone || 'Sem telefone'}
-                        </span>
+                      <div className="text-xs font-medium text-brand-ink">Cliente selecionado</div>
+                      <div className="text-base font-semibold text-ink">
+                        {clienteSelecionado.nome}
+                        {clienteSelecionado.telefone && (
+                          <span className="ml-2 font-mono text-sm font-normal tabular-nums text-ink-muted">
+                            · {clienteSelecionado.telefone}
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    <button
-                      type="button"
+                    <Button
+                      variante="secundario"
+                      tamanho="sm"
                       onClick={() => {
                         setClienteSelecionadoId('');
                         setVeiculoSelecionadoId('');
                       }}
-                      className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-surface hover:bg-muted border border-line-strong text-ink font-semibold text-xs cursor-pointer"
                     >
                       Trocar cliente
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label
-                    htmlFor="input-cli-nome"
-                    className="block text-sm font-semibold text-ink mb-1.5"
-                  >
-                    Nome do cliente *
-                  </label>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <Field rotulo="Nome do cliente *">
                   <input
                     id="input-cli-nome"
                     name="cliente_nome"
@@ -1362,17 +1410,10 @@ export function OrdensServico({
                     value={novoClienteNome}
                     onChange={(e) => setNovoClienteNome(e.target.value)}
                     placeholder="Ex.: Marcos Oliveira…"
-                    className={`${CLASSE_CAMPO} `}
                   />
-                </div>
+                </Field>
 
-                <div>
-                  <label
-                    htmlFor="input-cli-fone"
-                    className="block text-sm font-semibold text-ink mb-1.5"
-                  >
-                    WhatsApp / telefone *
-                  </label>
+                <Field rotulo="WhatsApp / telefone *">
                   <input
                     id="input-cli-fone"
                     name="cliente_telefone"
@@ -1385,15 +1426,9 @@ export function OrdensServico({
                     placeholder="(11) 99999-0000…"
                     className={`${CLASSE_CAMPO} font-mono tabular-nums`}
                   />
-                </div>
+                </Field>
 
-                <div>
-                  <label
-                    htmlFor="input-cli-cpf"
-                    className="block text-sm font-semibold text-ink mb-1.5"
-                  >
-                    CPF ou CNPJ (Opcional)
-                  </label>
+                <Field rotulo="CPF ou CNPJ (opcional)">
                   <input
                     id="input-cli-cpf"
                     name="cliente_cpf"
@@ -1406,69 +1441,60 @@ export function OrdensServico({
                     placeholder="000.000.000-00…"
                     className={`${CLASSE_CAMPO} font-mono tabular-nums`}
                   />
-                </div>
+                </Field>
               </div>
             )}
-          </fieldset>
+          </Panel>
 
           {(clienteSelecionado || modoClienteOS === 'NOVO_CLIENTE') && (
-            <fieldset className="bg-muted rounded-xl p-4 sm:p-5 space-y-4">
+            <Panel as="fieldset" className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <legend className="text-base font-semibold sm:text-lg text-ink flex items-center gap-2">
-                  <Car className="w-6 h-6 text-brand-ink" aria-hidden="true" />
+                <legend className="flex items-center gap-2 text-base font-semibold text-ink">
+                  <Car className="h-5 w-5 text-brand-ink" aria-hidden="true" />
                   <span>
                     2. Veículo de{' '}
                     {modoClienteOS === 'NOVO_CLIENTE'
-                      ? novoClienteNome || 'Novo Cliente'
+                      ? novoClienteNome.trim() || 'novo cliente'
                       : clienteSelecionado?.nome}
                   </span>
                 </legend>
 
                 {modoClienteOS === 'BUSCAR' && (
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setModoVeiculoCliente('DO_CLIENTE')}
-                      className={`min-h-[44px] px-3.5 py-1.5 rounded-xl font-semibold text-xs cursor-pointer ${
-                        modoVeiculoCliente === 'DO_CLIENTE'
-                          ? 'bg-brand text-on-brand'
-                          : 'bg-surface text-ink-muted hover:bg-muted'
-                      }`}
-                    >
-                      Veículos do Cliente ({carrosDoClienteSelecionado.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
+                  <Tabs
+                    rotuloGrupo="Escolha do veículo"
+                    ativo={modoVeiculoCliente}
+                    aoMudar={(id) => {
+                      if (id === 'DO_CLIENTE') {
+                        setModoVeiculoCliente('DO_CLIENTE');
+                      } else {
                         setModoVeiculoCliente('NOVO_VEICULO');
                         setVeiculoSelecionadoId('');
-                      }}
-                      className={`min-h-[44px] px-3.5 py-1.5 rounded-xl font-semibold text-xs flex items-center gap-1.5 cursor-pointer ${
-                        modoVeiculoCliente === 'NOVO_VEICULO'
-                          ? 'bg-muted text-ink'
-                          : 'bg-surface text-ink-muted hover:bg-muted'
-                      }`}
-                    >
-                      <Sparkles className="w-4 h-4" aria-hidden="true" />
-                      <span>+ Novo veículo (buscar placa)</span>
-                    </button>
-                  </div>
+                      }
+                    }}
+                    itens={[
+                      {
+                        id: 'DO_CLIENTE',
+                        rotulo: `Veículos do cliente (${carrosDoClienteSelecionado.length})`,
+                      },
+                      { id: 'NOVO_VEICULO', rotulo: '+ Novo veículo' },
+                    ]}
+                  />
                 )}
               </div>
 
               {modoClienteOS === 'BUSCAR' && modoVeiculoCliente === 'DO_CLIENTE' ? (
                 carrosDoClienteSelecionado.length === 0 ? (
-                  <div className="p-4 rounded-xl bg-muted flex items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-muted p-4">
                     <span className="text-sm text-ink-muted">
                       Este cliente ainda não possui veículos cadastrados.
                     </span>
-                    <button
-                      type="button"
+                    <Button
+                      variante="secundario"
+                      tamanho="sm"
                       onClick={() => setModoVeiculoCliente('NOVO_VEICULO')}
-                      className="min-h-[44px] px-4 py-2 rounded-xl bg-muted text-ink font-semibold text-xs cursor-pointer"
                     >
-                      + Cadastrar Veículo pela Placa
-                    </button>
+                      + Cadastrar veículo pela placa
+                    </Button>
                   </div>
                 ) : (
                   <div className="flex flex-col gap-2.5">
@@ -1478,30 +1504,26 @@ export function OrdensServico({
                         <button
                           key={v.id}
                           type="button"
+                          aria-pressed={selecionado}
                           onClick={() => {
                             setVeiculoSelecionadoId(v.id);
                             if (v.km_atual) setNovaOsKm(String(v.km_atual));
                           }}
-                          className={`p-3.5 rounded-xl border-2 text-left flex items-center justify-between gap-4 cursor-pointer ${
+                          className={`flex min-h-14 cursor-pointer items-center justify-between gap-4 rounded-xl px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                             selecionado
-                              ? 'bg-muted border-brand text-ink'
-                              : 'bg-surface border-line hover:border-line-strong text-ink'
+                              ? 'bg-brand/15 text-ink ring-2 ring-brand'
+                              : 'bg-muted text-ink hover:bg-line'
                           }`}
                         >
-                          <div className="flex flex-wrap items-center gap-3 min-w-0">
-                            <span
-                              translate="no"
-                              className="px-3 py-1 rounded-lg bg-sunken border border-brand font-mono text-lg font-semibold text-brand-ink uppercase tracking-wider"
-                            >
-                              {formatarPlaca(v.placa)}
-                            </span>
+                          <div className="flex min-w-0 flex-wrap items-center gap-3">
+                            <PlateChip placa={v.placa} />
                             <div className="min-w-0">
-                              <div className="text-base font-semibold text-ink truncate">
-                                {v.modelo} {v.marca ? `• ${v.marca}` : ''}
+                              <div className="truncate text-sm font-semibold text-ink">
+                                {v.modelo} {v.marca ? `· ${v.marca}` : ''}
                               </div>
-                              <div className="text-xs text-ink-muted font-mono">
-                                {v.cor ? `Cor: ${v.cor} • ` : ''}
-                                {v.ano ? `Ano: ${v.ano} • ` : ''}
+                              <div className="text-xs tabular-nums text-ink-muted">
+                                {v.cor ? `Cor: ${v.cor} · ` : ''}
+                                {v.ano ? `Ano: ${v.ano} · ` : ''}
                                 {v.km_atual
                                   ? `Último KM: ${v.km_atual.toLocaleString('pt-BR')}`
                                   : 'KM não informado'}
@@ -1509,15 +1531,15 @@ export function OrdensServico({
                             </div>
                           </div>
 
-                          <div
-                            className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                          <span
+                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
                               selecionado
-                                ? 'bg-brand border-brand text-on-brand'
+                                ? 'border-brand bg-brand text-on-brand'
                                 : 'border-line-strong'
                             }`}
                           >
-                            {selecionado && <CheckCircle2 className="w-4 h-4" />}
-                          </div>
+                            {selecionado && <Check size={14} aria-hidden="true" />}
+                          </span>
                         </button>
                       );
                     })}
@@ -1525,108 +1547,86 @@ export function OrdensServico({
                 )
               ) : (
                 <div className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
+                  <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-12">
                     <div className="sm:col-span-5">
-                      <label
-                        htmlFor="input-nova-placa"
-                        className="block text-sm font-semibold text-ink mb-1.5"
-                      >
-                        Placa do veículo
-                      </label>
-                      <input
-                        id="input-nova-placa"
-                        name="placa_veiculo"
-                        type="text"
-                        maxLength={8}
-                        autoCorrect="off"
-                        autoCapitalize="characters"
-                        spellCheck={false}
-                        value={novaPlaca}
-                        onChange={(e) => {
-                          const valor = e.target.value.toUpperCase();
-                          const limpaAntes = novaPlaca.replace(/[^a-zA-Z0-9]/g, '');
-                          const limpaDepois = valor.replace(/[^a-zA-Z0-9]/g, '');
-                          setNovaPlaca(valor);
-                          if (limpaDepois.length === 7 && limpaDepois !== limpaAntes) {
-                            void handleConsultarPlaca(valor);
-                          }
-                        }}
-                        placeholder="ABC1D23…"
-                        className={`${CLASSE_CAMPO} font-mono font-semibold uppercase tracking-widest`}
-                      />
+                      <Field rotulo="Placa do veículo *">
+                        <input
+                          id="input-nova-placa"
+                          name="placa_veiculo"
+                          type="text"
+                          maxLength={8}
+                          autoCorrect="off"
+                          autoCapitalize="characters"
+                          spellCheck={false}
+                          value={novaPlaca}
+                          onChange={(e) => {
+                            const valor = e.target.value.toUpperCase();
+                            const limpaAntes = novaPlaca.replace(/[^a-zA-Z0-9]/g, '');
+                            const limpaDepois = valor.replace(/[^a-zA-Z0-9]/g, '');
+                            setNovaPlaca(valor);
+                            if (limpaDepois.length === 7 && limpaDepois !== limpaAntes) {
+                              void handleConsultarPlaca(valor);
+                            }
+                          }}
+                          placeholder="ABC1D23…"
+                          className={`${CLASSE_CAMPO} font-mono font-semibold uppercase tracking-widest`}
+                        />
+                      </Field>
                     </div>
 
                     <div className="sm:col-span-7">
-                      <button
-                        type="button"
-                        disabled={buscandoPlaca}
-                        onClick={handleConsultarPlaca}
-                        className="w-full min-h-[54px] px-5 py-2.5 rounded-xl bg-muted hover:bg-muted text-ink font-semibold text-base flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60"
+                      <Button
+                        variante="secundario"
+                        icone={Search}
+                        carregando={buscandoPlaca}
+                        onClick={() => handleConsultarPlaca()}
+                        className="w-full"
                       >
-                        <Search className="w-5 h-5" aria-hidden="true" />
-                        <span>
-                          {buscandoPlaca
-                            ? 'Consultando placa…'
-                            : 'Puxar modelo / marca pela placa'}
-                        </span>
-                      </button>
+                        {buscandoPlaca
+                          ? 'Consultando placa…'
+                          : 'Puxar modelo e marca pela placa'}
+                      </Button>
                     </div>
                   </div>
 
                   {avisoPlaca && (
-                    <div className="p-3 rounded-lg bg-surface border border-line-strong text-ink text-xs font-medium">
+                    <p role="status" className="rounded-xl bg-muted px-3.5 py-2.5 text-xs font-medium text-ink">
                       {avisoPlaca}
-                    </div>
+                    </p>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div className="sm:col-span-2">
-                      <label
-                        htmlFor="input-novo-modelo"
-                        className="block text-xs font-semibold text-ink mb-1"
-                      >
-                        Modelo do carro *
-                      </label>
-                      <input
-                        id="input-novo-modelo"
-                        name="modelo_veiculo"
-                        type="text"
-                        required
-                        maxLength={100}
-                        value={novoModelo}
-                        onChange={(e) => setNovoModelo(e.target.value)}
-                        placeholder="Ex.: Onix 1.0 Turbo…"
-                        className={`${CLASSE_CAMPO} `}
-                      />
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
+                    <div className="sm:col-span-2 lg:col-span-5">
+                      <Field rotulo="Modelo do carro *">
+                        <input
+                          id="input-novo-modelo"
+                          name="modelo_veiculo"
+                          type="text"
+                          required
+                          maxLength={100}
+                          value={novoModelo}
+                          onChange={(e) => setNovoModelo(e.target.value)}
+                          placeholder="Ex.: Onix 1.0 Turbo…"
+                        />
+                      </Field>
                     </div>
 
-                    <div>
-                      <label
-                        htmlFor="input-nova-marca"
-                        className="block text-xs font-semibold text-ink mb-1"
-                      >
-                        Marca
-                      </label>
-                      <input
-                        id="input-nova-marca"
-                        name="marca_veiculo"
-                        type="text"
-                        maxLength={50}
-                        value={novaMarca}
-                        onChange={(e) => setNovaMarca(e.target.value)}
-                        placeholder="Chevrolet…"
-                        className={`${CLASSE_CAMPO} `}
-                      />
+                    <div className="lg:col-span-3">
+                      <Field rotulo="Marca">
+                        <input
+                          id="input-nova-marca"
+                          name="marca_veiculo"
+                          type="text"
+                          maxLength={50}
+                          value={novaMarca}
+                          onChange={(e) => setNovaMarca(e.target.value)}
+                          placeholder="Chevrolet…"
+                        />
+                      </Field>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label
-                          htmlFor="input-nova-cor"
-                          className="block text-xs font-semibold text-ink mb-1"
-                        >
-                          Cor
-                        </label>
+                    <div className="lg:col-span-2">
+                      <Field rotulo="Cor">
                         <input
                           id="input-nova-cor"
                           name="cor_veiculo"
@@ -1635,17 +1635,12 @@ export function OrdensServico({
                           value={novaCor}
                           onChange={(e) => setNovaCor(e.target.value)}
                           placeholder="Prata"
-                          className={`${CLASSE_CAMPO} `}
                         />
-                      </div>
+                      </Field>
+                    </div>
 
-                      <div>
-                        <label
-                          htmlFor="input-novo-ano"
-                          className="block text-xs font-semibold text-ink mb-1"
-                        >
-                          Ano
-                        </label>
+                    <div className="lg:col-span-2">
+                      <Field rotulo="Ano">
                         <input
                           id="input-novo-ano"
                           name="ano_veiculo"
@@ -1657,66 +1652,63 @@ export function OrdensServico({
                           placeholder="2022"
                           className={`${CLASSE_CAMPO} font-mono tabular-nums`}
                         />
-                      </div>
+                      </Field>
                     </div>
                   </div>
                 </div>
               )}
-            </fieldset>
+            </Panel>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-            <div className="sm:col-span-4">
-              <label
-                htmlFor="input-os-km"
-                className="block text-sm font-semibold text-ink mb-1.5"
-              >
-                KM atual no painel
-              </label>
-              <input
-                id="input-os-km"
-                name="km_atual"
-                type="text"
-                inputMode="numeric"
-                autoCorrect="off"
-                value={novaOsKm}
-                onChange={(e) => setNovaOsKm(e.target.value.replace(/\D/g, ''))}
-                placeholder="Ex.: 84500…"
-                className={`${CLASSE_CAMPO} font-mono tabular-nums`}
-              />
+          <Panel className="space-y-4">
+            <h2 className="text-base font-semibold text-ink">
+              {clienteSelecionado || modoClienteOS === 'NOVO_CLIENTE'
+                ? '3. Entrada no pátio'
+                : '2. Entrada no pátio'}
+            </h2>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+              <div className="sm:col-span-4">
+                <Field rotulo="KM atual no painel">
+                  <input
+                    id="input-os-km"
+                    name="km_atual"
+                    type="text"
+                    inputMode="numeric"
+                    autoCorrect="off"
+                    value={novaOsKm}
+                    onChange={(e) => setNovaOsKm(e.target.value.replace(/\D/g, ''))}
+                    placeholder="Ex.: 84500…"
+                    className={`${CLASSE_CAMPO} font-mono tabular-nums`}
+                  />
+                </Field>
+              </div>
+
+              <div className="sm:col-span-8">
+                <Field rotulo="Relato do problema / serviço solicitado">
+                  <input
+                    id="input-os-problema"
+                    name="descricao_problema"
+                    type="text"
+                    value={novaOsProblema}
+                    onChange={(e) => setNovaOsProblema(e.target.value)}
+                    placeholder="Ex.: Barulho na suspensão dianteira e revisão de freios…"
+                  />
+                </Field>
+              </div>
             </div>
 
-            <div className="sm:col-span-8">
-              <label
-                htmlFor="input-os-problema"
-                className="block text-sm font-semibold text-ink mb-1.5"
-              >
-                Relato do problema / serviço solicitado
-              </label>
-              <input
-                id="input-os-problema"
-                name="descricao_problema"
-                type="text"
-                value={novaOsProblema}
-                onChange={(e) => setNovaOsProblema(e.target.value)}
-                placeholder="Ex.: Barulho na suspensão dianteira e revisão de freios…"
-                className={`${CLASSE_CAMPO} `}
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={criandoOS}
-            className="w-full min-h-12 px-6 py-3 rounded-lg bg-brand hover:bg-brand-hover text-on-brand font-semibold text-base flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60"
-          >
-            <PlusCircle className="w-6 h-6 stroke-[2.5]" aria-hidden="true" />
-            <span>
+            <Button
+              type="submit"
+              icone={PlusCircle}
+              carregando={criandoOS}
+              className="w-full"
+            >
               {criandoOS
                 ? 'Verificando orçamentos e abrindo bancada…'
                 : 'Abrir ordem de serviço e ir para bancada'}
-            </span>
-          </button>
+            </Button>
+          </Panel>
         </form>
       </div>
     );
@@ -1735,7 +1727,7 @@ export function OrdensServico({
                 <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
                 <span>{erroOperacao}</span>
               </p>
-              <Button variante="secundario" icone={ArrowLeft} onClick={() => setView('lista')}>
+              <Button variante="secundario" icone={ArrowLeft} onClick={voltarParaLista}>
                 Voltar às ordens
               </Button>
             </Panel>
@@ -1760,10 +1752,7 @@ export function OrdensServico({
 
     const os = dossie.ordem;
     const statusAtual = (os.status as StatusOS) || 'ORCAMENTO';
-    const subtotalPendentes = itensPendentes.reduce(
-      (acc, i) => acc + i.quantidade * i.venda_unitario,
-      0
-    );
+    const osPaga = statusAtual === 'PAGO';
 
     const pecasImp = dossie.itens.filter((i) => i.tipo === 'PECA');
     const servicosImp = dossie.itens.filter((i) => i.tipo === 'MAO_OBRA');
@@ -1834,7 +1823,7 @@ export function OrdensServico({
                 ORDEM DE SERVIÇO #{os.id.slice(0, 8).toUpperCase()}
               </div>
               <div className="text-[10px] font-bold text-black">
-                Status: {os.status} • {formatDataHora(os.data_abertura)}
+                Etapa: {STATUS_OS[statusAtual]?.rotulo ?? os.status} • {formatDataHora(os.data_abertura)}
               </div>
             </div>
           </div>
@@ -2022,6 +2011,11 @@ export function OrdensServico({
                   Pagamento: <strong>{os.forma_pagamento}</strong>
                 </span>
               )}
+              {chavePixOficina.trim() && (
+                <span>
+                  PIX: <strong className="font-mono">{chavePixOficina.trim()}</strong>
+                </span>
+              )}
             </div>
 
             <div className="border-2 border-black rounded px-3 py-1 text-right bg-white text-black">
@@ -2052,32 +2046,94 @@ export function OrdensServico({
         <div className="print:hidden pb-24 lg:pb-0">
           {folhaPagamento}
           {folhaEtapa}
+          <Folha
+            aberto={itemParaRemover !== null}
+            titulo="Remover item da ordem?"
+            aoCancelar={() => setItemParaRemover(null)}
+          >
+            {itemParaRemover && (
+              <>
+                <p className="text-sm text-ink-muted">
+                  O item <strong className="text-ink">{itemParaRemover.nome_item}</strong> (
+                  {itemParaRemover.quantidade}× {formatBRL(itemParaRemover.venda_unitario)} ={' '}
+                  <strong className="tabular-nums text-ink">
+                    {formatBRL(itemParaRemover.quantidade * itemParaRemover.venda_unitario)}
+                  </strong>
+                  ) será removido da ordem e o estoque correspondente será estornado.
+                </p>
+                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <Button variante="secundario" onClick={() => setItemParaRemover(null)}>
+                    Cancelar
+                  </Button>
+                  <Button
+                    variante="perigo"
+                    onClick={() => {
+                      const alvo = itemParaRemover;
+                      setItemParaRemover(null);
+                      if (alvo) void handleRemoverItem(alvo.id);
+                    }}
+                  >
+                    Remover item
+                  </Button>
+                </div>
+              </>
+            )}
+          </Folha>
+          <Folha
+            aberto={formaPagAlteracaoPendente !== null}
+            titulo="Alterar forma de pagamento?"
+            aoCancelar={() => setFormaPagAlteracaoPendente(null)}
+          >
+            {formaPagAlteracaoPendente && (
+              <>
+                <p className="text-sm text-ink-muted">
+                  A forma de pagamento desta ordem paga mudará de{' '}
+                  <strong className="text-ink">{os.forma_pagamento || 'não informada'}</strong> para{' '}
+                  <strong className="text-ink">{formaPagAlteracaoPendente}</strong>.
+                </p>
+                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <Button variante="secundario" onClick={() => setFormaPagAlteracaoPendente(null)}>
+                    Cancelar
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      const fp = formaPagAlteracaoPendente;
+                      setFormaPagAlteracaoPendente(null);
+                      if (fp) {
+                        setEditFormaPagamento(fp);
+                        void handleMudarStatus(os.id, 'PAGO', fp);
+                      }
+                    }}
+                  >
+                    Confirmar alteração
+                  </Button>
+                </div>
+              </>
+            )}
+          </Folha>
           <div className="mb-3 flex items-center justify-between gap-2">
             <Button
               variante="fantasma"
               tamanho="sm"
               icone={ArrowLeft}
               className="-ml-3"
-              onClick={() => {
-                setView('lista');
-                setSelectedOsId(null);
-                setFeedbackMsg(null);
-                setErroOperacao(null);
-              }}
+              onClick={voltarParaLista}
             >
               Voltar às ordens
             </Button>
-            <Button
-              variante="fantasma"
-              tamanho="sm"
-              aria-label="Cancelar ordem de serviço"
-              title="Cancelar / excluir ordem de serviço"
-              aria-expanded={mostrarModalExclusao}
-              onClick={() => setMostrarModalExclusao((v) => !v)}
-              className="w-11 !px-0 text-danger hover:text-danger md:w-8"
-            >
-              <Trash2 size={18} aria-hidden="true" />
-            </Button>
+            {!osPaga && (
+              <Button
+                variante="fantasma"
+                tamanho="sm"
+                aria-label="Cancelar ordem de serviço"
+                title="Cancelar / excluir ordem de serviço"
+                aria-expanded={mostrarModalExclusao}
+                onClick={() => setMostrarModalExclusao((v) => !v)}
+                className="w-11 !px-0 text-danger hover:text-danger md:w-8"
+              >
+                <Trash2 size={18} aria-hidden="true" />
+              </Button>
+            )}
           </div>
 
           <PageHeader
@@ -2231,10 +2287,10 @@ export function OrdensServico({
                       type="button"
                       aria-pressed={atual}
                       onClick={() => {
-                        setEditFormaPagamento(fp);
-                        handleMudarStatus(os.id, 'PAGO', fp);
+                        if (atual) return;
+                        setFormaPagAlteracaoPendente(fp);
                       }}
-                      className={`inline-flex h-9 min-h-11 md:min-h-9 items-center rounded-full px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                      className={`inline-flex h-9 min-h-11 cursor-pointer md:min-h-9 items-center rounded-full px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                         atual ? 'bg-success/15 text-success' : 'text-ink-muted hover:bg-muted hover:text-ink'
                       }`}
                     >
@@ -2252,297 +2308,250 @@ export function OrdensServico({
             <Panel as="section" aria-label="Itens da ordem de serviço" className="space-y-6 lg:col-span-8">
               <div className="space-y-4">
                 <h2 data-tour="os-lancar-item" className="text-base font-semibold text-ink text-balance">Lançar item</h2>
-                <Tabs
-                  rotuloGrupo="Tipo de item a lançar"
-                  quebrar
-                  idPainel="painel-lancar-item"
-                  ativo={modoItem}
-                  aoMudar={(id) => {
-                    setModoItem(id as typeof modoItem);
-                    setItemEstoqueId('');
-                    setBuscaEstoqueTexto('');
-                    setItemNome('');
-                    setItemCusto('');
-                    setItemVenda('');
-                  }}
-                  itens={[
-                    { id: 'PECA_ESTOQUE', rotulo: 'Peça do estoque' },
-                    { id: 'PECA_AVULSA', rotulo: 'Peça avulsa' },
-                    { id: 'MAO_OBRA', rotulo: 'Mão de obra' },
-                    { id: 'TERCEIRIZADO', rotulo: 'Terceirizado' },
-                  ]}
-                />
+                {osPaga ? (
+                  <div className="flex items-center gap-3 rounded-xl bg-muted px-4 py-3 text-sm text-ink-muted">
+                    <Lock className="h-4 w-4 shrink-0 text-ink-subtle" aria-hidden="true" />
+                    <span>
+                      Ordem paga e encerrada. Para incluir, editar ou remover peças e serviços, volte a etapa acima para <strong className="font-medium text-ink">Finalizado</strong>.
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <Tabs
+                      rotuloGrupo="Tipo de item a lançar"
+                      quebrar
+                      idPainel="painel-lancar-item"
+                      ativo={modoItem}
+                      aoMudar={(id) => {
+                        setModoItem(id as typeof modoItem);
+                        setItemEstoqueId('');
+                        setBuscaEstoqueTexto('');
+                        setItemNome('');
+                        setItemCusto('');
+                        setItemVenda('');
+                      }}
+                      itens={[
+                        { id: 'PECA_ESTOQUE', rotulo: 'Peça do estoque' },
+                        { id: 'PECA_AVULSA', rotulo: 'Peça avulsa' },
+                        { id: 'MAO_OBRA', rotulo: 'Mão de obra' },
+                        { id: 'TERCEIRIZADO', rotulo: 'Terceirizado' },
+                      ]}
+                    />
 
-                {/* Formulário de adição com busca reativa de estoque + custo p/ peça/terceirizado */}
-                <form
-                  id="painel-lancar-item"
-                  role="tabpanel"
-                  aria-labelledby={`aba-${modoItem}`}
-                  onSubmit={handleIncluirItemNaFila}
-                  className="space-y-4"
-                >
-                  {modoItem === 'PECA_ESTOQUE' && (
-                    <div className="space-y-2">
-                      <Field rotulo="Pesquisar peça no estoque por nome ou SKU/código (só com saldo)">
-                        <input
-                          id="busca-peca-estoque"
-                          name="busca_estoque"
-                          type="search"
-                          autoCorrect="off"
-                          autoCapitalize="off"
-                          spellCheck={false}
-                          value={buscaEstoqueTexto}
-                          onChange={(e) => setBuscaEstoqueTexto(e.target.value)}
-                          placeholder="Comece a digitar o nome da peça ou código SKU…"
-                        />
-                      </Field>
+                    {/* Formulário de adição direta em 1 clique com busca reativa de estoque */}
+                    <form
+                      id="painel-lancar-item"
+                      role="tabpanel"
+                      aria-labelledby={`aba-${modoItem}`}
+                      onSubmit={handleLancarItemDireto}
+                      className="space-y-4"
+                    >
+                      {modoItem === 'PECA_ESTOQUE' && (
+                        <div className="space-y-2">
+                          <Field rotulo="Pesquisar peça no estoque por nome ou SKU/código (só com saldo)">
+                            <input
+                              id="busca-peca-estoque"
+                              name="busca_estoque"
+                              type="search"
+                              autoCorrect="off"
+                              autoCapitalize="off"
+                              spellCheck={false}
+                              value={buscaEstoqueTexto}
+                              onChange={(e) => setBuscaEstoqueTexto(e.target.value)}
+                              placeholder="Comece a digitar o nome da peça ou código SKU…"
+                            />
+                          </Field>
 
-                      {/* Lista reativa de estoque (só aparece ao digitar, sem itens zerados) */}
-                      {buscaEstoqueTexto.trim().length > 0 && (
-                        <div
-                          role="listbox"
-                          aria-label="Peças encontradas no estoque"
-                          className="max-h-56 divide-y divide-line overflow-y-auto rounded-xl bg-muted"
-                        >
-                          {pecasEstoqueFiltradas.length === 0 ? (
-                            <div className="p-3 text-sm text-ink-muted">
-                              Nenhuma peça com saldo disponível encontrada para &ldquo;
-                              {buscaEstoqueTexto}&rdquo;.
-                            </div>
-                          ) : (
-                            pecasEstoqueFiltradas.slice(0, 30).map((p) => {
-                              const sku =
-                                p.codigo && p.codigo !== 'None' ? p.codigo : null;
-                              return (
-                                <button
-                                  key={p.id}
-                                  type="button"
-                                  role="option"
-                                  aria-selected={itemEstoqueId === p.id}
-                                  onClick={() => handleSelecionarPecaEstoqueReativa(p)}
-                                  className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
-                                >
-                                  <span className="min-w-0">
-                                    <span className="block truncate text-sm font-medium text-ink">
-                                      {p.nome}
-                                      {sku && (
-                                        <span className="ml-2 font-mono text-xs text-ink-muted">
-                                          SKU: {sku}
+                          {/* Lista reativa de estoque (só aparece ao digitar, sem itens zerados) */}
+                          {buscaEstoqueTexto.trim().length > 0 && (
+                            <div
+                              role="listbox"
+                              aria-label="Peças encontradas no estoque"
+                              className="max-h-56 divide-y divide-line overflow-y-auto rounded-xl bg-muted"
+                            >
+                              {pecasEstoqueFiltradas.length === 0 ? (
+                                <div className="p-3 text-sm text-ink-muted">
+                                  Nenhuma peça com saldo disponível encontrada para &ldquo;
+                                  {buscaEstoqueTexto}&rdquo;.
+                                </div>
+                              ) : (
+                                pecasEstoqueFiltradas.slice(0, 30).map((p) => {
+                                  const sku =
+                                    p.codigo && p.codigo !== 'None' ? p.codigo : null;
+                                  return (
+                                    <button
+                                      key={p.id}
+                                      type="button"
+                                      role="option"
+                                      aria-selected={itemEstoqueId === p.id}
+                                      onClick={() => handleSelecionarPecaEstoqueReativa(p)}
+                                      className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
+                                    >
+                                      <span className="min-w-0">
+                                        <span className="block truncate text-sm font-medium text-ink">
+                                          {p.nome}
+                                          {sku && (
+                                            <span className="ml-2 font-mono text-xs text-ink-muted">
+                                              SKU: {sku}
+                                            </span>
+                                          )}
                                         </span>
-                                      )}
-                                    </span>
-                                    <span className="block text-xs tabular-nums text-ink-muted">
-                                      Saldo: <span className="text-success">{p.quantidade} un.</span>{' '}
-                                      · Custo: {formatBRL(p.custo)} · Venda:{' '}
-                                      <span className="text-ink">{formatBRL(p.venda)}</span>
-                                    </span>
-                                  </span>
-                                  <span className="shrink-0 text-sm font-medium text-brand-ink">Usar</span>
-                                </button>
-                              );
-                            })
+                                        <span className="block text-xs tabular-nums text-ink-muted">
+                                          Saldo: <span className="text-success">{p.quantidade} un.</span>{' '}
+                                          · Custo: {formatBRL(p.custo)} · Venda:{' '}
+                                          <span className="text-ink">{formatBRL(p.venda)}</span>
+                                        </span>
+                                      </span>
+                                      <span className="shrink-0 text-sm font-medium text-brand-ink">Usar</span>
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                          )}
+
+                          {pecaEstoqueSelecionada && (
+                            <div className="flex items-center justify-between gap-2 rounded-xl bg-brand/10 px-3 py-1 text-sm text-ink">
+                              <span>
+                                Selecionado: <span className="font-medium">{pecaEstoqueSelecionada.nome}</span>{' '}
+                                <span className="tabular-nums text-ink-muted">
+                                  (saldo: {pecaEstoqueSelecionada.quantidade} un.)
+                                </span>
+                              </span>
+                              <Button variante="fantasma" tamanho="sm" onClick={() => setItemEstoqueId('')}>
+                                Desvincular
+                              </Button>
+                            </div>
                           )}
                         </div>
                       )}
 
-                      {pecaEstoqueSelecionada && (
-                        <div className="flex items-center justify-between gap-2 rounded-xl bg-brand/10 px-3 py-1 text-sm text-ink">
-                          <span>
-                            Selecionado: <span className="font-medium">{pecaEstoqueSelecionada.nome}</span>{' '}
-                            <span className="tabular-nums text-ink-muted">
-                              (saldo: {pecaEstoqueSelecionada.quantidade} un.)
-                            </span>
-                          </span>
-                          <Button variante="fantasma" tamanho="sm" onClick={() => setItemEstoqueId('')}>
-                            Desvincular
-                          </Button>
+                      {/* Descrição + Qtd/Custo/Venda */}
+                      <div className="grid grid-cols-3 items-end gap-3 sm:grid-cols-12">
+                        <div
+                          className={
+                            modoItem === 'MAO_OBRA'
+                              ? 'col-span-3 sm:col-span-6'
+                              : 'col-span-3 sm:col-span-5'
+                          }
+                        >
+                          <Field rotulo="Descrição do item / serviço">
+                            <input
+                              id="input-item-nome"
+                              name="nome_item"
+                              type="text"
+                              required
+                              maxLength={200}
+                              value={itemNome}
+                              onChange={(e) => setItemNome(e.target.value)}
+                              placeholder={
+                                modoItem === 'MAO_OBRA'
+                                  ? 'Ex.: Troca de kit embreagem…'
+                                  : 'Ex.: Jogo de pastilhas dianteiras…'
+                              }
+                            />
+                          </Field>
+                        </div>
+
+                        <div className="col-span-1 sm:col-span-2">
+                          <Field rotulo="Qtd">
+                            <input
+                              id="input-item-qtd"
+                              name="quantidade"
+                              type="number"
+                              min={1}
+                              inputMode="numeric"
+                              value={itemQtd}
+                              onChange={(e) => setItemQtd(e.target.value)}
+                              className={`${CLASSE_CAMPO} text-center tabular-nums`}
+                            />
+                          </Field>
+                        </div>
+
+                        {canSeeFinanceiro && modoItem !== 'MAO_OBRA' && (
+                          <div className="col-span-1 sm:col-span-2">
+                            <Field rotulo="Custo (R$)">
+                              <input
+                                id="input-item-custo"
+                                name="custo_unitario"
+                                type="number"
+                                step="0.01"
+                                min={0}
+                                inputMode="decimal"
+                                value={itemCusto}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setItemCusto(val);
+                                  if (margemPadraoPct != null && margemPadraoPct > 0 && !vendaManualRef.current) {
+                                    const num = Number(val.replace(',', '.'));
+                                    if (val.trim() !== '' && Number.isFinite(num) && num >= 0) {
+                                      setItemVenda((num * (1 + margemPadraoPct / 100)).toFixed(2));
+                                    } else if (val.trim() === '') {
+                                      setItemVenda('');
+                                    }
+                                  }
+                                }}
+                                placeholder="0,00"
+                                className={`${CLASSE_CAMPO} tabular-nums`}
+                              />
+                            </Field>
+                          </div>
+                        )}
+
+                        <div
+                          className={
+                            !canSeeFinanceiro || modoItem === 'MAO_OBRA'
+                              ? 'col-span-2 sm:col-span-4'
+                              : 'col-span-1 sm:col-span-3'
+                          }
+                        >
+                          <Field rotulo="Venda (R$) *">
+                            <input
+                              id="input-item-venda"
+                              name="venda_unitario"
+                              type="number"
+                              step="0.01"
+                              min={0}
+                              inputMode="decimal"
+                              required
+                              value={itemVenda}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                vendaManualRef.current = val.trim() !== '';
+                                setItemVenda(val);
+                              }}
+                              placeholder="0,00"
+                              className={`${CLASSE_CAMPO} tabular-nums`}
+                            />
+                          </Field>
+                        </div>
+                      </div>
+
+                      {canSeeFinanceiro && modoItem !== 'MAO_OBRA' && (
+                        <div className="space-y-1">
+                          {itemCusto.trim() === '' && (
+                            <p role="note" className="text-xs font-medium text-danger">
+                              Não informar o custo unitário de peça e serviço impossibilita o cálculo financeiro da oficina; se for gratuito, coloque 0.
+                            </p>
+                          )}
+                          {margemPadraoPct != null && margemPadraoPct > 0 && (
+                            <p className="text-xs text-ink-muted">
+                              Margem padrão {nomeOficina || 'da oficina'} ({margemPadraoPct}%)
+                            </p>
+                          )}
                         </div>
                       )}
-                    </div>
-                  )}
 
-                  {/* Descrição + Qtd/Custo/Venda */}
-                  <div className="grid grid-cols-3 items-end gap-3 sm:grid-cols-12">
-                    <div
-                      className={
-                        modoItem === 'MAO_OBRA'
-                          ? 'col-span-3 sm:col-span-6'
-                          : 'col-span-3 sm:col-span-5'
-                      }
-                    >
-                      <Field rotulo="Descrição do item / serviço">
-                        <input
-                          id="input-item-nome"
-                          name="nome_item"
-                          type="text"
-                          required
-                          maxLength={200}
-                          value={itemNome}
-                          onChange={(e) => setItemNome(e.target.value)}
-                          placeholder={
-                            modoItem === 'MAO_OBRA'
-                              ? 'Ex.: Troca de kit embreagem…'
-                              : 'Ex.: Jogo de pastilhas dianteiras…'
-                          }
-                        />
-                      </Field>
-                    </div>
-
-                    <div className="col-span-1 sm:col-span-2">
-                      <Field rotulo="Qtd">
-                        <input
-                          id="input-item-qtd"
-                          name="quantidade"
-                          type="number"
-                          min={1}
-                          inputMode="numeric"
-                          value={itemQtd}
-                          onChange={(e) => setItemQtd(e.target.value)}
-                          className={`${CLASSE_CAMPO} text-center tabular-nums`}
-                        />
-                      </Field>
-                    </div>
-
-                    {canSeeFinanceiro && modoItem !== 'MAO_OBRA' && (
-                      <div className="col-span-1 sm:col-span-2">
-                        <Field rotulo="Custo (R$)">
-                          <input
-                            id="input-item-custo"
-                            name="custo_unitario"
-                            type="number"
-                            step="0.01"
-                            min={0}
-                            inputMode="decimal"
-                            value={itemCusto}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setItemCusto(val);
-                              if (margemPadraoPct != null && margemPadraoPct > 0 && !vendaManualRef.current) {
-                                const num = Number(val.replace(',', '.'));
-                                if (val.trim() !== '' && Number.isFinite(num) && num >= 0) {
-                                  setItemVenda((num * (1 + margemPadraoPct / 100)).toFixed(2));
-                                } else if (val.trim() === '') {
-                                  setItemVenda('');
-                                }
-                              }
-                            }}
-                            placeholder="0,00"
-                            className={`${CLASSE_CAMPO} tabular-nums`}
-                          />
-                        </Field>
-                      </div>
-                    )}
-
-                    <div
-                      className={
-                        !canSeeFinanceiro || modoItem === 'MAO_OBRA'
-                          ? 'col-span-2 sm:col-span-4'
-                          : 'col-span-1 sm:col-span-3'
-                      }
-                    >
-                      <Field rotulo="Venda (R$) *">
-                        <input
-                          id="input-item-venda"
-                          name="venda_unitario"
-                          type="number"
-                          step="0.01"
-                          min={0}
-                          inputMode="decimal"
-                          required
-                          value={itemVenda}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            vendaManualRef.current = val.trim() !== '';
-                            setItemVenda(val);
-                          }}
-                          placeholder="0,00"
-                          className={`${CLASSE_CAMPO} tabular-nums`}
-                        />
-                      </Field>
-                    </div>
-                  </div>
-
-                  {canSeeFinanceiro && modoItem !== 'MAO_OBRA' && (
-                    <div className="space-y-1">
-                      {itemCusto.trim() === '' && (
-                        <p role="note" className="text-xs font-medium text-danger">
-                          Não informar o custo unitário de peça e serviço impossibilita o cálculo financeiro da oficina; se for gratuito, coloque 0.
-                        </p>
-                      )}
-                      {margemPadraoPct != null && margemPadraoPct > 0 && (
-                        <p className="text-xs text-ink-muted">
-                          Margem padrão {nomeOficina || 'da oficina'} ({margemPadraoPct}%)
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  <Button type="submit" variante="secundario" icone={Plus} className="w-full">
-                    Incluir na fila de lançamento
-                  </Button>
-                </form>
-
-                {/* FILA DE ITENS PRONTOS PARA LANÇAR DE UMA SÓ VEZ */}
-                {itensPendentes.length > 0 && (
-                  <div className="space-y-3 rounded-xl bg-muted p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                      <span className="flex items-center gap-2 font-medium text-ink">
-                        <Layers className="h-4 w-4 text-brand-ink" aria-hidden="true" />
-                        Fila para lançar ({itensPendentes.length})
-                      </span>
-                      <span className="tabular-nums text-ink-muted">
-                        Subtotal do lote: <span className="font-medium text-ink">{formatBRL(subtotalPendentes)}</span>
-                      </span>
-                    </div>
-
-                    <ul className="max-h-44 divide-y divide-line overflow-y-auto">
-                      {itensPendentes.map((item) => (
-                        <li key={item.tempId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-sm">
-                          <span className="flex min-w-0 flex-1 items-center gap-2">
-                            <Badge className="shrink-0">{ROTULO_TIPO_ITEM[item.tipo]}</Badge>
-                            <span className="min-w-0 break-words font-medium text-ink">{item.nome_item}</span>
-                          </span>
-                          <span className="flex items-center gap-2 tabular-nums">
-                            {canSeeFinanceiro && item.tipo !== 'MAO_OBRA' && (
-                              <span className="text-xs text-ink-muted">
-                                Custo: {formatBRL(item.custo_unitario)}
-                              </span>
-                            )}
-                            <span className="text-ink">
-                              {item.quantidade}× {formatBRL(item.venda_unitario)} ={' '}
-                              <span className="font-medium">{formatBRL(item.quantidade * item.venda_unitario)}</span>
-                            </span>
-                            <Button
-                              variante="fantasma"
-                              tamanho="sm"
-                              aria-label={`Remover ${item.nome_item} da fila`}
-                              className="w-11 !px-0 text-danger hover:text-danger md:w-8"
-                              onClick={() =>
-                                setItensPendentes((prev) =>
-                                  prev.filter((i) => i.tempId !== item.tempId)
-                                )
-                              }
-                            >
-                              <Trash2 size={16} aria-hidden="true" />
-                            </Button>
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    <Button
-                      className="w-full"
-                      icone={CheckCircle2}
-                      carregando={lancandoLote}
-                      onClick={handleLancarTodosItensNaOS}
-                    >
-                      {lancandoLote
-                        ? 'Lançando lote na OS…'
-                        : `Lançar todos os ${itensPendentes.length} itens na OS (${formatBRL(
-                            subtotalPendentes
-                          )})`}
-                    </Button>
-                  </div>
+                      <Button
+                        type="submit"
+                        icone={Plus}
+                        carregando={lancandoLote}
+                        className="w-full"
+                      >
+                        {lancandoLote ? 'Lançando na OS…' : 'Lançar na OS'}
+                      </Button>
+                    </form>
+                  </>
                 )}
               </div>
 
@@ -2702,57 +2711,65 @@ export function OrdensServico({
                               </div>
                             </div>
 
-                            <div className="flex items-center rounded-lg bg-muted">
-                              <button
-                                type="button"
-                                disabled={item.quantidade <= 1}
-                                onClick={() =>
-                                  handleAlterarQtdItem(item.id, item.quantidade - 1)
-                                }
-                                aria-label={`Diminuir quantidade de ${item.nome_item}`}
-                                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-ink hover:bg-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-40 md:h-8 md:w-8"
-                              >
-                                <Minus size={14} aria-hidden="true" />
-                              </button>
-                              <span className="w-7 text-center text-sm font-medium tabular-nums text-ink">
-                                {item.quantidade}
+                            {osPaga ? (
+                              <span className="rounded-lg bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-ink-muted">
+                                {item.quantidade} un.
                               </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleAlterarQtdItem(item.id, item.quantidade + 1)
-                                }
-                                aria-label={`Aumentar quantidade de ${item.nome_item}`}
-                                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-ink hover:bg-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand md:h-8 md:w-8"
-                              >
-                                <Plus size={14} aria-hidden="true" />
-                              </button>
-                            </div>
+                            ) : (
+                              <div className="flex items-center rounded-lg bg-muted">
+                                <button
+                                  type="button"
+                                  disabled={item.quantidade <= 1}
+                                  onClick={() =>
+                                    handleAlterarQtdItem(item.id, item.quantidade - 1)
+                                  }
+                                  aria-label={`Diminuir quantidade de ${item.nome_item}`}
+                                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-ink hover:bg-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-40 md:h-8 md:w-8"
+                                >
+                                  <Minus size={14} aria-hidden="true" />
+                                </button>
+                                <span className="w-7 text-center text-sm font-medium tabular-nums text-ink">
+                                  {item.quantidade}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleAlterarQtdItem(item.id, item.quantidade + 1)
+                                  }
+                                  aria-label={`Aumentar quantidade de ${item.nome_item}`}
+                                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-ink hover:bg-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand md:h-8 md:w-8"
+                                >
+                                  <Plus size={14} aria-hidden="true" />
+                                </button>
+                              </div>
+                            )}
 
                             <span className="ml-auto min-w-[5.5rem] text-right text-sm font-semibold tabular-nums text-ink sm:ml-0">
                               {formatBRL(item.quantidade * item.venda_unitario)}
                             </span>
 
-                            <span className="flex items-center">
-                              <Button
-                                variante="fantasma"
-                                tamanho="sm"
-                                aria-label={`Editar ${item.nome_item}`}
-                                className="w-11 !px-0 md:w-8"
-                                onClick={() => iniciarEdicaoItem(item)}
-                              >
-                                <Pencil size={16} aria-hidden="true" />
-                              </Button>
-                              <Button
-                                variante="fantasma"
-                                tamanho="sm"
-                                aria-label={`Remover ${item.nome_item}`}
-                                className="w-11 !px-0 text-danger hover:text-danger md:w-8"
-                                onClick={() => handleRemoverItem(item.id)}
-                              >
-                                <Trash2 size={16} aria-hidden="true" />
-                              </Button>
-                            </span>
+                            {!osPaga && (
+                              <span className="flex items-center">
+                                <Button
+                                  variante="fantasma"
+                                  tamanho="sm"
+                                  aria-label={`Editar ${item.nome_item}`}
+                                  className="w-11 !px-0 md:w-8"
+                                  onClick={() => iniciarEdicaoItem(item)}
+                                >
+                                  <Pencil size={16} aria-hidden="true" />
+                                </Button>
+                                <Button
+                                  variante="fantasma"
+                                  tamanho="sm"
+                                  aria-label={`Remover ${item.nome_item}`}
+                                  className="w-11 !px-0 text-danger hover:text-danger md:w-8"
+                                  onClick={() => setItemParaRemover(item)}
+                                >
+                                  <Trash2 size={16} aria-hidden="true" />
+                                </Button>
+                              </span>
+                            )}
                           </li>
                         );
                       })}
@@ -2762,8 +2779,8 @@ export function OrdensServico({
               </div>
             </Panel>
 
-            {/* COLUNA DIREITA (≥1024) / ABAIXO DOS ITENS (CELULAR): RESUMO + FICHA TÉCNICA */}
-            <div className="space-y-4 lg:col-span-4">
+            {/* COLUNA DIREITA (≥1024) / ACIMA DOS ITENS NO CELULAR: FICHA TÉCNICA + RESUMO */}
+            <div className="order-first flex flex-col gap-4 lg:order-none lg:col-span-4">
               <Panel as="section" aria-labelledby="titulo-resumo-os" data-tour="os-total" className="space-y-4">
                 <div>
                   <h2 id="titulo-resumo-os" className="text-sm text-ink-muted text-balance">
@@ -2793,7 +2810,7 @@ export function OrdensServico({
                         <dt className="text-ink-muted">
                           Lucro líquido
                           {itensSemCusto > 0 && (
-                            <span className="block text-[11px] text-ink-subtle">
+                            <span className="block text-xs text-ink-subtle">
                               {itensSemCusto} {itensSemCusto === 1 ? 'item sem custo fora' : 'itens sem custo fora'}
                             </span>
                           )}
@@ -2805,7 +2822,11 @@ export function OrdensServico({
                 </dl>
               </Panel>
 
-              <Panel as="section" aria-labelledby="titulo-ficha-tecnica" className="space-y-4">
+              <Panel
+                as="section"
+                aria-labelledby="titulo-ficha-tecnica"
+                className="order-first space-y-4 lg:order-none"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <h2 id="titulo-ficha-tecnica" className="text-base font-semibold text-ink text-balance">
                     Ficha técnica &amp; diagnóstico
@@ -2816,7 +2837,7 @@ export function OrdensServico({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
                   <Field rotulo="KM atual">
                     <input
                       id="edit-km"
@@ -2844,7 +2865,7 @@ export function OrdensServico({
                       <option value="">Selecione…</option>
                       {mecanicos.map((m) => (
                         <option key={m.id} value={m.id}>
-                          {m.nome} ({m.cargo})
+                          {m.nome} ({rotuloCargo(m.cargo)})
                         </option>
                       ))}
                     </select>

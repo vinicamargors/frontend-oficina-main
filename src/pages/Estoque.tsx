@@ -52,6 +52,7 @@ async function migrarCategoriasLegadas(empresaId: string, doServidor: string[]):
 
 interface EstoqueProps {
   empresaId: string;
+  initialApenasCritico?: boolean;
 }
 
 
@@ -102,7 +103,7 @@ function generateCode128Svg(text: string): { widths: number[]; valid: boolean } 
   return { widths, valid: true };
 }
 
-export function Estoque({ empresaId }: EstoqueProps) {
+export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProps) {
   const { user } = useAuth();
   const canSeeFinanceiro =
     user?.cargo === 'DONO' || user?.cargo === 'FINANCEIRO' || user?.cargo === 'master';
@@ -120,7 +121,12 @@ export function Estoque({ empresaId }: EstoqueProps) {
   // Busca e Filtros
   const [busca, setBusca] = useState('');
   const [categoriaAtiva, setCategoriaAtiva] = useState<string>('TODAS');
-  const [apenasEstoqueBaixo, setApenasEstoqueBaixo] = useState(false);
+  const [apenasEstoqueBaixo, setApenasEstoqueBaixo] = useState<boolean>(initialApenasCritico);
+
+  useEffect(() => {
+    setApenasEstoqueBaixo(Boolean(initialApenasCritico));
+    setPagina(1);
+  }, [initialApenasCritico]);
   const buscaAplicada = useDebouncedValue(busca, 300);
   const seqLista = useRef(0);
   const primeiraCarga = useRef(true);
