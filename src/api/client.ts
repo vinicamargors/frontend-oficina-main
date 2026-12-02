@@ -553,6 +553,7 @@ export const api = {
       whatsapp: cfg.whatsapp || emp.telefone || '',
       email: emp.email || '',
       endereco: emp.endereco || '',
+      observacoes_os: emp.observacoes_os || '',
       chave_pix: cfg.chave_pix || '',
       cor_primaria: cfg.cor_primaria || COR_PRIMARIA_PADRAO,
       cor_secundaria: cfg.cor_secundaria || COR_SECUNDARIA_PADRAO,
@@ -575,6 +576,7 @@ export const api = {
       cnpj: texto(dados.cnpj),
       telefone: texto(dados.telefone),
       endereco: texto(dados.endereco),
+      observacoes_os: texto(dados.observacoes_os),
       // e-mail vazio é recusado pelo backend (EmailStr): só envia quando preenchido
       ...(texto(dados.email) ? { email: texto(dados.email) } : {}),
     });
@@ -596,8 +598,8 @@ export const api = {
   geocodificarEndereco: async (
     busca: string
   ): Promise<{
-    latitude: number;
-    longitude: number;
+    latitude: number | null;
+    longitude: number | null;
     endereco_formatado?: string;
     logradouro?: string;
     bairro?: string;
@@ -609,16 +611,28 @@ export const api = {
     const cepMatch = limpo.match(/\b\d{5}-?\d{3}\b/);
     const digitos = cepMatch ? cepMatch[0].replace(/\D/g, '') : limpo.replace(/\D/g, '');
 
-    // 1. Se tem 8 dígitos (CEP), busca diretamente via AwesomeAPI (CORS aberto e ultra-rápido)
     if (digitos.length === 8) {
+      type GeoParcial = {
+        latitude: number | null;
+        longitude: number | null;
+        endereco_formatado?: string;
+        logradouro?: string;
+        bairro?: string;
+        cidade?: string;
+        estado?: string;
+        cep?: string;
+      };
+      let parcial: GeoParcial | null = null;
+
+      // 1. AwesomeAPI (CORS aberto, geralmente inclui lat/lng + logradouro/cidade)
       try {
         const res = await fetch(`https://cep.awesomeapi.com.br/json/${digitos}`);
         if (res.ok) {
           const data = await res.json();
-          if (data.lat && data.lng) {
-            return {
-              latitude: parseFloat(data.lat),
-              longitude: parseFloat(data.lng),
+          if (data.city || data.address || (data.lat && data.lng)) {
+            parcial = {
+              latitude: data.lat ? parseFloat(data.lat) : null,
+              longitude: data.lng ? parseFloat(data.lng) : null,
               endereco_formatado: `${data.address || ''}, ${data.district || ''} — ${data.city || ''}/${data.state || ''} — CEP ${data.cep || ''}`,
               logradouro: data.address,
               bairro: data.district,
@@ -626,33 +640,62 @@ export const api = {
               estado: data.state,
               cep: data.cep,
             };
+            if (parcial.latitude != null && parcial.longitude != null) {
+              return parcial;
+            }
           }
         }
       } catch {}
 
-      // 2. Fallback direto via BrasilAPI v2
+      // 2. BrasilAPI v2 (completa coordenadas ou endereço quando AwesomeAPI não traz tudo)
       try {
         const res = await fetch(`https://brasilapi.com.br/api/cep/v2/${digitos}`);
         if (res.ok) {
           const cepData = await res.json();
           const coords = cepData.location?.coordinates;
-          if (coords?.latitude && coords?.longitude) {
+          if (cepData.city || cepData.street || (coords?.latitude && coords?.longitude)) {
+            const br: GeoParcial = {
+              latitude: coords?.latitude ? parseFloat(coords.latitude) : parcial?.latitude ?? null,
+              longitude: coords?.longitude ? parseFloat(coords.longitude) : parcial?.longitude ?? null,
+              endereco_formatado: `${cepData.street || parcial?.logradouro || ''}, ${cepData.neighborhood || parcial?.bairro || ''} — ${cepData.city || parcial?.cidade || ''}/${cepData.state || parcial?.estado || ''} — CEP ${cepData.cep || parcial?.cep || digitos}`,
+              logradouro: cepData.street || parcial?.logradouro,
+              bairro: cepData.neighborhood || parcial?.bairro,
+              cidade: cepData.city || parcial?.cidade,
+              estado: cepData.state || parcial?.estado,
+              cep: cepData.cep || parcial?.cep,
+            };
+            if (br.latitude != null && br.longitude != null) {
+              return br;
+            }
+            parcial = parcial || br;
+          }
+        }
+      } catch {}
+
+      // 3. ViaCEP como fallback confiável para endereço (mesmo sem GPS)
+      try {
+        const res = await fetch(`https://viacep.com.br/ws/${digitos}/json/`);
+        if (res.ok) {
+          const data = await res.json();
+          if (!data.erro && (data.logradouro || data.localidade)) {
             return {
-              latitude: parseFloat(coords.latitude),
-              longitude: parseFloat(coords.longitude),
-              endereco_formatado: `${cepData.street || ''}, ${cepData.neighborhood || ''} — ${cepData.city || ''}/${cepData.state || ''} — CEP ${cepData.cep || ''}`,
-              logradouro: cepData.street,
-              bairro: cepData.neighborhood,
-              cidade: cepData.city,
-              estado: cepData.state,
-              cep: cepData.cep,
+              latitude: parcial?.latitude ?? null,
+              longitude: parcial?.longitude ?? null,
+              endereco_formatado: `${data.logradouro || ''}, ${data.bairro || ''} — ${data.localidade || ''}/${data.uf || ''} — CEP ${data.cep || digitos}`,
+              logradouro: data.logradouro || parcial?.logradouro,
+              bairro: data.bairro || parcial?.bairro,
+              cidade: data.localidade || parcial?.cidade,
+              estado: data.uf || parcial?.estado,
+              cep: data.cep || parcial?.cep,
             };
           }
         }
       } catch {}
+
+      if (parcial) return parcial;
     }
 
-    throw new Error('Não foi possível encontrar as coordenadas para o CEP informado.');
+    throw new Error('Não foi possível encontrar o endereço ou as coordenadas para o CEP informado.');
   },
 };
 

@@ -63,7 +63,8 @@ test.describe('dados da oficina', () => {
     await expect(campo(page, 'E-mail')).toHaveValue(empresa.email!);
     await expect(campo(page, 'Telefone fixo')).toHaveValue(empresa.telefone!);
     await expect(campo(page, /^WhatsApp/)).toHaveValue(configuracoesEmpresa.whatsapp);
-    await expect(campo(page, 'CEP')).toHaveValue('');
+    await expect(campo(page, 'Observações fixas na OS')).toHaveValue(empresa.observacoes_os!);
+    await expect(campo(page, /^CEP/)).toHaveValue('01001-000');
     await expect(campo(page, 'Endereço completo')).toHaveValue(empresa.endereco!);
     await expect(campo(page, 'Chave PIX')).toHaveValue(configuracoesEmpresa.chave_pix);
     await expect(page.getByText(/aparece nas ordens de serviço/i)).toBeVisible();
@@ -140,6 +141,7 @@ test.describe('dados da oficina', () => {
           cnpj: empresa.cnpj,
           telefone: empresa.telefone,
           endereco: empresa.endereco,
+          observacoes_os: empresa.observacoes_os,
           email: empresa.email,
         },
       },
@@ -176,7 +178,7 @@ test.describe('dados da oficina', () => {
     await expect(page.getByText('Alterações não salvas')).toHaveCount(0);
   });
 
-  test('CEP completo preenche endereço vazio e localiza o pátio; o salvar leva as novas coordenadas', async ({ page }, info) => {
+  test('CEP completo preenche endereço (mesmo já preenchido) e localiza o pátio; CEP vazio bloqueia salvar', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
     await abrir(page, tema);
     await page.route('https://cep.awesomeapi.com.br/json/*', (r) =>
@@ -188,13 +190,18 @@ test.describe('dados da oficina', () => {
       })
     );
     const escritas = registrarEscritas(page);
-    await campo(page, 'Endereço completo').fill('');
-    await campo(page, 'CEP').fill('01310100');
-    await expect(campo(page, 'CEP')).toHaveValue('01310-100');
+    await campo(page, /^CEP/).fill('');
+    await page.getByRole('button', { name: 'Salvar alterações' }).click();
+    expect(escritas).toHaveLength(0);
+
+    await campo(page, /^CEP/).fill('01310100');
+    await expect(campo(page, /^CEP/)).toHaveValue('01310-100');
     await expect(campo(page, 'Endereço completo')).toHaveValue('Avenida Paulista, [Número] — Bela Vista — São Paulo/SP');
+    await campo(page, 'Observações fixas na OS').fill('Garantia de 90 dias em serviços.');
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'atualizados com sucesso' })).toBeVisible();
     expect(escritas[0].corpo.endereco).toBe('Avenida Paulista, [Número] — Bela Vista — São Paulo/SP — CEP 01310-100');
+    expect(escritas[0].corpo.observacoes_os).toBe('Garantia de 90 dias em serviços.');
     expect(escritas[1].corpo).toMatchObject({ latitude_gps: -23.56, longitude_gps: -46.65 });
   });
 

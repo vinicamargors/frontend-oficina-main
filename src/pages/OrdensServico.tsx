@@ -40,6 +40,8 @@ import { Badge, Button, Field, PageHeader, Panel, PlateChip, normalizarPlaca, va
 import { Folha } from '../components/Folha';
 import { ConfirmarPagamento } from '../components/ConfirmarPagamento';
 import { ConfirmarEtapa } from '../components/ConfirmarEtapa';
+import { QrCodePix } from '../components/QrCodePix';
+import { extrairCidadeDoEndereco, gerarPayloadPix } from '../lib/pix';
 import { FORMAS_PAGAMENTO, useFormasPagamento } from './ordens/formasPagamento';
 import { ETAPAS_OS, mensagemEtapa } from './ordens/etapas';
 import { LinhaOrdem } from './ordens/LinhaOrdem';
@@ -180,6 +182,7 @@ export function OrdensServico({
   >('PECA_AVULSA');
   const [margemPadraoPct, setMargemPadraoPct] = useState<number | null>(null);
   const [nomeOficina, setNomeOficina] = useState<string>('');
+  const [cidadeOficina, setCidadeOficina] = useState<string>('');
   const [chavePixOficina, setChavePixOficina] = useState<string>('');
   const vendaManualRef = useRef(false);
   const [buscaEstoqueTexto, setBuscaEstoqueTexto] = useState('');
@@ -188,10 +191,13 @@ export function OrdensServico({
   const [itemQtd, setItemQtd] = useState<string>('1');
   const [itemCusto, setItemCusto] = useState<string>('');
   const [itemVenda, setItemVenda] = useState<string>('');
+  const [itensPendentes, setItensPendentes] = useState<(OSItemCreateInput & { tempId: string })[]>([]);
+  const [confirmarSaidaComPendentes, setConfirmarSaidaComPendentes] = useState(false);
   const [lancandoLote, setLancandoLote] = useState(false);
 
   useEffect(() => {
     setChavePixOficina('');
+    setCidadeOficina('');
   }, [empresaId]);
 
   // Filtro/Aba interna da lista de itens lançados na OS + Edição inline de item
@@ -433,6 +439,8 @@ export function OrdensServico({
     sincronizarUrlOS(null);
     setView('lista');
     setSelectedOsId(null);
+    setItensPendentes([]);
+    setConfirmarSaidaComPendentes(false);
     setFeedbackMsg(null);
     setErroOperacao(null);
     setConfirmarDescarteNovaOS(false);
@@ -443,6 +451,8 @@ export function OrdensServico({
       sincronizarUrlOS(osId);
       setSelectedOsId(osId);
       setView('bancada');
+      setItensPendentes([]);
+      setConfirmarSaidaComPendentes(false);
       setLoadingDossie(true);
       setErroOperacao(null);
       setFeedbackMsg(mensagemInicial);
@@ -473,6 +483,7 @@ export function OrdensServico({
           .then((cfg) => {
             setMargemPadraoPct(cfg.margem_padrao_pct ?? null);
             setNomeOficina(cfg.nome_fantasia || '');
+            setCidadeOficina(extrairCidadeDoEndereco(cfg.endereco));
             setChavePixOficina(cfg.chave_pix || '');
           })
           .catch(() => {});
@@ -777,20 +788,27 @@ export function OrdensServico({
   );
 
   useEffect(() => {
-    if (!pagamentoPendente || chavePixOficina || !empresaId) return;
+    if (!pagamentoPendente || !empresaId) return;
+    if (chavePixOficina && cidadeOficina) return;
     api
-      .obterChavePix(empresaId)
-      .then((pix) => {
-        if (pix) setChavePixOficina(pix);
+      .obterConfiguracoesOficina(empresaId)
+      .then((cfg) => {
+        if (cfg.chave_pix) setChavePixOficina(cfg.chave_pix);
+        if (cfg.nome_fantasia) setNomeOficina(cfg.nome_fantasia);
+        const cid = extrairCidadeDoEndereco(cfg.endereco);
+        if (cid) setCidadeOficina(cid);
       })
       .catch(() => {});
-  }, [pagamentoPendente, chavePixOficina, empresaId]);
+  }, [pagamentoPendente, chavePixOficina, cidadeOficina, empresaId]);
 
   const folhaPagamento = (
     <ConfirmarPagamento
       aberto={pagamentoPendente !== null}
       total={pagamentoPendente?.total ?? 0}
       chavePix={chavePixOficina}
+      nomeOficina={dossie?.empresa?.nome_fantasia || nomeOficina}
+      cidadeOficina={extrairCidadeDoEndereco(dossie?.empresa?.endereco) || cidadeOficina}
+      osId={pagamentoPendente?.osId}
       aoCancelar={() => setPagamentoPendente(null)}
       aoConfirmar={(forma) => {
         const pendente = pagamentoPendente;
@@ -857,7 +875,7 @@ export function OrdensServico({
     setBuscaEstoqueTexto('');
   };
 
-  const handleLancarItemDireto = async (e: React.FormEvent) => {
+  const handleAdicionarNaPreLista = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedOsId || lancandoLote) return;
     setErroOperacao(null);
@@ -904,7 +922,10 @@ export function OrdensServico({
 
     if (estoqueVinculado) {
       const pecaEst = estoque.find((p) => p.id === estoqueVinculado);
-      if (pecaEst && qtdFinal > pecaEst.quantidade) {
+      const jaNaLista = itensPendentes
+        .filter((i) => i.estoque_id === estoqueVinculado)
+        .reduce((acc, i) => acc + i.quantidade, 0);
+      if (pecaEst && qtdFinal + jaNaLista > pecaEst.quantidade) {
         setErroOperacao(
           `Saldo insuficiente no estoque para "${pecaEst.nome}". Disponível: ${pecaEst.quantidade} un.`
         );
@@ -912,37 +933,83 @@ export function OrdensServico({
       }
     }
 
-    setLancandoLote(true);
-    try {
-      const novoItem: OSItemCreateInput = {
+    const tempId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setItensPendentes((prev) => [
+      ...prev,
+      {
+        tempId,
         estoque_id: estoqueVinculado,
         tipo: tipoApi,
         nome_item: nomeFinal,
         quantidade: qtdFinal,
         custo_unitario: custoFinal,
         venda_unitario: vendaFinal,
-      };
-      await api.adicionarItensOSLote(empresaId, selectedOsId, [novoItem]);
-      setItemEstoqueId('');
-      setBuscaEstoqueTexto('');
-      setItemNome('');
-      setItemQtd('1');
-      setItemCusto('');
-      setItemVenda('');
-      vendaManualRef.current = false;
+      },
+    ]);
 
+    setItemEstoqueId('');
+    setBuscaEstoqueTexto('');
+    setItemNome('');
+    setItemQtd('1');
+    setItemCusto('');
+    setItemVenda('');
+    vendaManualRef.current = false;
+
+    requestAnimationFrame(() => {
+      const idAlvo = modoItem === 'PECA_ESTOQUE' ? 'busca-peca-estoque' : 'input-item-nome';
+      document.getElementById(idAlvo)?.focus();
+    });
+  };
+
+  const handleAlterarQtdPendente = (tempId: string, delta: number) => {
+    setErroOperacao(null);
+    setItensPendentes((prev) =>
+      prev.map((item) => {
+        if (item.tempId !== tempId) return item;
+        const proxQtd = Math.max(1, item.quantidade + delta);
+        if (item.estoque_id && delta > 0) {
+          const pecaEst = estoque.find((p) => p.id === item.estoque_id);
+          const totalOutro = prev
+            .filter((i) => i.estoque_id === item.estoque_id && i.tempId !== tempId)
+            .reduce((acc, i) => acc + i.quantidade, 0);
+          if (pecaEst && proxQtd + totalOutro > pecaEst.quantidade) {
+            setErroOperacao(
+              `Saldo insuficiente no estoque para "${pecaEst.nome}". Disponível: ${pecaEst.quantidade} un.`
+            );
+            return item;
+          }
+        }
+        return { ...item, quantidade: proxQtd };
+      })
+    );
+  };
+
+  const handleLancarPreListaNaOS = async () => {
+    if (!selectedOsId || itensPendentes.length === 0 || lancandoLote) return;
+    setErroOperacao(null);
+    setFeedbackMsg(null);
+    setLancandoLote(true);
+    try {
+      const payload = itensPendentes.map(({ tempId: _, ...rest }) => rest);
+      await api.adicionarItensOSLote(empresaId, selectedOsId, payload);
+      const qtdLancada = payload.length;
+      setItensPendentes([]);
       const atualizado = await api.obterDossieOS(empresaId, selectedOsId);
       setDossie(atualizado);
       setEstoque([]);
       setVersaoEstoque((v) => v + 1);
-      setFeedbackMsg(`"${nomeFinal}" lançado na ordem de serviço!`);
+      setFeedbackMsg(
+        qtdLancada === 1
+          ? `"${payload[0].nome_item}" lançado na ordem de serviço!`
+          : `${qtdLancada} itens lançados na ordem de serviço!`
+      );
       requestAnimationFrame(() => {
         const idAlvo = modoItem === 'PECA_ESTOQUE' ? 'busca-peca-estoque' : 'input-item-nome';
         document.getElementById(idAlvo)?.focus();
       });
     } catch (err: unknown) {
       const customErr = err as Error;
-      setErroOperacao(customErr.message || 'Erro ao lançar item na OS.');
+      setErroOperacao(customErr.message || 'Erro ao lançar itens na OS.');
     } finally {
       setLancandoLote(false);
     }
@@ -1793,6 +1860,21 @@ export function OrdensServico({
     });
 
     const pecaEstoqueSelecionada = estoque.find((p) => p.id === itemEstoqueId);
+    const totalPreLista = itensPendentes.reduce(
+      (acc, i) => acc + i.quantidade * i.venda_unitario,
+      0
+    );
+    const cidadePix = extrairCidadeDoEndereco(dossie.empresa?.endereco) || cidadeOficina;
+    const observacoesFixas = dossie.empresa?.observacoes_os?.trim() || '';
+    const payloadPixA4 = chavePixOficina.trim()
+      ? gerarPayloadPix({
+          chavePix: chavePixOficina.trim(),
+          nomeRecebedor: dossie.empresa?.nome_fantasia || nomeOficina,
+          cidadeRecebedor: cidadePix,
+          valor: Number(os.total_geral || 0),
+          txid: `OS${os.id.replace(/-/g, '').slice(0, 12)}`,
+        })
+      : '';
 
     return (
       <div>
@@ -2011,11 +2093,6 @@ export function OrdensServico({
                   Pagamento: <strong>{os.forma_pagamento}</strong>
                 </span>
               )}
-              {chavePixOficina.trim() && (
-                <span>
-                  PIX: <strong className="font-mono">{chavePixOficina.trim()}</strong>
-                </span>
-              )}
             </div>
 
             <div className="border-2 border-black rounded px-3 py-1 text-right bg-white text-black">
@@ -2027,6 +2104,38 @@ export function OrdensServico({
               </div>
             </div>
           </div>
+
+          {observacoesFixas && (
+            <div className="border border-black rounded p-2 text-[10px] text-black whitespace-pre-line">
+              <div className="font-bold uppercase text-[9px] mb-0.5">
+                Observações e Garantia
+              </div>
+              {observacoesFixas}
+            </div>
+          )}
+
+          {payloadPixA4 && (
+            <div className="border-2 border-black rounded p-2.5 flex items-center justify-between gap-4 bg-white text-black">
+              <div className="space-y-1 min-w-0">
+                <div className="text-xs font-black uppercase tracking-wide text-black">
+                  Pague por PIX
+                </div>
+                <div className="text-[10px] text-black">
+                  Aponte a câmera do aplicativo do seu banco para o QR Code ao lado.
+                </div>
+                <div className="text-[10px] text-black break-all">
+                  Chave PIX: <strong className="font-mono">{chavePixOficina.trim()}</strong>
+                </div>
+                <div className="text-[11px] font-bold text-black tabular-nums">
+                  Valor: {formatBRL(os.total_geral)}
+                  {cidadePix ? ` · ${cidadePix}` : ''}
+                </div>
+              </div>
+              <div className="shrink-0">
+                <QrCodePix payload={payloadPixA4} tamanho={96} />
+              </div>
+            </div>
+          )}
 
           <div className="pt-6 grid grid-cols-2 gap-8 text-center text-[10px] text-black">
             <div className="border-t border-black pt-1">
@@ -2111,13 +2220,44 @@ export function OrdensServico({
               </>
             )}
           </Folha>
+          <Folha
+            aberto={confirmarSaidaComPendentes}
+            titulo="Descartar pré-lista?"
+            aoCancelar={() => setConfirmarSaidaComPendentes(false)}
+          >
+            <p className="text-sm text-ink-muted">
+              Você tem <strong className="text-ink">{itensPendentes.length}</strong>{' '}
+              {itensPendentes.length === 1 ? 'item na pré-lista' : 'itens na pré-lista'} que ainda{' '}
+              {itensPendentes.length === 1 ? 'não foi lançado' : 'não foram lançados'} na OS. Se sair agora, a pré-lista será descartada.
+            </p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button variante="secundario" onClick={() => setConfirmarSaidaComPendentes(false)}>
+                Continuar na OS
+              </Button>
+              <Button
+                variante="perigo"
+                onClick={() => {
+                  setConfirmarSaidaComPendentes(false);
+                  voltarParaLista();
+                }}
+              >
+                Sair e descartar
+              </Button>
+            </div>
+          </Folha>
           <div className="mb-3 flex items-center justify-between gap-2">
             <Button
               variante="fantasma"
               tamanho="sm"
               icone={ArrowLeft}
               className="-ml-3"
-              onClick={voltarParaLista}
+              onClick={() => {
+                if (itensPendentes.length > 0) {
+                  setConfirmarSaidaComPendentes(true);
+                } else {
+                  voltarParaLista();
+                }
+              }}
             >
               Voltar às ordens
             </Button>
@@ -2338,12 +2478,12 @@ export function OrdensServico({
                       ]}
                     />
 
-                    {/* Formulário de adição direta em 1 clique com busca reativa de estoque */}
+                    {/* Formulário de montagem da pré-lista (Enter adiciona sem recarregar a OS) */}
                     <form
                       id="painel-lancar-item"
                       role="tabpanel"
                       aria-labelledby={`aba-${modoItem}`}
-                      onSubmit={handleLancarItemDireto}
+                      onSubmit={handleAdicionarNaPreLista}
                       className="space-y-4"
                     >
                       {modoItem === 'PECA_ESTOQUE' && (
@@ -2358,6 +2498,13 @@ export function OrdensServico({
                               spellCheck={false}
                               value={buscaEstoqueTexto}
                               onChange={(e) => setBuscaEstoqueTexto(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.nativeEvent.isComposing && pecasEstoqueFiltradas.length > 0) {
+                                  e.preventDefault();
+                                  handleSelecionarPecaEstoqueReativa(pecasEstoqueFiltradas[0]);
+                                  requestAnimationFrame(() => document.getElementById('input-item-qtd')?.focus());
+                                }
+                              }}
                               placeholder="Comece a digitar o nome da peça ou código SKU…"
                             />
                           </Field>
@@ -2544,13 +2691,123 @@ export function OrdensServico({
 
                       <Button
                         type="submit"
+                        variante={itensPendentes.length > 0 ? 'secundario' : 'primario'}
                         icone={Plus}
-                        carregando={lancandoLote}
+                        disabled={lancandoLote}
                         className="w-full"
                       >
-                        {lancandoLote ? 'Lançando na OS…' : 'Lançar na OS'}
+                        Adicionar à pré-lista (Enter)
                       </Button>
                     </form>
+
+                    {itensPendentes.length > 0 && (
+                      <div
+                        aria-label="Pré-lista para lançar na OS"
+                        className="mt-4 space-y-3 rounded-xl border border-line-strong bg-muted/60 p-3.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h3 className="text-sm font-semibold text-ink">
+                              Pré-lista ({itensPendentes.length}{' '}
+                              {itensPendentes.length === 1 ? 'item' : 'itens'})
+                            </h3>
+                            <p className="text-xs text-ink-muted">
+                              Adicione quantas peças quiser e lance tudo na OS de uma vez.
+                            </p>
+                          </div>
+                          <Button
+                            variante="fantasma"
+                            tamanho="sm"
+                            onClick={() => setItensPendentes([])}
+                            disabled={lancandoLote}
+                          >
+                            Limpar
+                          </Button>
+                        </div>
+
+                        <ul className="max-h-60 divide-y divide-line overflow-y-auto rounded-lg bg-surface">
+                          {itensPendentes.map((pendente) => {
+                            const etiquetaTipo =
+                              pendente.tipo === 'MAO_OBRA'
+                                ? 'Mão de obra'
+                                : pendente.tipo === 'TERCEIRIZADO'
+                                ? 'Terceirizado'
+                                : 'Peça';
+                            return (
+                              <li
+                                key={pendente.tempId}
+                                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate font-medium text-ink">{pendente.nome_item}</p>
+                                  <p className="text-xs tabular-nums text-ink-muted">
+                                    {etiquetaTipo} · {formatBRL(pendente.venda_unitario)} un.
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    aria-label={`Diminuir quantidade de ${pendente.nome_item}`}
+                                    onClick={() => handleAlterarQtdPendente(pendente.tempId, -1)}
+                                    disabled={lancandoLote || pendente.quantidade <= 1}
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-sunken text-ink hover:bg-line disabled:opacity-40"
+                                  >
+                                    <Minus size={14} aria-hidden="true" />
+                                  </button>
+                                  <span className="w-7 text-center font-mono text-xs font-semibold tabular-nums text-ink">
+                                    {pendente.quantidade}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-label={`Aumentar quantidade de ${pendente.nome_item}`}
+                                    onClick={() => handleAlterarQtdPendente(pendente.tempId, 1)}
+                                    disabled={lancandoLote}
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-sunken text-ink hover:bg-line disabled:opacity-40"
+                                  >
+                                    <Plus size={14} aria-hidden="true" />
+                                  </button>
+                                  <span className="w-20 text-right font-mono text-xs font-semibold tabular-nums text-ink">
+                                    {formatBRL(pendente.quantidade * pendente.venda_unitario)}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-label={`Remover ${pendente.nome_item} da pré-lista`}
+                                    onClick={() =>
+                                      setItensPendentes((prev) =>
+                                        prev.filter((i) => i.tempId !== pendente.tempId)
+                                      )
+                                    }
+                                    disabled={lancandoLote}
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-danger hover:bg-danger/10"
+                                  >
+                                    <X size={14} aria-hidden="true" />
+                                  </button>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                          <span className="text-sm text-ink-muted">
+                            Subtotal da pré-lista:{' '}
+                            <strong className="font-mono tabular-nums text-ink">
+                              {formatBRL(totalPreLista)}
+                            </strong>
+                          </span>
+                          <Button
+                            icone={Check}
+                            carregando={lancandoLote}
+                            onClick={handleLancarPreListaNaOS}
+                            className="w-full sm:w-auto"
+                          >
+                            {lancandoLote
+                              ? 'Lançando na OS…'
+                              : `Lançar todos na OS (${itensPendentes.length})`}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                   </>
                 )}
               </div>

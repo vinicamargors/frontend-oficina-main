@@ -65,7 +65,10 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
   const jaCarregou = empresaDosDados === empresaId;
   // Só a carga mais recente pode preencher o formulário (uma resposta atrasada de outra oficina é ignorada)
   const cargaAtual = useRef(0);
+  const cepRef = useRef<HTMLInputElement>(null);
+  const enderecoRef = useRef<HTMLInputElement>(null);
   const [salvando, setSalvando] = useState(false);
+  const [cepAutocompleteMsg, setCepAutocompleteMsg] = useState<string | null>(null);
   const [auditoriaAberta, setAuditoriaAberta] = useState(false);
   const [sucessoMsg, setSucessoMsg] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -83,6 +86,7 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
   const [email, setEmail] = useState('');
   const [cep, setCep] = useState('');
   const [endereco, setEndereco] = useState('');
+  const [observacoesOs, setObservacoesOs] = useState('');
   const [chavePix, setChavePix] = useState('');
 
   // Identidade Visual
@@ -118,6 +122,7 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
     email,
     cep,
     endereco,
+    observacoesOs,
     chavePix,
     corPrimaria,
     corSecundaria,
@@ -168,7 +173,7 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
       setResolvendoLocalizacao(true);
       const res = await api.geocodificarEndereco(termo);
       if (carga !== cargaAtual.current) return;
-      if (res && res.latitude && res.longitude) {
+      if (res && res.latitude != null && res.longitude != null) {
         setLatGps(res.latitude);
         setLonGps(res.longitude);
       }
@@ -196,7 +201,9 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
       setWhatsapp(cfg.whatsapp || '');
       setEmail(cfg.email || '');
       setEndereco(cfg.endereco || '');
+      setObservacoesOs(cfg.observacoes_os || '');
       setChavePix(cfg.chave_pix || '');
+      setCepAutocompleteMsg(null);
       setCorPrimaria(cfg.cor_primaria || COR_PRIMARIA_PADRAO);
       setCorSecundaria(cfg.cor_secundaria || COR_SECUNDARIA_PADRAO);
       setLatGps(cfg.latitude_gps ?? null);
@@ -295,6 +302,8 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
       v = `${v.slice(0, 5)}-${v.slice(5)}`;
     }
     setCep(v);
+    setErro(null);
+    setCepAutocompleteMsg(null);
 
     const digitos = v.replace(/\D/g, '');
     if (digitos.length === 8) {
@@ -303,16 +312,24 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
         setResolvendoLocalizacao(true);
         const res = await api.geocodificarEndereco(digitos);
         if (carga !== cargaAtual.current) return;
-        if (res.latitude && res.longitude) {
+        if (res.latitude != null && res.longitude != null) {
           setLatGps(res.latitude);
           setLonGps(res.longitude);
         }
-        if (res.logradouro && !endereco.trim()) {
+        if (res.logradouro || res.cidade) {
           const comp = res.bairro ? ` — ${res.bairro}` : '';
           const cid = res.cidade && res.estado ? ` — ${res.cidade}/${res.estado}` : '';
-          setEndereco(`${res.logradouro}, [Número]${comp}${cid}`);
+          const base = res.logradouro
+            ? `${res.logradouro}, [Número]${comp}${cid}`
+            : `[Logradouro e número]${comp}${cid}`;
+          setEndereco(base);
+          setCepAutocompleteMsg('Endereço preenchido pelo CEP. Troque [Número] no campo ao lado.');
         }
-      } catch {} finally {
+      } catch {
+        if (carga === cargaAtual.current) {
+          setCepAutocompleteMsg('CEP não localizado automaticamente. Preencha o endereço manualmente.');
+        }
+      } finally {
         setResolvendoLocalizacao(false);
       }
     }
@@ -321,6 +338,13 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
   const handleSalvar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!jaCarregou) return;
+    const cepDigitos = cep.replace(/\D/g, '');
+    if (cepDigitos.length !== 8) {
+      setErro('Informe o CEP da oficina com 8 dígitos (obrigatório para identificar a cidade no PIX e o ponto por GPS).');
+      cepRef.current?.focus();
+      return;
+    }
+
     const carga = cargaAtual.current;
     try {
       setSalvando(true);
@@ -342,6 +366,7 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
         whatsapp: whatsapp.trim(),
         email: email.trim(),
         endereco: enderecoCompleto,
+        observacoes_os: observacoesOs.trim(),
         chave_pix: chavePix.trim(),
         cor_primaria: corPrimaria,
         cor_secundaria: corSecundaria,
@@ -430,7 +455,7 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
       )}
 
       <form onSubmit={handleSalvar} className="space-y-4">
-        <Secao tour="oficina-identificacao" titulo="Identificação" apoio="Nome, documentos e contatos da oficina." carregando={mostrarEsqueleto} campos={7}>
+        <Secao tour="oficina-identificacao" titulo="Identificação" apoio="Nome, documentos e contatos da oficina." carregando={mostrarEsqueleto} campos={8}>
           <div className="sm:col-span-2">
             <Field rotulo="Nome fantasia *">
               <input type="text" required maxLength={150} value={nomeFantasia} onChange={(e) => setNomeFantasia(e.target.value)} />
@@ -454,20 +479,65 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
           <Field rotulo="WhatsApp (com DDD)">
             <input type="tel" maxLength={30} value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="Ex: 11999998888" />
           </Field>
+          <div className="sm:col-span-2">
+            <Field
+              rotulo="Observações fixas na OS"
+              dica="Sai impresso no rodapé da OS (ex.: garantia de serviços ou peças trazidas pelo cliente)."
+            >
+              <textarea
+                rows={3}
+                maxLength={1000}
+                value={observacoesOs}
+                onChange={(e) => setObservacoesOs(e.target.value)}
+                placeholder="Ex.: Sem garantia para peças trazidas pelo cliente."
+              />
+            </Field>
+          </div>
         </Secao>
 
-        <Secao titulo="Endereço" apoio="Com o CEP, o endereço e o pátio no mapa se preenchem sozinhos." carregando={mostrarEsqueleto} campos={2}>
+        <Secao titulo="Endereço" apoio="Com o CEP (obrigatório), o endereço, a cidade do PIX e o pátio no mapa se preenchem sozinhos." carregando={mostrarEsqueleto} campos={2}>
           <div className="sm:col-span-2 sm:grid sm:grid-cols-3 sm:gap-4">
-            <Field rotulo="CEP">
-              <input type="text" value={cep} onChange={(e) => handleCepChange(e.target.value)} placeholder="00000-000" maxLength={9} />
+            <Field rotulo="CEP *" dica={cepAutocompleteMsg || '8 dígitos — preenche o endereço automaticamente.'}>
+              <input
+                ref={cepRef}
+                type="text"
+                inputMode="numeric"
+                autoComplete="postal-code"
+                required
+                value={cep}
+                onChange={(e) => {
+                  e.currentTarget.setCustomValidity('');
+                  handleCepChange(e.target.value);
+                }}
+                onInvalid={(e) =>
+                  e.currentTarget.setCustomValidity('Informe o CEP da oficina com 8 dígitos.')
+                }
+                placeholder="00000-000"
+                maxLength={9}
+              />
             </Field>
             <div className="mt-4 sm:col-span-2 sm:mt-0">
-              <Field rotulo="Endereço completo">
+              <Field
+                rotulo="Endereço completo"
+                dica={
+                  endereco.includes('[Número]')
+                    ? 'Substitua [Número] pelo número da oficina.'
+                    : 'A cidade deste endereço identifica o QR Code PIX.'
+                }
+              >
                 <input
+                  ref={enderecoRef}
                   type="text"
+                  autoComplete="street-address"
                   maxLength={300}
                   value={endereco}
                   onChange={(e) => setEndereco(e.target.value)}
+                  onFocus={(e) => {
+                    const idx = e.currentTarget.value.indexOf('[Número]');
+                    if (idx !== -1) {
+                      e.currentTarget.setSelectionRange(idx, idx + '[Número]'.length);
+                    }
+                  }}
                   onBlur={() => resolverCoordenadasAutomaticas(endereco)}
                   placeholder="Rua, número, bairro, cidade - UF"
                 />

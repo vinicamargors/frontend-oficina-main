@@ -1,8 +1,10 @@
 import { formatBRL } from '../lib/format';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { Button } from './ui';
 import { Folha } from './Folha';
+import { QrCodePix } from './QrCodePix';
+import { gerarPayloadPix } from '../lib/pix';
 import { useFormasPagamento } from '../pages/ordens/formasPagamento';
 
 
@@ -14,40 +16,57 @@ export function ConfirmarPagamento({
   aberto,
   total,
   chavePix,
+  nomeOficina,
+  cidadeOficina,
+  osId,
   aoConfirmar,
   aoCancelar,
 }: {
   aberto: boolean;
   total: number;
   chavePix?: string;
+  nomeOficina?: string;
+  cidadeOficina?: string;
+  osId?: string;
   aoConfirmar: (forma: string) => void;
   aoCancelar: () => void;
 }) {
   const [forma, setForma] = useState<string | null>(null);
-  const [pixCopiado, setPixCopiado] = useState(false);
+  const [pixCopiado, setPixCopiado] = useState<'chave' | 'codigo' | null>(null);
   const formasPagamento = useFormasPagamento();
   const nomeGrupo = useId();
   const pixConfigurado = chavePix?.trim() || '';
+
+  const payloadPix = useMemo(() => {
+    if (!pixConfigurado) return '';
+    return gerarPayloadPix({
+      chavePix: pixConfigurado,
+      nomeRecebedor: nomeOficina,
+      cidadeRecebedor: cidadeOficina,
+      valor: total,
+      txid: osId ? `OS${osId.replace(/-/g, '').slice(0, 12)}` : undefined,
+    });
+  }, [pixConfigurado, nomeOficina, cidadeOficina, total, osId]);
 
   // Ao fechar, esquece a escolha: a próxima abertura começa sem nada marcado.
   useEffect(() => {
     if (!aberto) {
       setForma(null);
-      setPixCopiado(false);
+      setPixCopiado(null);
     }
   }, [aberto]);
 
   useEffect(() => {
-    setPixCopiado(false);
+    setPixCopiado(null);
   }, [forma]);
 
-  const copiarChavePix = async () => {
-    if (!pixConfigurado || !navigator.clipboard?.writeText) return;
+  const copiarTexto = async (texto: string, tipo: 'chave' | 'codigo') => {
+    if (!texto || !navigator.clipboard?.writeText) return;
     try {
-      await navigator.clipboard.writeText(pixConfigurado);
-      setPixCopiado(true);
+      await navigator.clipboard.writeText(texto);
+      setPixCopiado(tipo);
     } catch {
-      // Sem permissão de área de transferência: a chave continua selecionável na tela
+      // Sem permissão de área de transferência: o texto continua selecionável na tela
     }
   };
 
@@ -91,19 +110,34 @@ export function ConfirmarPagamento({
         </fieldset>
 
         {forma === 'PIX' && pixConfigurado && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3">
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-ink-muted">Chave PIX da oficina</p>
-              <p className="break-all font-mono text-sm font-semibold text-ink select-all">{pixConfigurado}</p>
+          <div className="flex flex-wrap items-center gap-4 rounded-xl bg-muted p-4">
+            {payloadPix && <QrCodePix payload={payloadPix} tamanho={116} />}
+            <div className="min-w-0 flex-1 space-y-2">
+              <div>
+                <p className="text-xs font-medium text-ink-muted">Chave PIX da oficina</p>
+                <p className="break-all font-mono text-sm font-semibold text-ink select-all">{pixConfigurado}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variante="secundario"
+                  tamanho="sm"
+                  icone={pixCopiado === 'chave' ? Check : Copy}
+                  onClick={() => copiarTexto(pixConfigurado, 'chave')}
+                >
+                  {pixCopiado === 'chave' ? 'Chave copiada' : 'Copiar chave'}
+                </Button>
+                {payloadPix && (
+                  <Button
+                    variante="secundario"
+                    tamanho="sm"
+                    icone={pixCopiado === 'codigo' ? Check : Copy}
+                    onClick={() => copiarTexto(payloadPix, 'codigo')}
+                  >
+                    {pixCopiado === 'codigo' ? 'Código copiado' : 'Copiar código PIX'}
+                  </Button>
+                )}
+              </div>
             </div>
-            <Button
-              variante="secundario"
-              tamanho="sm"
-              icone={pixCopiado ? Check : Copy}
-              onClick={copiarChavePix}
-            >
-              {pixCopiado ? 'Chave copiada' : 'Copiar chave'}
-            </Button>
           </div>
         )}
 
