@@ -222,7 +222,7 @@ export interface OSItem {
   tipo: TipoItemOS;
   nome_item: string;
   quantidade: number;
-  custo_unitario: number;
+  custo_unitario?: number | null;
   venda_unitario: number;
 }
 
@@ -231,7 +231,7 @@ export interface OSItemCreateInput {
   tipo: TipoItemOS;
   nome_item: string;
   quantidade: number;
-  custo_unitario: number;
+  custo_unitario?: number | null;
   venda_unitario: number;
 }
 
@@ -239,7 +239,7 @@ export interface OSItemUpdateInput {
   tipo?: TipoItemOS;
   nome_item?: string;
   quantidade?: number;
-  custo_unitario?: number;
+  custo_unitario?: number | null;
   venda_unitario?: number;
 }
 
@@ -500,6 +500,7 @@ export interface ConfiguracoesOficina {
   latitude_gps?: number | null;
   longitude_gps?: number | null;
   raio_gps_metros?: number | null;
+  margem_padrao_pct?: number | null;
 }
 
 export interface FolhaColaboradorPrevia {

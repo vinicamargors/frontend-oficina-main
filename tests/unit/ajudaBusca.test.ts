@@ -4,7 +4,8 @@ import { GUIAS } from '../../src/ajuda/guias';
 
 describe('filtrarGuias', () => {
   it('termo vazio lista todos do cargo', () => {
-    expect(filtrarGuias(GUIAS, '', 'DONO')).toHaveLength(11);
+    expect(filtrarGuias(GUIAS, '', 'DONO')).toHaveLength(12);
+    expect(filtrarGuias(GUIAS, 'saldo', 'DONO').map((g) => g.id)).toContain('saldo-banco-financeiro');
   });
   it('ignora acento e caixa', () => {
     const r = filtrarGuias(GUIAS, 'ORCAMENTO', 'DONO');

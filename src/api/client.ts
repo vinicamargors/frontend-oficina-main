@@ -506,6 +506,7 @@ export const api = {
       latitude_gps: cfg.latitude_gps ?? null,
       longitude_gps: cfg.longitude_gps ?? null,
       raio_gps_metros: cfg.raio_gps_metros || 100,
+      margem_padrao_pct: cfg.margem_padrao_pct ?? null,
     };
   },
 
@@ -534,6 +535,7 @@ export const api = {
       latitude_gps: dados.latitude_gps ?? null,
       longitude_gps: dados.longitude_gps ?? null,
       raio_gps_metros: dados.raio_gps_metros ?? 100,
+      ...(dados.margem_padrao_pct !== undefined ? { margem_padrao_pct: dados.margem_padrao_pct } : {}),
     });
   },
 

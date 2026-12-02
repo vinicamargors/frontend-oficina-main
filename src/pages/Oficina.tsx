@@ -100,6 +100,7 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
   const [comissaoPeca, setComissaoPeca] = useState<number>(5);
   const [pagaHoraExtra, setPagaHoraExtra] = useState<boolean>(true);
   const [valorHoraExtra, setValorHoraExtra] = useState<number>(25);
+  const [margemPadrao, setMargemPadrao] = useState<string>('');
 
   // Alterações não salvas: compara o formulário com o que veio do servidor (ou foi salvo por último).
   // As coordenadas ficam de fora porque o app as resolve sozinho ao carregar.
@@ -125,6 +126,7 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
     comissaoPeca,
     pagaHoraExtra,
     valorHoraExtra,
+    margemPadrao,
   ]);
   const sujo = jaCarregou && baseline !== null && atual !== baseline;
 
@@ -218,6 +220,9 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
       setComissaoPeca(paramsFolha.comissao_global_peca_pct);
       setPagaHoraExtra(paramsFolha.paga_hora_extra_padrao);
       setValorHoraExtra(paramsFolha.valor_hora_extra_padrao);
+      setMargemPadrao(
+        cfg.margem_padrao_pct != null ? String(cfg.margem_padrao_pct) : ''
+      );
       setEmpresaDosDados(empresaId);
       setPedirBaseline(true);
     } catch (e) {
@@ -341,6 +346,8 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
         latitude_gps: latGps,
         longitude_gps: lonGps,
         raio_gps_metros: raioGps,
+        margem_padrao_pct:
+          margemPadrao.trim() !== '' ? Number(margemPadrao.replace(',', '.')) : null,
       });
 
       // Salva parâmetros de folha e comissões
@@ -459,6 +466,22 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
           <div className="sm:col-span-2">
             <Field rotulo="Chave PIX" dica="Aparece nas ordens de serviço impressas. Pode ser CNPJ, e-mail, celular ou chave aleatória.">
               <input type="text" maxLength={100} value={chavePix} onChange={(e) => setChavePix(e.target.value)} placeholder="CNPJ, e-mail, celular ou chave aleatória" />
+            </Field>
+          </div>
+          <div className="sm:col-span-2">
+            <Field
+              rotulo="Margem padrão sobre peças (%)"
+              dica="Quando preenchida (ex.: 50), calcula o preço de venda automaticamente ao digitar o custo na OS."
+            >
+              <input
+                type="number"
+                step="any"
+                min={0}
+                max={1000}
+                value={margemPadrao}
+                onChange={(e) => setMargemPadrao(e.target.value)}
+                placeholder="Ex.: 50"
+              />
             </Field>
           </div>
         </Secao>

@@ -21,7 +21,7 @@ test.describe('central de ajuda', () => {
       await page.getByRole('navigation').getByRole('button', { name: 'Ajuda' }).click();
     }
     await expect(page.getByRole('heading', { level: 1, name: 'Ajuda' })).toBeVisible();
-    await expect(page.getByRole('list', { name: 'Guias' }).getByRole('listitem')).toHaveCount(11);
+    await expect(page.getByRole('list', { name: 'Guias' }).getByRole('listitem')).toHaveCount(12);
     await page.getByRole('searchbox', { name: /Buscar um guia/ }).fill('montar o orcamento');
     await expect(page.getByRole('list', { name: 'Guias' }).getByRole('listitem')).toHaveCount(1);
     await page.getByRole('searchbox', { name: /Buscar um guia/ }).fill('zzzz');

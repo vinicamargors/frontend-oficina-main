@@ -7,7 +7,7 @@ export { Badge } from './Badge';
 export { Field } from './Field';
 export { MedidorSenha } from './MedidorSenha';
 export { Tabs, type TabItem } from './Tabs';
-export { PlateChip, formatarPlaca } from './PlateChip';
+export { PlateChip, formatarPlaca, normalizarPlaca, validarPlaca } from './PlateChip';
 export { Skeleton } from './Skeleton';
 export { ThemeToggle } from './ThemeToggle';
 export { BrandMark } from './BrandMark';
