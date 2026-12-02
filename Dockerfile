@@ -1,6 +1,6 @@
 # Build do Vite + Caddy. Mesma origem: o Caddy serve o site em / e repassa /api para o container `api`
 # (ver backend-oficina-main/deploy/docker-compose.yml). Os VITE_* são públicos e entram no bundle em tempo de build.
-FROM node:22-alpine AS build
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
