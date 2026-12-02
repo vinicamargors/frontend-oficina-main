@@ -8,6 +8,8 @@ import {
   UsuarioCreateInput,
   UsuarioUpdateInput,
   EscalaFolga,
+  FolhaColaboradorPrevia,
+  FolhaPrevia,
   RegistroPonto,
   AvaliacaoOS,
   ParametrosFolha,
@@ -80,6 +82,7 @@ export function Equipe({ empresaId }: EquipeProps) {
   const [escalas, setEscalas] = useState<EscalaFolga[]>([]);
   const [pontos, setPontos] = useState<RegistroPonto[]>([]);
   const [avaliacoes, setAvaliacoes] = useState<AvaliacaoOS[]>([]);
+  const [previaFolha, setPreviaFolha] = useState<FolhaPrevia | null>(null);
   const [parametrosFolha, setParametrosFolha] = useState<ParametrosFolha>({
     dia_pagamento: 5,
     dia_adiantamento: 20,
@@ -470,10 +473,37 @@ export function Equipe({ empresaId }: EquipeProps) {
     window.open(linkWhatsApp(tel, msg), '_blank');
   };
 
-  // Automação: Lançar Folha no Contas a Pagar (Sem dados fictícios) — valores mostrados na folha de confirmação
+  // Automação: Lançar Folha no Contas a Pagar — prévia e soma vêm do servidor
   const [anoFolha, mesFolha] = mesFolhaRef.split('-');
   const dataVencimentoFolha = vencimentoFolha(mesFolhaRef, parametrosFolha.dia_pagamento);
-  const totalFolhaGeral = usuariosAtivos.reduce((acc, u) => acc + totalFolhaColaborador(u), 0);
+
+  useEffect(() => {
+    let ativo = true;
+    api
+      .obterPreviaFolha(empresaId, `${mesFolha}/${anoFolha}`)
+      .then((res) => {
+        if (ativo) setPreviaFolha(res);
+      })
+      .catch(() => {
+        if (ativo) setPreviaFolha(null);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [empresaId, mesFolha, anoFolha]);
+
+  const previaPorUsuario = useMemo(() => {
+    const mapa: Record<string, FolhaColaboradorPrevia> = {};
+    for (const c of previaFolha?.colaboradores ?? []) {
+      mapa[c.usuario_id] = c;
+    }
+    return mapa;
+  }, [previaFolha]);
+
+  const totalFolhaGeral =
+    previaFolha?.valor_total_folha ??
+    usuariosAtivos.reduce((acc, u) => acc + totalFolhaColaborador(u), 0);
+  const previaHolerite = colaboradorHolerite ? previaPorUsuario[colaboradorHolerite.id] : undefined;
 
   const handleLancarFolhaContasPagar = async () => {
     const [ano, mes] = mesFolhaRef.split('-');
@@ -783,6 +813,7 @@ export function Equipe({ empresaId }: EquipeProps) {
                 parametros={parametrosFolha}
                 mesRef={mesFolhaRef}
                 totalGeral={totalFolhaGeral}
+                previaPorUsuario={previaPorUsuario}
                 aoMudarMes={setMesFolhaRef}
                 aoLancar={() => {
                   setErroFolha(null);
@@ -1231,16 +1262,23 @@ export function Equipe({ empresaId }: EquipeProps) {
                     <td className="py-1">
                       Comissão mão de obra ({colaboradorHolerite.comissao_servico_pct ?? 0}%)
                     </td>
-                    <td className="py-1 text-right">{formatBRL(0.0)}</td>
+                    <td className="py-1 text-right">{formatBRL(previaHolerite?.comissao_servico ?? 0)}</td>
                     <td className="py-1 text-right">—</td>
                   </tr>
                   <tr>
                     <td className="py-1">
                       Comissão peças ({colaboradorHolerite.comissao_peca_pct ?? 0}%)
                     </td>
-                    <td className="py-1 text-right">{formatBRL(0.0)}</td>
+                    <td className="py-1 text-right">{formatBRL(previaHolerite?.comissao_peca ?? 0)}</td>
                     <td className="py-1 text-right">—</td>
                   </tr>
+                  {previaHolerite && previaHolerite.valor_horas_extras > 0 ? (
+                    <tr>
+                      <td className="py-1">Horas extras ({previaHolerite.horas_extras}h)</td>
+                      <td className="py-1 text-right">{formatBRL(previaHolerite.valor_horas_extras)}</td>
+                      <td className="py-1 text-right">—</td>
+                    </tr>
+                  ) : null}
                   {colaboradorHolerite.vale_transporte && colaboradorHolerite.vale_transporte > 0 ? (
                     <tr>
                       <td className="py-1">Auxílio transporte (VT)</td>
@@ -1265,7 +1303,9 @@ export function Equipe({ empresaId }: EquipeProps) {
               <div className="border-t-2 border-black pt-2 flex flex-wrap items-center justify-between gap-x-3 text-sm font-semibold">
                 <span>Valor líquido a receber:</span>
                 <span className="text-base whitespace-nowrap">
-                  {colaboradorHolerite.salario_base != null
+                  {previaHolerite && (colaboradorHolerite.salario_base != null || previaHolerite.total_liquido > 0)
+                    ? formatBRL(previaHolerite.total_liquido)
+                    : colaboradorHolerite.salario_base != null
                     ? formatBRL(
                         colaboradorHolerite.salario_base +
                           (colaboradorHolerite.vale_transporte || 0) +

@@ -144,6 +144,36 @@ const GET: Array<[RegExp, Handler]> = [
   [/^\/equipe\/avaliacoes\/[^/]+$/, ({ cenario }) => avaliacoes(cenario)],
   [/^\/equipe\/avaliacoes\/[^/]+\/link\/[^/]+$/, () => ({ token: TOKEN_AVALIACAO, caminho: `/?modo=avaliar&token=${TOKEN_AVALIACAO}` })],
   [/^\/equipe\/avaliar\/[^/]+$/, () => ({ veiculo_modelo: 'Fiat Argo 1.3', veiculo_placa: 'ABC1D23', ja_avaliada: false })],
+  [/^\/equipe\/folha\/[^/]+\/previa$/, ({ q }) => {
+    const ativos = usuarios.filter((u) => u.ativo !== false);
+    const colaboradores = ativos.map((u) => {
+      const sal = u.salario_base ?? 0;
+      const vt = u.vale_transporte ?? 0;
+      const vr = u.vale_refeicao ?? 0;
+      return {
+        usuario_id: u.id,
+        nome: u.nome,
+        cargo: u.cargo,
+        salario_base: sal,
+        vale_transporte: vt,
+        vale_refeicao: vr,
+        comissao_servico_pct: u.comissao_servico_pct ?? 0,
+        comissao_peca_pct: u.comissao_peca_pct ?? 0,
+        comissao_servico: 0,
+        comissao_peca: 0,
+        total_comissoes: 0,
+        horas_extras: 0,
+        valor_horas_extras: 0,
+        total_liquido: sal + vt + vr,
+      };
+    });
+    return {
+      mes_referencia: q.get('mes_referencia') ?? '11/2026',
+      total_funcionarios: colaboradores.length,
+      valor_total_folha: colaboradores.reduce((s, c) => s + c.total_liquido, 0),
+      colaboradores,
+    };
+  }],
 ];
 
 const hosts = (url: string) => {
