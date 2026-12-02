@@ -501,3 +501,27 @@ export interface ConfiguracoesOficina {
   longitude_gps?: number | null;
   raio_gps_metros?: number | null;
 }
+
+export interface FolhaColaboradorPrevia {
+  usuario_id: string;
+  nome: string;
+  cargo?: string | null;
+  salario_base: number;
+  vale_transporte: number;
+  vale_refeicao: number;
+  comissao_servico_pct: number;
+  comissao_peca_pct: number;
+  comissao_servico: number;
+  comissao_peca: number;
+  total_comissoes: number;
+  horas_extras: number;
+  valor_horas_extras: number;
+  total_liquido: number;
+}
+
+export interface FolhaPrevia {
+  mes_referencia: string;
+  total_funcionarios: number;
+  valor_total_folha: number;
+  colaboradores: FolhaColaboradorPrevia[];
+}

@@ -34,6 +34,7 @@ import {
   AvaliacaoOS,
   ConfiguracoesOficina,
   EscalaFolga,
+  FolhaPrevia,
   Veiculo,
   VeiculoCreateInput,
   VeiculoUpdateInput,
@@ -456,7 +457,12 @@ export const api = {
   listarAvaliacoesOS: (empresaId: string) =>
     request<AvaliacaoOS[]>(`/equipe/avaliacoes/${empresaId}`),
 
-  // Lançar Folha no Contas a Pagar
+  // Prévia e Lançamento da Folha no Contas a Pagar
+  obterPreviaFolha: (empresaId: string, mesReferencia: string) =>
+    request<FolhaPrevia>(
+      `/equipe/folha/${empresaId}/previa?mes_referencia=${encodeURIComponent(mesReferencia)}`
+    ),
+
   lancarFolhaContasAPagar: (
     empresaId: string,
     dados: {

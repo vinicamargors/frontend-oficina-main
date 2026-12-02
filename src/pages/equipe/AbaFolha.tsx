@@ -1,19 +1,20 @@
 import { CheckCircle2, FileText } from 'lucide-react';
 import { Button, CLASSE_CAMPO, Field, Panel } from '../../components/ui';
-import type { ParametrosFolha, Usuario } from '../../types';
+import type { FolhaColaboradorPrevia, ParametrosFolha, Usuario } from '../../types';
 import { comMais, formatBRL, rotuloCargo, totalFolhaColaborador } from './auxiliares';
 
-const COLUNAS_FOLHA = 'lg:grid-cols-[minmax(0,1fr)_8rem_8rem_8rem_9rem_7rem]';
+const COLUNAS_FOLHA = 'lg:grid-cols-[minmax(0,1fr)_7.5rem_7.5rem_7rem_7.5rem_8.5rem_6.5rem]';
 
 /**
  * Folha do mês: total em destaque, mês de referência e o lançamento no Contas a Pagar (com confirmação),
- * e uma linha por colaborador ativo com base, comissões, VT/VR, líquido e o atalho para o holerite.
+ * e uma linha por colaborador ativo com base, comissões, hora extra, VT/VR, líquido e o atalho para o holerite.
  */
 export function AbaFolha({
   ativos,
   parametros,
   mesRef,
   totalGeral,
+  previaPorUsuario,
   aoMudarMes,
   aoLancar,
   aoHolerite,
@@ -22,6 +23,7 @@ export function AbaFolha({
   parametros: ParametrosFolha;
   mesRef: string;
   totalGeral: number;
+  previaPorUsuario?: Record<string, FolhaColaboradorPrevia>;
   aoMudarMes: (mes: string) => void;
   aoLancar: () => void;
   aoHolerite: (u: Usuario) => void;
@@ -54,16 +56,19 @@ export function AbaFolha({
           <span>Colaborador</span>
           <span className="text-right">Base</span>
           <span className="text-right">Comissões (OS)</span>
+          <span className="text-right">Hora extra</span>
           <span className="text-right">VT / VR</span>
           <span className="text-right">Líquido a pagar</span>
           <span />
         </div>
         <ul aria-label="Folha do mês" className="divide-y divide-line">
           {ativos.map((u) => {
+            const previa = previaPorUsuario?.[u.id];
             const temSalario = u.salario_base != null;
-            const comissoes = 0; // Sem comissões fictícias
+            const comissoes = previa ? previa.total_comissoes : 0;
+            const valorHoraExtra = previa ? previa.valor_horas_extras : 0;
             const vales = (u.vale_transporte || 0) + (u.vale_refeicao || 0);
-            const liquido = totalFolhaColaborador(u);
+            const liquido = previa ? previa.total_liquido : totalFolhaColaborador(u);
             const base = temSalario ? formatBRL(u.salario_base) : 'Não informado';
             return (
               <li
@@ -81,6 +86,7 @@ export function AbaFolha({
                   </p>
                   <p className="flex flex-wrap gap-x-2 text-xs tabular-nums text-ink-muted lg:hidden">
                     <span>Comissões {comMais(comissoes)}</span>
+                    {valorHoraExtra > 0 && <span>H.E. {comMais(valorHoraExtra)}</span>}
                     <span>VT/VR {comMais(vales)}</span>
                   </p>
                 </div>
@@ -92,6 +98,10 @@ export function AbaFolha({
                 <p className="hidden text-right text-sm tabular-nums text-ink-muted lg:block">
                   <span className="sr-only">Comissões </span>
                   {comMais(comissoes)}
+                </p>
+                <p className="hidden text-right text-sm tabular-nums text-ink-muted lg:block">
+                  <span className="sr-only">Hora extra </span>
+                  {comMais(valorHoraExtra)}
                 </p>
                 <p className="hidden text-right text-sm tabular-nums text-ink-muted lg:block">
                   <span className="sr-only">VT/VR </span>

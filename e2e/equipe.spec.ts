@@ -362,6 +362,72 @@ test.describe('folha e holerite', () => {
     await expect(d).toHaveCount(0);
   });
 
+  test('prévia da folha do servidor preenche comissões e horas extras na tabela e no holerite', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    await simularBackend(page, 'cheio');
+    await page.route(/\/api\/v1\/equipe\/folha\/[^/]+\/previa/, (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({
+          mes_referencia: '11/2026',
+          total_funcionarios: ATIVOS.length,
+          valor_total_folha: TOTAL_FOLHA + 430,
+          colaboradores: ATIVOS.map((u) =>
+            u.id === TIAGO.id
+              ? {
+                  usuario_id: u.id,
+                  nome: u.nome,
+                  cargo: u.cargo,
+                  salario_base: u.salario_base ?? 0,
+                  vale_transporte: u.vale_transporte ?? 0,
+                  vale_refeicao: u.vale_refeicao ?? 0,
+                  comissao_servico_pct: u.comissao_servico_pct ?? 0,
+                  comissao_peca_pct: u.comissao_peca_pct ?? 0,
+                  comissao_servico: 250,
+                  comissao_peca: 100,
+                  total_comissoes: 350,
+                  horas_extras: 2,
+                  valor_horas_extras: 80,
+                  total_liquido: (u.salario_base ?? 0) + (u.vale_transporte ?? 0) + (u.vale_refeicao ?? 0) + 430,
+                }
+              : {
+                  usuario_id: u.id,
+                  nome: u.nome,
+                  cargo: u.cargo,
+                  salario_base: u.salario_base ?? 0,
+                  vale_transporte: u.vale_transporte ?? 0,
+                  vale_refeicao: u.vale_refeicao ?? 0,
+                  comissao_servico_pct: u.comissao_servico_pct ?? 0,
+                  comissao_peca_pct: u.comissao_peca_pct ?? 0,
+                  comissao_servico: 0,
+                  comissao_peca: 0,
+                  total_comissoes: 0,
+                  horas_extras: 0,
+                  valor_horas_extras: 0,
+                  total_liquido: (u.salario_base ?? 0) + (u.vale_transporte ?? 0) + (u.vale_refeicao ?? 0),
+                }
+          ),
+        }),
+      })
+    );
+    await entrarComo(page, 'DONO', tema);
+    await abrirTela(page, 'equipe');
+    await irParaAba(page, 'Folha');
+    await expect(page.getByText(brl(TOTAL_FOLHA + 430), { exact: true })).toBeVisible();
+    const t = page.getByRole('list', { name: 'Folha do mês' }).getByRole('listitem').filter({ hasText: TIAGO.nome });
+    await expect(t).toContainText(/\+ R\$\s350,00/);
+    await expect(t).toContainText(/\+ R\$\s80,00/);
+    await expect(t).toContainText(/R\$\s4\.450,00/);
+    const h = await abrirHolerite(page);
+    await expect(h).toContainText(/R\$\s250,00/);
+    await expect(h).toContainText(/R\$\s100,00/);
+    await expect(h).toContainText(/Horas extras \(2h\)/);
+    await expect(h).toContainText(/R\$\s80,00/);
+    await expect(h).toContainText(/Valor líquido a receber:\s*R\$\s4\.450,00/);
+  });
+
   test('holerite: sem razão social usa o nome fantasia e CNPJ só com dígitos ganha máscara', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
     await simularBackend(page, 'cheio');
