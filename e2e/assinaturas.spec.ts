@@ -35,7 +35,10 @@ test.describe('módulo de assinaturas, planos e cobrança', () => {
       ciclo: 'ANUAL',
       forma_pagamento: 'CARTAO',
     });
-    await expect(secao.getByRole('link', { name: /Abrir pagamento agora/ })).toBeVisible();
+    const dlgCheckout = page.getByRole('dialog', { name: 'Assinar plano PRO' });
+    await expect(dlgCheckout).toBeVisible();
+    await expect(dlgCheckout.locator('#checkout-form')).toBeAttached();
+    await dlgCheckout.getByRole('button', { name: 'Fechar' }).click();
     exigirRedeCompleta(page);
   });
 

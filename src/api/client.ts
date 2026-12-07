@@ -715,7 +715,7 @@ export const api = {
   iniciarCheckoutAssinatura: async (
     empresaId: string,
     payload: { plano_slug: string; ciclo: CicloAssinatura; forma_pagamento: FormaCheckoutAssinatura }
-  ): Promise<{ checkout_url?: string | null; payment_id?: string | null; subscription_id?: string | null }> => {
+  ): Promise<{ checkout_url?: string | null; client_secret?: string | null; payment_id?: string | null; subscription_id?: string | null }> => {
     return post(`/assinaturas/${empresaId}/checkout`, payload);
   },
 
@@ -759,7 +759,7 @@ export const api = {
   adminGerarLinkCobranca: async (
     empresaId: string,
     payload: { valor: number; descricao: string; forma_pagamento: FormaCheckoutAssinatura }
-  ): Promise<{ checkout_url?: string | null; payment_id: string }> => {
+  ): Promise<{ checkout_url?: string | null; client_secret?: string | null; payment_id: string }> => {
     return post(`/admin/assinaturas/${empresaId}/link-cobranca`, payload);
   },
 };
