@@ -237,7 +237,7 @@ export function AssinaturasAdmin() {
                         setCobrando(item);
                         setCobValor(String(ass.valor_atual > 0 ? ass.valor_atual : 49.99));
                         setCobDesc(`Mensalidade Mecanify — ${empresa.nome_fantasia}`);
-                        setCobForma('PIX');
+                        setCobForma('CARTAO');
                         setCobUrl(null);
                       }}
                     >
@@ -353,8 +353,7 @@ export function AssinaturasAdmin() {
           </Field>
           <Field rotulo="Meio de pagamento">
             <select value={cobForma} onChange={(e) => setCobForma(e.target.value as FormaCheckoutAssinatura)}>
-              <option value="PIX">PIX</option>
-              <option value="CARTAO">Cartão de crédito</option>
+              <option value="CARTAO">Cartão de crédito (Stripe)</option>
             </select>
           </Field>
           {cobUrl && (
@@ -371,7 +370,7 @@ export function AssinaturasAdmin() {
               Fechar
             </Button>
             <Button type="submit" carregando={gerandoLink}>
-              Gerar link no Asaas
+              Gerar link na Stripe
             </Button>
           </div>
         </form>

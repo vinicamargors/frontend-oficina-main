@@ -33,9 +33,9 @@ test.describe('módulo de assinaturas, planos e cobrança', () => {
     expect(req.postDataJSON()).toEqual({
       plano_slug: 'pro',
       ciclo: 'ANUAL',
-      forma_pagamento: 'PIX',
+      forma_pagamento: 'CARTAO',
     });
-    await expect(secao.getByRole('link', { name: /Abrir fatura agora/ })).toBeVisible();
+    await expect(secao.getByRole('link', { name: /Abrir pagamento agora/ })).toBeVisible();
     exigirRedeCompleta(page);
   });
 

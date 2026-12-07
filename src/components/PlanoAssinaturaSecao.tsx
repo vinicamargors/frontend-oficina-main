@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, CreditCard, ExternalLink, QrCode, Users } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CreditCard, ExternalLink, Users } from 'lucide-react';
 import { api } from '../api/client';
 import { formatBRL, formatData } from '../lib/format';
 import {
   AssinaturaDetalhadaResponse,
   CancelarAssinaturaPayload,
   CicloAssinatura,
-  FormaCheckoutAssinatura,
   PlanoCatalogo,
 } from '../types';
 import { Badge, Button, Panel, Skeleton } from './ui';
@@ -43,7 +42,6 @@ export function PlanoAssinaturaSecao({
   const [erro, setErro] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [cicloSelecionado, setCicloSelecionado] = useState<CicloAssinatura>('MENSAL');
-  const [formaCheckout, setFormaCheckout] = useState<FormaCheckoutAssinatura>('PIX');
   const [processandoSlug, setProcessandoSlug] = useState<string | null>(null);
   const [urlCheckoutGerada, setUrlCheckoutGerada] = useState<string | null>(null);
   const [modalCancelarAberto, setModalCancelarAberto] = useState(false);
@@ -100,12 +98,12 @@ export function PlanoAssinaturaSecao({
         const res = await api.iniciarCheckoutAssinatura(empresaId, {
           plano_slug: plano.slug,
           ciclo: cicloSelecionado,
-          forma_pagamento: formaCheckout,
+          forma_pagamento: 'CARTAO',
         });
         if (res.checkout_url) {
           setUrlCheckoutGerada(res.checkout_url);
           window.open(res.checkout_url, '_blank', 'noopener,noreferrer');
-          setFeedback('Fatura gerada no Asaas. Conclua o pagamento na nova aba para ativar.');
+          setFeedback('Checkout seguro aberto em nova aba. Conclua o pagamento no cartão para ativar.');
         } else {
           setFeedback('Assinatura criada! Aguardando confirmação de pagamento.');
         }
@@ -142,7 +140,7 @@ export function PlanoAssinaturaSecao({
       <div className="mb-5 lg:mb-0">
         <h2 className="text-base font-semibold text-ink text-balance">Plano e assinatura</h2>
         <p className="mt-1 text-sm text-ink-muted text-pretty">
-          Acompanhe seu plano, limite de usuários, forma de pagamento (Cartão ou PIX) e histórico de faturas.
+          Acompanhe seu plano, limite de usuários, assinatura recorrente no cartão e histórico de faturas.
         </p>
       </div>
 
@@ -220,20 +218,20 @@ export function PlanoAssinaturaSecao({
 
             {urlCheckoutGerada && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand/40 bg-brand/10 px-4 py-3 text-sm">
-                <span className="font-medium text-ink">Link de pagamento gerado no Asaas:</span>
+                <span className="font-medium text-ink">Checkout seguro gerado:</span>
                 <a
                   href={urlCheckoutGerada}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 font-semibold text-brand-ink underline"
                 >
-                  Abrir fatura agora
+                  Abrir pagamento agora
                   <ExternalLink size={14} aria-hidden="true" />
                 </a>
               </div>
             )}
 
-            {/* Seleção de ciclo, forma de pagamento e planos */}
+            {/* Seleção de ciclo e planos */}
             {planos.length > 0 && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -258,35 +256,10 @@ export function PlanoAssinaturaSecao({
                     </button>
                   </div>
 
-                  {(ass.status !== 'ATIVA' || ass.plano_slug === 'fundador' || ass.cancelamento_agendado) && (
-                    <div className="inline-flex items-center gap-2 text-xs font-medium text-ink-muted">
-                      <span>Pagar com:</span>
-                      <button
-                        type="button"
-                        onClick={() => setFormaCheckout('PIX')}
-                        className={`inline-flex min-h-11 md:min-h-9 items-center gap-1.5 rounded-lg border px-3 py-1.5 transition-colors ${
-                          formaCheckout === 'PIX'
-                            ? 'border-brand bg-brand/15 text-ink font-semibold'
-                            : 'border-line bg-sunken text-ink-muted hover:text-ink'
-                        }`}
-                      >
-                        <QrCode size={14} aria-hidden="true" />
-                        PIX
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFormaCheckout('CARTAO')}
-                        className={`inline-flex min-h-11 md:min-h-9 items-center gap-1.5 rounded-lg border px-3 py-1.5 transition-colors ${
-                          formaCheckout === 'CARTAO'
-                            ? 'border-brand bg-brand/15 text-ink font-semibold'
-                            : 'border-line bg-sunken text-ink-muted hover:text-ink'
-                        }`}
-                      >
-                        <CreditCard size={14} aria-hidden="true" />
-                        Cartão
-                      </button>
-                    </div>
-                  )}
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                    <CreditCard size={14} aria-hidden="true" />
+                    Cobrança recorrente no cartão de crédito (Stripe)
+                  </span>
                 </div>
 
                 <div className="grid gap-3 md:grid-cols-3">

@@ -356,7 +356,7 @@ export async function simularBackend(page: Page, cenario: Cenario): Promise<void
         return json(route, { sucesso: true, total_funcionarios: ativos.length, valor_total_folha: total, transacao_id: 'folha-0000', mensagem: 'ok' });
       }
       if (metodo === 'POST' && /^\/assinaturas\/[^/]+\/checkout$/.test(caminho)) {
-        return json(route, { checkout_url: 'https://sandbox.asaas.com/i/fatura-teste', payment_id: 'pay_mock', subscription_id: 'sub_mock' });
+        return json(route, { checkout_url: 'https://checkout.stripe.com/c/pay/cs_test_mock', payment_id: 'cs_test_mock', subscription_id: '' });
       }
       if (metodo === 'POST' && /^\/assinaturas\/[^/]+\/trocar-plano$/.test(caminho)) {
         return json(route, { tipo_troca: 'UPGRADE', mensagem: 'Upgrade liberado!', detalhes: assinaturaDetalhada(cenario) });
