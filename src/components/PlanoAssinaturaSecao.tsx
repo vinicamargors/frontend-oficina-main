@@ -10,7 +10,6 @@ import {
 } from '../types';
 import { Badge, Button, Panel, Skeleton } from './ui';
 import { ModalCancelamentoAssinatura } from './ModalCancelamentoAssinatura';
-import { ModalCheckoutStripe } from './ModalCheckoutStripe';
 
 const ROTULO_STATUS: Record<string, { texto: string; tom: 'sucesso' | 'alerta' | 'perigo' | 'neutro' }> = {
   TESTE: { texto: 'Período de teste grátis', tom: 'alerta' },
@@ -32,11 +31,13 @@ export function PlanoAssinaturaSecao({
   nomeOficina,
   cnpjAtual,
   aoAtualizarResumo,
+  aoAbrirCheckout,
 }: {
   empresaId: string;
   nomeOficina?: string;
   cnpjAtual?: string;
   aoAtualizarResumo?: (dados: AssinaturaDetalhadaResponse) => void;
+  aoAbrirCheckout?: (planoSlug: string, ciclo: CicloAssinatura) => void;
 }) {
   const [dados, setDados] = useState<AssinaturaDetalhadaResponse | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -45,7 +46,6 @@ export function PlanoAssinaturaSecao({
   const [cicloSelecionado, setCicloSelecionado] = useState<CicloAssinatura>('MENSAL');
   const [processandoSlug, setProcessandoSlug] = useState<string | null>(null);
   const [urlCheckoutGerada, setUrlCheckoutGerada] = useState<string | null>(null);
-  const [checkoutEmbutido, setCheckoutEmbutido] = useState<{ clientSecret: string; planoNome: string } | null>(null);
   const [modalCancelarAberto, setModalCancelarAberto] = useState(false);
   const aoAtualizarRef = useRef(aoAtualizarResumo);
   aoAtualizarRef.current = aoAtualizarResumo;
@@ -86,6 +86,11 @@ export function PlanoAssinaturaSecao({
       return;
     }
 
+    if (!estaAtiva && aoAbrirCheckout) {
+      aoAbrirCheckout(plano.slug, cicloSelecionado);
+      return;
+    }
+
     setProcessandoSlug(plano.slug);
     try {
       if (estaAtiva) {
@@ -102,12 +107,10 @@ export function PlanoAssinaturaSecao({
           ciclo: cicloSelecionado,
           forma_pagamento: 'CARTAO',
         });
-        if (res.client_secret) {
-          setCheckoutEmbutido({ clientSecret: res.client_secret, planoNome: plano.nome });
-        } else if (res.checkout_url) {
+        if (res.checkout_url) {
           setUrlCheckoutGerada(res.checkout_url);
           window.open(res.checkout_url, '_blank', 'noopener,noreferrer');
-          setFeedback('Checkout seguro aberto em nova aba. Conclua o pagamento no cartão para ativar.');
+          setFeedback('Checkout seguro aberto em nova aba. Conclua o pagamento para ativar.');
         } else {
           setFeedback('Assinatura criada! Aguardando confirmação de pagamento.');
         }
@@ -262,7 +265,7 @@ export function PlanoAssinaturaSecao({
 
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
                     <CreditCard size={14} aria-hidden="true" />
-                    Cobrança recorrente no cartão de crédito (Stripe)
+                    Pagamento seguro processado via Stripe
                   </span>
                 </div>
 
@@ -410,16 +413,6 @@ export function PlanoAssinaturaSecao({
         aoConfirmar={handleCancelarConfirmado}
       />
     )}
-
-    <ModalCheckoutStripe
-      aberto={checkoutEmbutido !== null}
-      clientSecret={checkoutEmbutido?.clientSecret ?? null}
-      titulo={checkoutEmbutido ? `Assinar plano ${checkoutEmbutido.planoNome}` : 'Pagamento'}
-      aoFechar={() => {
-        setCheckoutEmbutido(null);
-        void carregar();
-      }}
-    />
     </>
   );
 }

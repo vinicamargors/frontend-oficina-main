@@ -11,9 +11,10 @@ import { Financeiro } from './pages/Financeiro';
 import { Equipe } from './pages/Equipe';
 import { Oficina } from './pages/Oficina';
 import { AssinaturasAdmin } from './pages/AssinaturasAdmin';
+import { CheckoutAssinatura } from './pages/CheckoutAssinatura';
 import { AvaliacaoPublicaOS } from './pages/AvaliacaoPublicaOS';
 import { api } from './api/client';
-import { AssinaturaResumo, Empresa, StatusOS } from './types';
+import { AssinaturaResumo, CicloAssinatura, Empresa, StatusOS } from './types';
 import { Button, Logo, ThemeToggle } from './components/ui';
 import { Folha } from './components/Folha';
 import { FolhaPonto } from './components/FolhaPonto';
@@ -43,6 +44,7 @@ type NavTab =
   | 'equipe'
   | 'oficina'
   | 'assinaturas'
+  | 'checkout'
   | 'ajuda';
 
 const ROTULO_CARGO: Record<string, string> = {
@@ -75,6 +77,16 @@ function AppShell() {
   const [estoqueCriticoInicial, setEstoqueCriticoInicial] = useState<boolean>(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('critico') === '1';
+  });
+
+  const [checkoutPlano, setCheckoutPlano] = useState<string>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('plano') || 'pro';
+  });
+
+  const [checkoutCiclo, setCheckoutCiclo] = useState<CicloAssinatura>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('ciclo') === 'MENSAL' ? 'MENSAL' : 'ANUAL';
   });
 
   const [maisAberto, setMaisAberto] = useState(false);
@@ -183,6 +195,13 @@ function AppShell() {
       const url = new URL(window.location.href);
       url.searchParams.set('tab', 'patio');
       window.history.replaceState({}, '', url.toString());
+    } else if (activeTab === 'checkout' && !canSeePlano && !isMaster) {
+      setActiveTab('patio');
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'patio');
+      url.searchParams.delete('plano');
+      url.searchParams.delete('ciclo');
+      window.history.replaceState({}, '', url.toString());
     }
   }, [isAuthenticated, userId, activeTab, canSeeConfig, canSeePlano, canSeeFinanceiro, isMaster]);
 
@@ -241,6 +260,9 @@ function AppShell() {
     if (nextTab === 'assinaturas' && !isMaster) {
       nextTab = 'patio';
     }
+    if (nextTab === 'checkout' && !canSeePlano && !isMaster) {
+      nextTab = 'patio';
+    }
 
     setActiveTab(nextTab);
     setStatusFilter(status);
@@ -250,6 +272,10 @@ function AppShell() {
     const url = new URL(window.location.href);
     url.searchParams.delete('modo');
     url.searchParams.delete('guia');
+    if (nextTab !== 'checkout') {
+      url.searchParams.delete('plano');
+      url.searchParams.delete('ciclo');
+    }
     if (guia && nextTab === 'ajuda') url.searchParams.set('guia', guia);
     url.searchParams.set('tab', nextTab);
     if (status) {
@@ -281,6 +307,8 @@ function AppShell() {
       setStatusFilter((params.get('status') as StatusOS) || undefined);
       setSelectedOsId(params.get('osId') || undefined);
       setEstoqueCriticoInicial(params.get('critico') === '1');
+      setCheckoutPlano(params.get('plano') || 'pro');
+      setCheckoutCiclo(params.get('ciclo') === 'MENSAL' ? 'MENSAL' : 'ANUAL');
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -443,6 +471,36 @@ function AppShell() {
       </div>
     ) : null;
 
+  const irParaCheckout = (planoSlug: string, ciclo: CicloAssinatura) => {
+    protegerSaida(() => {
+      setCheckoutPlano(planoSlug);
+      setCheckoutCiclo(ciclo);
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'checkout');
+      url.searchParams.set('plano', planoSlug);
+      url.searchParams.set('ciclo', ciclo);
+      url.searchParams.delete('status');
+      url.searchParams.delete('osId');
+      url.searchParams.delete('critico');
+      url.searchParams.delete('guia');
+      if (oficinaSuja.current) window.history.replaceState({}, '', url.toString());
+      else window.history.pushState({}, '', url.toString());
+      setActiveTab('checkout');
+    });
+  };
+
+  if (activeTab === 'checkout' && (canSeePlano || isMaster) && effectiveEmpresaId) {
+    return (
+      <CheckoutAssinatura
+        empresaId={effectiveEmpresaId}
+        empresa={empresaAtual || null}
+        planoInicial={checkoutPlano}
+        cicloInicial={checkoutCiclo}
+        aoVoltar={() => handleNavigateTab('oficina')}
+      />
+    );
+  }
+
   return (
     <div
       className="min-h-dvh w-full bg-canvas text-ink flex flex-col lg:flex-row print:bg-white print:text-black"
@@ -583,6 +641,7 @@ function AppShell() {
               onSujoChange={aoMudarSujoOficina}
               somentePlano={!canSeeConfig && canSeePlano}
               onAtualizarAssinatura={(res) => setResumoAssinatura(res.assinatura)}
+              onAbrirCheckout={irParaCheckout}
             />
           ) : (
             <DashboardOperacional empresaId={effectiveEmpresaId} onNavigateTab={handleNavigateTab} />

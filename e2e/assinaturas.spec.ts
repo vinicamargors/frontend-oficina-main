@@ -35,10 +35,25 @@ test.describe('módulo de assinaturas, planos e cobrança', () => {
       ciclo: 'ANUAL',
       forma_pagamento: 'CARTAO',
     });
-    const dlgCheckout = page.getByRole('dialog', { name: 'Assinar plano PRO' });
-    await expect(dlgCheckout).toBeVisible();
-    await expect(dlgCheckout.locator('#checkout-form')).toBeAttached();
-    await dlgCheckout.getByRole('button', { name: 'Fechar' }).click();
+
+    await expect(page).toHaveURL(/tab=checkout/);
+    await expect(page).toHaveURL(/plano=pro/);
+    await expect(page).toHaveURL(/ciclo=ANUAL/);
+    await expect(page.getByRole('heading', { name: '1. Forma de pagamento' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Pagamento seguro Stripe' })).toHaveAttribute(
+      'href',
+      'https://stripe.com/br'
+    );
+    await expect(page.getByRole('link', { name: 'Powered by Stripe' })).toHaveAttribute(
+      'href',
+      'https://stripe.com/br'
+    );
+    await expect(page.locator('#checkout-form')).toBeAttached();
+    const resumo = page.getByRole('complementary', { name: 'Resumo do plano' });
+    await expect(resumo.getByText(/1\.299,90/).first()).toBeVisible();
+
+    await page.getByRole('button', { name: 'Voltar' }).click();
+    await expect(page.getByRole('heading', { name: 'Dados da oficina' })).toBeVisible();
     exigirRedeCompleta(page);
   });
 

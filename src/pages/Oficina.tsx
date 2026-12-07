@@ -6,7 +6,7 @@ import { TOUR_OFICINA } from '../tour/passos/oficina';
 import { Button, Field, PageHeader, Panel } from '../components/ui';
 import { FolhaAuditoria } from '../components/FolhaAuditoria';
 import { PlanoAssinaturaSecao } from '../components/PlanoAssinaturaSecao';
-import { AssinaturaDetalhadaResponse } from '../types';
+import { AssinaturaDetalhadaResponse, CicloAssinatura } from '../types';
 
 interface OficinaProps {
   empresaId: string;
@@ -14,6 +14,7 @@ interface OficinaProps {
   onSujoChange?: (sujo: boolean) => void;
   somentePlano?: boolean;
   onAtualizarAssinatura?: (dados: AssinaturaDetalhadaResponse) => void;
+  onAbrirCheckout?: (planoSlug: string, ciclo: CicloAssinatura) => void;
 }
 
 // Cada seção: título e uma linha de apoio à esquerda, campos à direita (empilhados no celular).
@@ -55,7 +56,13 @@ function Secao({
   );
 }
 
-export function Oficina({ empresaId, onSujoChange, somentePlano = false, onAtualizarAssinatura }: OficinaProps) {
+export function Oficina({
+  empresaId,
+  onSujoChange,
+  somentePlano = false,
+  onAtualizarAssinatura,
+  onAbrirCheckout,
+}: OficinaProps) {
   const [carregando, setCarregando] = useState(true);
   // De qual oficina são os dados no formulário: trocar de oficina (master) volta ao esqueleto/erro, nunca mostra os de outra
   const [empresaDosDados, setEmpresaDosDados] = useState<string | null>(null);
@@ -458,6 +465,7 @@ export function Oficina({ empresaId, onSujoChange, somentePlano = false, onAtual
           nomeOficina={nomeFantasia}
           cnpjAtual={cnpj}
           aoAtualizarResumo={onAtualizarAssinatura}
+          aoAbrirCheckout={onAbrirCheckout}
         />
       </div>
     );
@@ -803,6 +811,7 @@ export function Oficina({ empresaId, onSujoChange, somentePlano = false, onAtual
         nomeOficina={nomeFantasia}
         cnpjAtual={cnpj}
         aoAtualizarResumo={onAtualizarAssinatura}
+        aoAbrirCheckout={onAbrirCheckout}
       />
     </div>
   );
