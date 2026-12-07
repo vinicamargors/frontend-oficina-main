@@ -587,3 +587,98 @@ export function listaUsuarios(cenario: Cenario): Usuario[] {
   // sem dados, a equipe tem só o dono (quem está logado)
   return cenario === 'vazio' ? [usuarios[0]] : usuarios;
 }
+
+
+export const planosCatalogo = [
+  {
+    id: 'plan-0001',
+    slug: 'basico',
+    nome: 'Básico',
+    descricao: 'Gestão completa de Pátio, OS, Clientes, Estoque e Financeiro.',
+    valor_mensal: 49.99,
+    valor_anual: 499.9,
+    dias_gratis: 30,
+    dias_carencia: 5,
+    max_funcionarios: 5,
+    max_notas_mes: 0,
+    max_os_mes: null,
+    recursos: { emissao_nfe: false, bot_whatsapp: false, ia_audio: false, bi_financeiro: true, ponto_gps: true },
+    visivel_publico: true,
+    padrao_onboarding: true,
+  },
+  {
+    id: 'plan-0002',
+    slug: 'pro',
+    nome: 'PRO',
+    descricao: 'Tudo do Básico + Emissão de NF-e/NFS-e, Bot WhatsApp e mais usuários.',
+    valor_mensal: 129.99,
+    valor_anual: 1299.9,
+    dias_gratis: 30,
+    dias_carencia: 5,
+    max_funcionarios: 15,
+    max_notas_mes: 50,
+    max_os_mes: null,
+    recursos: { emissao_nfe: true, bot_whatsapp: true, ia_audio: false, bi_financeiro: true, ponto_gps: true },
+    visivel_publico: true,
+    padrao_onboarding: false,
+  },
+  {
+    id: 'plan-0003',
+    slug: 'ultra',
+    nome: 'ULTRA',
+    descricao: 'Equipe ilimitada, alto volume fiscal, Bot WhatsApp e IA de Áudio.',
+    valor_mensal: 219.99,
+    valor_anual: 2199.9,
+    dias_gratis: 30,
+    dias_carencia: 5,
+    max_funcionarios: null,
+    max_notas_mes: 200,
+    max_os_mes: null,
+    recursos: { emissao_nfe: true, bot_whatsapp: true, ia_audio: true, bi_financeiro: true, ponto_gps: true },
+    visivel_publico: true,
+    padrao_onboarding: false,
+  },
+];
+
+export function assinaturaDetalhada(cenario: Cenario) {
+  const fim = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return {
+    assinatura: {
+      id: 'ass-0001',
+      empresa_id: EMPRESA_ID,
+      plano_slug: 'basico',
+      plano_nome: 'Básico',
+      plano: planosCatalogo[0],
+      plano_proximo: null,
+      status: 'TESTE',
+      status_efetivo: 'TESTE',
+      ciclo: 'MENSAL' as const,
+      valor_atual: 49.99,
+      inicio: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      fim,
+      dias_restantes: 20,
+      teste_expirado: false,
+      aviso_inadimplencia: false,
+      cancelamento_agendado: false,
+      motivo_cancelamento: null,
+      detalhes_cancelamento: null,
+      cancelado_em: null,
+      gateway_provedor: null,
+      gateway_subscription_id: null,
+      limites_override: {},
+      limites_efetivos: {
+        max_funcionarios: 5,
+        max_notas_mes: 0,
+        max_os_mes: null,
+        recursos: planosCatalogo[0].recursos,
+      },
+      consumo: {
+        funcionarios_ativos: cenario === 'vazio' ? 1 : 4,
+        max_funcionarios: 5,
+        max_notas_mes: 0,
+      },
+    },
+    planos_disponiveis: planosCatalogo,
+    pagamentos: [],
+  };
+}

@@ -36,6 +36,12 @@ import {
   EscalaFolga,
   FolhaPrevia,
   LogAuditoria,
+  PlanoCatalogo,
+  CicloAssinatura,
+  FormaCheckoutAssinatura,
+  AssinaturaDetalhadaResponse,
+  CancelarAssinaturaPayload,
+  AssinaturaAdminItem,
   Veiculo,
   VeiculoCreateInput,
   VeiculoUpdateInput,
@@ -696,6 +702,65 @@ export const api = {
     }
 
     throw new Error('Não foi possível encontrar o endereço ou as coordenadas para o CEP informado.');
+  },
+
+  obterPlanos: async (): Promise<PlanoCatalogo[]> => {
+    return request<PlanoCatalogo[]>('/planos');
+  },
+
+  obterAssinatura: async (empresaId: string): Promise<AssinaturaDetalhadaResponse> => {
+    return request<AssinaturaDetalhadaResponse>(`/assinaturas/${empresaId}`);
+  },
+
+  iniciarCheckoutAssinatura: async (
+    empresaId: string,
+    payload: { plano_slug: string; ciclo: CicloAssinatura; forma_pagamento: FormaCheckoutAssinatura }
+  ): Promise<{ checkout_url?: string | null; payment_id?: string | null; subscription_id?: string | null }> => {
+    return post(`/assinaturas/${empresaId}/checkout`, payload);
+  },
+
+  trocarPlanoAssinatura: async (
+    empresaId: string,
+    payload: { plano_slug: string; ciclo: CicloAssinatura }
+  ): Promise<{ tipo_troca: string; mensagem: string; detalhes: AssinaturaDetalhadaResponse }> => {
+    return post(`/assinaturas/${empresaId}/trocar-plano`, payload);
+  },
+
+  cancelarAssinatura: async (
+    empresaId: string,
+    payload: CancelarAssinaturaPayload
+  ): Promise<{ alerta_enviado: boolean; detalhes: AssinaturaDetalhadaResponse }> => {
+    return post(`/assinaturas/${empresaId}/cancelar`, payload);
+  },
+
+  adminListarAssinaturas: async (): Promise<{
+    itens: AssinaturaAdminItem[];
+    planos: PlanoCatalogo[];
+  }> => {
+    return request('/admin/assinaturas');
+  },
+
+  adminAtualizarAssinatura: async (
+    empresaId: string,
+    payload: {
+      plano_slug?: string;
+      ciclo?: CicloAssinatura;
+      status?: string;
+      dias_cortesia?: number;
+      limites_override?: Record<string, unknown>;
+    }
+  ): Promise<AssinaturaDetalhadaResponse> => {
+    return request(`/admin/assinaturas/${empresaId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  adminGerarLinkCobranca: async (
+    empresaId: string,
+    payload: { valor: number; descricao: string; forma_pagamento: FormaCheckoutAssinatura }
+  ): Promise<{ checkout_url?: string | null; payment_id: string }> => {
+    return post(`/admin/assinaturas/${empresaId}/link-cobranca`, payload);
   },
 };
 

@@ -5,6 +5,7 @@ import {
   OS_FINALIZADA_ID,
   TOKEN_AVALIACAO,
   avaliacoes,
+  assinaturaDetalhada,
   configuracoesEmpresa,
   dashboard,
   dossie,
@@ -20,6 +21,7 @@ import {
   listaUsuarios,
   listaVeiculos,
   perfilDoCargo,
+  planosCatalogo,
   pontos,
   usuarioPorId,
   usuarios,
@@ -215,6 +217,12 @@ const GET: Array<[RegExp, Handler]> = [
     const op = q.get('operacao');
     return base.filter((l) => (!tab || l.tabela === tab) && (!op || l.operacao === op));
   }],
+  [/^\/planos$/, () => planosCatalogo],
+  [/^\/assinaturas\/[^/]+$/, ({ cenario }) => assinaturaDetalhada(cenario)],
+  [/^\/admin\/assinaturas$/, ({ cenario }) => ({
+    itens: [{ empresa, assinatura: assinaturaDetalhada(cenario).assinatura }],
+    planos: planosCatalogo,
+  })],
 ];
 
 const hosts = (url: string) => {
@@ -346,6 +354,25 @@ export async function simularBackend(page: Page, cenario: Cenario): Promise<void
         const ativos = usuarios.filter((u) => u.ativo);
         const total = ativos.reduce((s, u) => s + (u.salario_base ?? 0) + (u.vale_transporte ?? 0) + (u.vale_refeicao ?? 0), 0);
         return json(route, { sucesso: true, total_funcionarios: ativos.length, valor_total_folha: total, transacao_id: 'folha-0000', mensagem: 'ok' });
+      }
+      if (metodo === 'POST' && /^\/assinaturas\/[^/]+\/checkout$/.test(caminho)) {
+        return json(route, { checkout_url: 'https://sandbox.asaas.com/i/fatura-teste', payment_id: 'pay_mock', subscription_id: 'sub_mock' });
+      }
+      if (metodo === 'POST' && /^\/assinaturas\/[^/]+\/trocar-plano$/.test(caminho)) {
+        return json(route, { tipo_troca: 'UPGRADE', mensagem: 'Upgrade liberado!', detalhes: assinaturaDetalhada(cenario) });
+      }
+      if (metodo === 'POST' && /^\/assinaturas\/[^/]+\/cancelar$/.test(caminho)) {
+        const base = assinaturaDetalhada(cenario);
+        return json(route, {
+          alerta_enviado: true,
+          detalhes: { ...base, assinatura: { ...base.assinatura, cancelamento_agendado: true, status_efetivo: 'CANCELADA' } },
+        });
+      }
+      if (/^\/admin\/assinaturas\/[^/]+$/.test(caminho) && metodo === 'PATCH') {
+        return json(route, assinaturaDetalhada(cenario));
+      }
+      if (metodo === 'POST' && /^\/admin\/assinaturas\/[^/]+\/link-cobranca$/.test(caminho)) {
+        return json(route, { checkout_url: 'https://sandbox.asaas.com/i/avulso-teste', payment_id: 'pay_avulso' });
       }
       const eco = corpo && typeof corpo === 'object' && !Array.isArray(corpo) ? { id: 'novo-id-0000', ...(corpo as object) } : (corpo ?? { status: 'ok', detail: 'ok' });
       return json(route, eco);

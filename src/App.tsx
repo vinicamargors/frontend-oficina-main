@@ -10,13 +10,16 @@ import { Estoque } from './pages/Estoque';
 import { Financeiro } from './pages/Financeiro';
 import { Equipe } from './pages/Equipe';
 import { Oficina } from './pages/Oficina';
+import { AssinaturasAdmin } from './pages/AssinaturasAdmin';
 import { AvaliacaoPublicaOS } from './pages/AvaliacaoPublicaOS';
 import { api } from './api/client';
-import { Empresa, StatusOS } from './types';
+import { AssinaturaResumo, Empresa, StatusOS } from './types';
 import { Button, Logo, ThemeToggle } from './components/ui';
 import { Folha } from './components/Folha';
 import { FolhaPonto } from './components/FolhaPonto';
 import {
+  AlertTriangle,
+  CreditCard,
   Ellipsis,
   LayoutDashboard,
   ClipboardList,
@@ -39,6 +42,7 @@ type NavTab =
   | 'financeiro'
   | 'equipe'
   | 'oficina'
+  | 'assinaturas'
   | 'ajuda';
 
 const ROTULO_CARGO: Record<string, string> = {
@@ -122,6 +126,8 @@ function AppShell() {
   const effectiveEmpresaId = isMaster
     ? selectedEmpresaId || user?.empresa_id || ''
     : user?.empresa_id || '';
+  const canSeePlano = canSeeFinanceiro;
+  const [resumoAssinatura, setResumoAssinatura] = useState<AssinaturaResumo | null>(null);
 
   // Depende do id, não do objeto: o refresh de token troca `user` por outro igual e refaria tudo
   const userId = user?.id;
@@ -157,7 +163,12 @@ function AppShell() {
     if (!isAuthenticated || !userId) return;
 
     // Trava de segurança: redireciona para pátio se o cargo não puder acessar a aba atual
-    if ((activeTab === 'equipe' || activeTab === 'oficina') && !canSeeConfig) {
+    if (activeTab === 'equipe' && !canSeeConfig) {
+      setActiveTab('patio');
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'patio');
+      window.history.replaceState({}, '', url.toString());
+    } else if (activeTab === 'oficina' && !canSeeConfig && !canSeePlano) {
       setActiveTab('patio');
       const url = new URL(window.location.href);
       url.searchParams.set('tab', 'patio');
@@ -167,8 +178,24 @@ function AppShell() {
       const url = new URL(window.location.href);
       url.searchParams.set('tab', 'patio');
       window.history.replaceState({}, '', url.toString());
+    } else if (activeTab === 'assinaturas' && !isMaster) {
+      setActiveTab('patio');
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'patio');
+      window.history.replaceState({}, '', url.toString());
     }
-  }, [isAuthenticated, userId, activeTab, canSeeConfig, canSeeFinanceiro]);
+  }, [isAuthenticated, userId, activeTab, canSeeConfig, canSeePlano, canSeeFinanceiro, isMaster]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !effectiveEmpresaId || !canSeePlano || isMaster) {
+      setResumoAssinatura(null);
+      return;
+    }
+    api
+      .obterAssinatura(effectiveEmpresaId)
+      .then((res) => setResumoAssinatura(res.assinatura))
+      .catch(() => {});
+  }, [isAuthenticated, effectiveEmpresaId, canSeePlano, isMaster]);
 
   // Dados da Oficina com alterações não salvas: trocar de tela ou de oficina pergunta antes de descartar
   const oficinaSuja = useRef(false);
@@ -202,10 +229,16 @@ function AppShell() {
     let nextTab = (tab as NavTab) || 'patio';
 
     // Impede navegação indevida por perfil
-    if ((nextTab === 'equipe' || nextTab === 'oficina') && !canSeeConfig) {
+    if (nextTab === 'equipe' && !canSeeConfig) {
+      nextTab = 'patio';
+    }
+    if (nextTab === 'oficina' && !canSeeConfig && !canSeePlano) {
       nextTab = 'patio';
     }
     if (nextTab === 'financeiro' && !canSeeFinanceiro) {
+      nextTab = 'patio';
+    }
+    if (nextTab === 'assinaturas' && !isMaster) {
       nextTab = 'patio';
     }
 
@@ -336,10 +369,17 @@ function AppShell() {
     },
     {
       id: 'oficina',
-      label: 'Dados da oficina',
-      shortLabel: 'Oficina',
+      label: user.cargo === 'FINANCEIRO' ? 'Plano e assinatura' : 'Dados da oficina',
+      shortLabel: user.cargo === 'FINANCEIRO' ? 'Plano' : 'Oficina',
       icon: Building2,
-      visible: canSeeConfig,
+      visible: canSeeConfig || canSeePlano,
+    },
+    {
+      id: 'assinaturas',
+      label: 'Assinaturas',
+      shortLabel: 'Planos',
+      icon: CreditCard,
+      visible: isMaster,
     },
     {
       id: 'ajuda',
@@ -492,8 +532,26 @@ function AppShell() {
         </header>
 
         <main id="conteudo-principal" className="flex-1 w-full p-4 md:p-8 print:p-0">
+          {!isMaster && canSeePlano && resumoAssinatura?.aviso_inadimplencia && activeTab !== 'oficina' && (
+            <div
+              role="status"
+              className="print:hidden mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/15 px-4 py-3 text-sm text-ink"
+            >
+              <span className="flex items-center gap-2 font-medium">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+                {resumoAssinatura.teste_expirado
+                  ? 'Seu período de teste de 30 dias encerrou. Assine um plano para manter sua oficina regularizada.'
+                  : 'Sua assinatura está com pagamento pendente. Regularize em 1 clique para evitar restrições futuras.'}
+              </span>
+              <Button tamanho="sm" onClick={() => irPara('oficina')}>
+                Assinar / Regularizar
+              </Button>
+            </div>
+          )}
           {activeTab === 'ajuda' ? (
             <AjudaPage cargo={user.cargo} />
+          ) : activeTab === 'assinaturas' && isMaster ? (
+            <AssinaturasAdmin />
           ) : !effectiveEmpresaId ? (
             <div className="bg-surface rounded-2xl p-8 space-y-2">
               <h2 className="text-xl font-semibold text-ink text-balance">Selecione uma oficina para ver o pátio</h2>
@@ -519,8 +577,13 @@ function AppShell() {
             <Financeiro empresaId={effectiveEmpresaId} />
           ) : activeTab === 'equipe' && canSeeConfig ? (
             <Equipe empresaId={effectiveEmpresaId} />
-          ) : activeTab === 'oficina' && canSeeConfig ? (
-            <Oficina empresaId={effectiveEmpresaId} onSujoChange={aoMudarSujoOficina} />
+          ) : activeTab === 'oficina' && (canSeeConfig || canSeePlano) ? (
+            <Oficina
+              empresaId={effectiveEmpresaId}
+              onSujoChange={aoMudarSujoOficina}
+              somentePlano={!canSeeConfig && canSeePlano}
+              onAtualizarAssinatura={(res) => setResumoAssinatura(res.assinatura)}
+            />
           ) : (
             <DashboardOperacional empresaId={effectiveEmpresaId} onNavigateTab={handleNavigateTab} />
           )}

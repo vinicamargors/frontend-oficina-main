@@ -541,3 +541,97 @@ export interface LogAuditoria {
   dados_depois?: Record<string, unknown> | null;
   criado_em: string;
 }
+
+export type CicloAssinatura = 'MENSAL' | 'ANUAL';
+export type FormaCheckoutAssinatura = 'CARTAO' | 'PIX';
+
+export interface PlanoCatalogo {
+  id?: string | null;
+  slug: string;
+  nome: string;
+  descricao?: string | null;
+  valor_mensal: number;
+  valor_anual?: number | null;
+  dias_gratis: number;
+  dias_carencia: number;
+  max_funcionarios?: number | null;
+  max_notas_mes?: number | null;
+  max_os_mes?: number | null;
+  recursos: Record<string, boolean>;
+  visivel_publico: boolean;
+  padrao_onboarding: boolean;
+}
+
+export interface AssinaturaResumo {
+  id?: string | null;
+  empresa_id: string;
+  plano_slug: string;
+  plano_nome: string;
+  plano?: PlanoCatalogo | null;
+  plano_proximo?: PlanoCatalogo | null;
+  status: 'TESTE' | 'ATIVA' | 'ATRASADA' | 'CANCELADA' | string;
+  status_efetivo: 'TESTE' | 'ATIVA' | 'ATRASADA' | 'CANCELADA' | string;
+  ciclo: CicloAssinatura;
+  valor_atual: number;
+  inicio?: string | null;
+  fim?: string | null;
+  dias_restantes?: number | null;
+  teste_expirado: boolean;
+  aviso_inadimplencia: boolean;
+  cancelamento_agendado: boolean;
+  motivo_cancelamento?: string | null;
+  detalhes_cancelamento?: Record<string, unknown> | null;
+  cancelado_em?: string | null;
+  gateway_provedor?: string | null;
+  gateway_subscription_id?: string | null;
+  limites_override?: Record<string, unknown>;
+  limites_efetivos: {
+    max_funcionarios?: number | null;
+    max_notas_mes?: number | null;
+    max_os_mes?: number | null;
+    recursos: Record<string, boolean>;
+  };
+  consumo: {
+    funcionarios_ativos: number;
+    max_funcionarios?: number | null;
+    max_notas_mes?: number | null;
+  };
+}
+
+export interface AssinaturaPagamento {
+  id: string;
+  competencia: string;
+  valor: number;
+  status: 'PENDENTE' | 'PAGO' | 'FALHOU' | 'ESTORNADO' | string;
+  forma_pagamento?: string | null;
+  ciclo?: string | null;
+  checkout_url?: string | null;
+  pago_em?: string | null;
+  created_at: string;
+}
+
+export interface AssinaturaDetalhadaResponse {
+  assinatura: AssinaturaResumo;
+  planos_disponiveis: PlanoCatalogo[];
+  pagamentos: AssinaturaPagamento[];
+}
+
+export interface CancelarAssinaturaPayload {
+  motivo_principal: string;
+  submotivo?: string;
+  o_que_faltou?: string;
+  comentario?: string;
+  aceita_contato: boolean;
+}
+
+export interface AssinaturaAdminItem {
+  empresa: {
+    id: string;
+    nome_fantasia: string;
+    cnpj?: string | null;
+    email?: string | null;
+    telefone?: string | null;
+    ativo: boolean;
+  };
+  assinatura: AssinaturaResumo;
+}

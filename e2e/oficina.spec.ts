@@ -36,7 +36,7 @@ async function abrirComHistorico(page: Page, tema: 'claro' | 'escuro') {
 
 const sobraLateral = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 const campo = (page: Page, rotulo: string | RegExp) => page.getByLabel(rotulo, { exact: typeof rotulo === 'string' });
-const SECOES = ['Identificação', 'Endereço', 'Pagamento (PIX)', 'Ponto (GPS)', 'Folha e comissões'];
+const SECOES = ['Identificação', 'Endereço', 'Pagamento (PIX)', 'Ponto (GPS)', 'Folha e comissões', 'Plano e assinatura'];
 const barraMobile = (page: Page) => page.getByRole('navigation', { name: 'Navegação rápida mobile' });
 
 test.describe('dados da oficina', () => {
@@ -58,7 +58,7 @@ test.describe('dados da oficina', () => {
     await abrir(page, tema);
     await expect(campo(page, /^Nome fantasia/)).toHaveValue(empresa.nome_fantasia);
     await expect(campo(page, 'Razão social')).toHaveValue(empresa.razao_social!);
-    await expect(campo(page, 'CNPJ')).toHaveValue(empresa.cnpj!);
+    await expect(campo(page, /^CPF ou CNPJ/)).toHaveValue(empresa.cnpj!);
     await expect(campo(page, 'Inscrição estadual')).toHaveValue(configuracoesEmpresa.inscricao_estadual);
     await expect(campo(page, 'E-mail')).toHaveValue(empresa.email!);
     await expect(campo(page, 'Telefone fixo')).toHaveValue(empresa.telefone!);
