@@ -140,6 +140,12 @@ export function CheckoutAssinatura({
   const [carregandoDados, setCarregandoDados] = useState(true);
   const [carregandoSessao, setCarregandoSessao] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  // Celular: checkout em passos (1 plano → 2 forma de pagamento → 3 confirmação). No desktop tudo aparece junto.
+  const [passo, setPassoBruto] = useState<1 | 2 | 3>(1);
+  const setPasso = (p: 1 | 2 | 3) => {
+    setPassoBruto(p);
+    window.scrollTo({ top: 0 });
+  };
   const containerRef = useRef<HTMLDivElement>(null);
 
   const carregarResumo = useCallback(async () => {
@@ -329,14 +335,39 @@ export function CheckoutAssinatura({
           abaixo="Escolha a modalidade de pagamento e finalize com criptografia de ponta a ponta via Stripe."
         />
 
+        {/* PASSOS (CELULAR) */}
+        <ol aria-label="Etapas do checkout" className="mb-5 grid grid-cols-3 gap-2 lg:hidden">
+          {(['Plano', 'Pagamento', 'Confirmação'] as const).map((rotulo, i) => {
+            const n = (i + 1) as 1 | 2 | 3;
+            const feito = n < passo;
+            const atual = n === passo;
+            return (
+              <li key={rotulo}>
+                <button
+                  type="button"
+                  disabled={n > passo}
+                  onClick={() => setPasso(n)}
+                  aria-current={atual ? 'step' : undefined}
+                  className={`flex min-h-11 w-full flex-col items-center gap-1 border-b-2 pb-1 text-xs font-medium ${
+                    atual ? 'border-brand text-ink' : feito ? 'border-brand/40 text-ink-muted' : 'border-line text-ink-subtle'
+                  }`}
+                >
+                  <span>{n}. {rotulo}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+
         <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
           {/* COLUNA ESQUERDA: PAGAMENTO STRIPE */}
           <Panel
             as="section"
             aria-label="Pagamento seguro via Stripe"
             espaco="lg"
-            className="space-y-5 lg:col-span-7"
+            className={`space-y-5 lg:order-1 lg:col-span-7 ${passo === 1 ? 'hidden lg:block' : ''}`}
           >
+            <div className={`space-y-5 ${passo === 3 ? 'hidden lg:block' : ''}`}>
             <div className="space-y-1">
               <h2 className="text-base font-semibold text-ink">1. Forma de pagamento</h2>
               <p className="text-sm text-ink-muted">
@@ -355,10 +386,37 @@ export function CheckoutAssinatura({
               quebrar
             />
 
+            <div className="flex gap-2 lg:hidden">
+              <Button variante="secundario" className="flex-1" onClick={() => setPasso(1)}>
+                Voltar
+              </Button>
+              <Button className="flex-1" onClick={() => setPasso(3)}>
+                Continuar
+              </Button>
+            </div>
+            </div>
+
+            {passo === 3 && planoAtual && (
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 p-3 text-sm lg:hidden">
+                <div className="min-w-0">
+                  <div className="font-semibold text-ink">Plano {planoAtual.nome}</div>
+                  <div className="text-xs text-ink-muted">
+                    {modoPix ? 'Pix na hora (à vista)' : 'Assinatura automática'} · {anual ? 'Anual' : 'Mensal'}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="font-mono font-semibold tabular-nums text-ink">{formatBRL(precoFinal)}</div>
+                  <button type="button" onClick={() => setPasso(2)} className="min-h-11 text-xs font-medium text-brand-ink underline">
+                    Alterar
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div
               id="painel-stripe-checkout"
               role="tabpanel"
-              className="rounded-xl bg-muted/50 p-4 sm:p-5 space-y-4"
+              className={`rounded-xl bg-muted/50 p-4 sm:p-5 space-y-4 ${passo === 2 ? 'hidden lg:block' : ''}`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3 text-xs text-ink-muted">
                 <span>
@@ -406,7 +464,7 @@ export function CheckoutAssinatura({
             </div>
 
             {/* SELOS + RODAPÉ POWERED BY STRIPE */}
-            <div className="space-y-4 pt-1">
+            <div className={`space-y-4 pt-1 ${passo === 2 ? 'hidden lg:block' : ''}`}>
               <div className="grid gap-3 sm:grid-cols-3 text-xs text-ink-muted">
                 <div className="flex items-start gap-2 rounded-xl bg-muted/40 p-3">
                   <Lock size={15} className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
@@ -471,7 +529,7 @@ export function CheckoutAssinatura({
             as="aside"
             aria-label="Resumo do plano"
             espaco="lg"
-            className="space-y-5 lg:sticky lg:top-20 lg:col-span-5"
+            className={`order-first space-y-5 lg:order-2 lg:sticky lg:top-20 lg:col-span-5 ${passo !== 1 ? 'hidden lg:block' : ''}`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-ink">Resumo do plano</h2>
@@ -507,7 +565,11 @@ export function CheckoutAssinatura({
 
             {/* TROCA RÁPIDA DE PLANO */}
             {planos.length > 0 && (
-              <div className="grid grid-cols-3 gap-2" role="group" aria-label="Escolher plano">
+              <div
+                className={`grid gap-2 ${planos.length > 3 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}
+                role="group"
+                aria-label="Escolher plano"
+              >
                 {planos.map((p) => {
                   const ativo = p.slug === planoAtual?.slug;
                   const valPlano = anual && p.valor_anual != null ? p.valor_anual / 12 : p.valor_mensal;
@@ -612,6 +674,10 @@ export function CheckoutAssinatura({
                 </p>
               </>
             )}
+
+            <Button className="w-full lg:hidden" disabled={!planoAtual} onClick={() => setPasso(2)}>
+              Continuar
+            </Button>
           </Panel>
         </div>
       </main>

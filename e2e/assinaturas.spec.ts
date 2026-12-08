@@ -11,7 +11,7 @@ import { contextoDoProjeto } from './contexto';
 
 test.describe('módulo de assinaturas, planos e cobrança', () => {
   test('DONO vê seção Plano e assinatura, alterna Mensal/Anual e gera checkout', async ({ page }, info) => {
-    const { tema } = contextoDoProjeto(info);
+    const { tema, largura } = contextoDoProjeto(info);
     await simularBackend(page, 'cheio');
     await entrarComo(page, 'DONO', tema);
     await abrirTela(page, 'oficina');
@@ -40,18 +40,20 @@ test.describe('módulo de assinaturas, planos e cobrança', () => {
     await expect(page).toHaveURL(/tab=checkout/);
     await expect(page).toHaveURL(/plano=pro/);
     await expect(page).toHaveURL(/ciclo=ANUAL/);
-    await expect(page.getByRole('heading', { name: '1. Forma de pagamento' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Pagamento seguro Stripe' })).toHaveAttribute(
       'href',
       'https://stripe.com/br'
     );
-    await expect(page.getByRole('link', { name: 'Powered by Stripe' })).toHaveAttribute(
-      'href',
-      'https://stripe.com/br'
-    );
-    await expect(page.locator('#checkout-form')).toBeAttached();
     const resumo = page.getByRole('complementary', { name: 'Resumo do plano' });
     await expect(resumo.getByText(/1\.299,90/).first()).toBeVisible();
+
+    if (largura < 1024) {
+      await expect(page.getByRole('list', { name: 'Etapas do checkout' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: '1. Forma de pagamento' })).toBeHidden();
+      await resumo.getByRole('button', { name: 'Continuar' }).click();
+    }
+
+    await expect(page.getByRole('heading', { name: '1. Forma de pagamento' })).toBeVisible();
 
     const reqPix = page.waitForRequest(
       (r) => r.method() === 'POST' && r.url().includes(`/assinaturas/${EMPRESA_ID}/checkout`)
@@ -63,7 +65,17 @@ test.describe('módulo de assinaturas, planos e cobrança', () => {
       forma_pagamento: 'PIX',
     });
 
-    await page.getByRole('button', { name: 'Voltar' }).click();
+    if (largura < 1024) {
+      await page.getByRole('region', { name: 'Pagamento seguro via Stripe' }).getByRole('button', { name: 'Continuar' }).click();
+    }
+
+    await expect(page.getByRole('link', { name: 'Powered by Stripe' })).toHaveAttribute(
+      'href',
+      'https://stripe.com/br'
+    );
+    await expect(page.locator('#checkout-form')).toBeAttached();
+
+    await page.getByRole('banner').getByRole('button', { name: 'Voltar' }).click();
     await expect(page.getByRole('heading', { name: 'Dados da oficina' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Plano e assinatura' })).toHaveAttribute('aria-selected', 'true');
     exigirRedeCompleta(page);
