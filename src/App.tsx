@@ -60,6 +60,7 @@ function AppShell() {
 
   const [activeTab, setActiveTab] = useState<NavTab>(() => {
     const params = new URLSearchParams(window.location.search);
+    if (params.get('checkout') === 'sucesso' && params.get('session_id')) return 'checkout';
     const t = params.get('tab') as NavTab;
     return t || 'patio';
   });
@@ -275,6 +276,8 @@ function AppShell() {
     if (nextTab !== 'checkout') {
       url.searchParams.delete('plano');
       url.searchParams.delete('ciclo');
+      url.searchParams.delete('checkout');
+      url.searchParams.delete('session_id');
     }
     if (guia && nextTab === 'oficina') {
       url.searchParams.set('secao', guia);
@@ -503,6 +506,8 @@ function AppShell() {
         planoInicial={checkoutPlano}
         cicloInicial={checkoutCiclo}
         aoVoltar={() => handleNavigateTab('oficina', undefined, undefined, false, 'plano')}
+        aoIrPainel={() => handleNavigateTab('patio')}
+        aoAtualizarAssinatura={(res) => setResumoAssinatura(res.assinatura)}
       />
     );
   }

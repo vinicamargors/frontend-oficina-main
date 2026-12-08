@@ -11,6 +11,19 @@ import {
 import { Badge, Button, Panel, Skeleton } from './ui';
 import { ModalCancelamentoAssinatura } from './ModalCancelamentoAssinatura';
 
+const ROTULO_FORMA: Record<string, string> = {
+  CARTAO: 'Cartão',
+  PIX: 'Pix',
+  BOLETO: 'Boleto',
+};
+
+const ROTULO_STATUS_PAGAMENTO: Record<string, { texto: string; tom: 'sucesso' | 'alerta' | 'perigo' | 'neutro' }> = {
+  PAGO: { texto: 'Pago', tom: 'sucesso' },
+  PENDENTE: { texto: 'Aguardando pagamento', tom: 'alerta' },
+  ESTORNADO: { texto: 'Estornado', tom: 'neutro' },
+  FALHOU: { texto: 'Falhou', tom: 'perigo' },
+};
+
 const ROTULO_STATUS: Record<string, { texto: string; tom: 'sucesso' | 'alerta' | 'perigo' | 'neutro' }> = {
   TESTE: { texto: 'Período de teste grátis', tom: 'alerta' },
   ATIVA: { texto: 'Ativa', tom: 'sucesso' },
@@ -350,41 +363,47 @@ export function PlanoAssinaturaSecao({
             {/* Histórico de pagamentos */}
             {pagamentos.length > 0 && (
               <div className="space-y-3 rounded-xl bg-muted/40 p-4">
-                <h3 className="text-sm font-semibold text-ink">Histórico de cobranças</h3>
-                <ul className="divide-y divide-line text-sm">
-                  {pagamentos.map((pg) => (
-                    <li key={pg.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                      <div>
-                        <span className="font-medium tabular-nums text-ink">{formatBRL(pg.valor)}</span>{' '}
-                        <span className="text-xs text-ink-muted">
-                          · {pg.forma_pagamento || 'Asaas'} · {pg.ciclo === 'ANUAL' ? 'Anual' : 'Mensal'} · {formatData(pg.created_at)}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Badge
-                          tom={
-                            pg.status === 'PAGO'
-                              ? 'sucesso'
-                              : pg.status === 'PENDENTE'
-                              ? 'alerta'
-                              : 'perigo'
-                          }
-                        >
-                          {pg.status === 'PAGO' ? 'Pago' : pg.status === 'PENDENTE' ? 'Pendente' : pg.status}
-                        </Badge>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-ink">Histórico de cobranças</h3>
+                  <span className="text-xs text-ink-muted">
+                    {pagamentos.length} {pagamentos.length === 1 ? 'registro' : 'registros'}
+                  </span>
+                </div>
+                <ul className="space-y-2 text-sm">
+                  {pagamentos.map((pg) => {
+                    const stPag = ROTULO_STATUS_PAGAMENTO[pg.status] ?? { texto: pg.status, tom: 'neutro' as const };
+                    const formaLabel = ROTULO_FORMA[pg.forma_pagamento || ''] || pg.forma_pagamento || 'Stripe';
+                    return (
+                      <li
+                        key={pg.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface px-4 py-3"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-sm font-semibold tabular-nums text-ink">
+                              {formatBRL(pg.valor)}
+                            </span>
+                            <Badge tom={stPag.tom}>{stPag.texto}</Badge>
+                          </div>
+                          <p className="text-xs text-ink-muted">
+                            {formaLabel} · Ciclo {pg.ciclo === 'ANUAL' ? 'anual' : 'mensal'} ·{' '}
+                            {pg.pago_em ? `Pago em ${formatData(pg.pago_em)}` : `Emitido em ${formatData(pg.created_at)}`}
+                          </p>
+                        </div>
                         {pg.checkout_url && pg.status === 'PENDENTE' && (
                           <a
                             href={pg.checkout_url}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-xs font-medium text-brand-ink underline"
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-line"
                           >
-                            Pagar fatura
+                            Abrir cobrança
+                            <ExternalLink size={13} aria-hidden="true" />
                           </a>
                         )}
-                      </div>
-                    </li>
-                  ))}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}

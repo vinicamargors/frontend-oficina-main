@@ -40,6 +40,7 @@ import {
   CicloAssinatura,
   FormaCheckoutAssinatura,
   AssinaturaDetalhadaResponse,
+  ConfirmarSessaoCheckoutResponse,
   CancelarAssinaturaPayload,
   AssinaturaAdminItem,
   Veiculo,
@@ -717,6 +718,13 @@ export const api = {
     payload: { plano_slug: string; ciclo: CicloAssinatura; forma_pagamento: FormaCheckoutAssinatura }
   ): Promise<{ checkout_url?: string | null; client_secret?: string | null; payment_id?: string | null; subscription_id?: string | null }> => {
     return post(`/assinaturas/${empresaId}/checkout`, payload);
+  },
+
+  confirmarSessaoCheckout: async (
+    empresaId: string,
+    sessionId: string
+  ): Promise<ConfirmarSessaoCheckoutResponse> => {
+    return post(`/assinaturas/${empresaId}/confirmar-sessao`, { session_id: sessionId });
   },
 
   trocarPlanoAssinatura: async (

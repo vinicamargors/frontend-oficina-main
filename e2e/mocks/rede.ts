@@ -358,6 +358,35 @@ export async function simularBackend(page: Page, cenario: Cenario): Promise<void
       if (metodo === 'POST' && /^\/assinaturas\/[^/]+\/checkout$/.test(caminho)) {
         return json(route, { client_secret: 'cs_test_mock_secret_123', checkout_url: null, payment_id: 'cs_test_mock', subscription_id: '' });
       }
+      if (metodo === 'POST' && /^\/assinaturas\/[^/]+\/confirmar-sessao$/.test(caminho)) {
+        const sid = String((corpo as { session_id?: string } | null)?.session_id ?? '');
+        const base = assinaturaDetalhada(cenario);
+        if (sid.includes('boleto')) {
+          return json(route, {
+            status: 'AGUARDANDO_BOLETO',
+            plano_nome: 'PRO',
+            ciclo: 'MENSAL',
+            valor: 129.99,
+            forma_pagamento: 'BOLETO',
+            boleto: {
+              linha_digitavel: '23793.38128 60000.000003 00000.000400 1 84340000012999',
+              pdf_url: 'https://payments.stripe.com/boleto/mock.pdf',
+              hosted_url: 'https://payments.stripe.com/boleto/mock',
+            },
+            detalhes: base,
+          });
+        }
+        return json(route, {
+          status: 'PAGO',
+          ja_confirmado: false,
+          plano_nome: 'PRO',
+          ciclo: 'MENSAL',
+          valor: 129.99,
+          forma_pagamento: 'CARTAO',
+          fim: '2027-01-07',
+          detalhes: { ...base, assinatura: { ...base.assinatura, status: 'ATIVA', status_efetivo: 'ATIVA' } },
+        });
+      }
       if (metodo === 'POST' && /^\/assinaturas\/[^/]+\/trocar-plano$/.test(caminho)) {
         return json(route, { tipo_troca: 'UPGRADE', mensagem: 'Upgrade liberado!', detalhes: assinaturaDetalhada(cenario) });
       }

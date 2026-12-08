@@ -520,6 +520,7 @@ export function Oficina({
           aoMudar={(id) => setAbaAtiva(id as AbaOficina)}
           rotuloGrupo="Seções da oficina"
           idPainel="painel-oficina"
+          quebrar
         />
       </div>
 

@@ -4,18 +4,24 @@ import {
   ArrowLeft,
   Building2,
   Check,
+  CheckCircle2,
+  Copy,
   CreditCard,
   ExternalLink,
+  FileText,
   Lock,
+  MessageCircle,
   QrCode,
+  RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
 import { api } from '../api/client';
-import { formatBRL } from '../lib/format';
+import { formatBRL, formatData, linkWhatsApp } from '../lib/format';
 import { useTema, type Tema } from '../theme/TemaContext';
 import {
   AssinaturaDetalhadaResponse,
   CicloAssinatura,
+  ConfirmarSessaoCheckoutResponse,
   Empresa,
   FormaCheckoutAssinatura,
   PlanoCatalogo,
@@ -85,10 +91,23 @@ interface StripeFormInstance {
 interface StripeCheckoutSdk {
   createForm: (options: { layout: 'expanded' | 'compact' }) => StripeFormInstance;
   loadActions: () => Promise<
-    | { type: 'success'; actions: { confirm: (params: { formConfirmEvent: unknown }) => Promise<unknown> } }
+    | {
+        type: 'success';
+        actions: {
+          confirm: (params: { formConfirmEvent: unknown; redirect?: 'always' | 'if_required' }) => Promise<unknown>;
+        };
+      }
     | { type: 'error'; error?: { message?: string } }
   >;
 }
+
+const WHATSAPP_SUPORTE = (import.meta.env.VITE_WHATSAPP_SUPORTE || '5551999999999').trim();
+
+const ROTULO_FORMA: Record<string, string> = {
+  CARTAO: 'Cartão de crédito',
+  PIX: 'Pix',
+  BOLETO: 'Boleto bancário',
+};
 
 interface StripeWindow extends Window {
   Stripe?: (publishableKey: string) => {
@@ -123,22 +142,34 @@ export function CheckoutAssinatura({
   planoInicial = 'pro',
   cicloInicial = 'ANUAL',
   aoVoltar,
+  aoIrPainel,
+  aoAtualizarAssinatura,
 }: {
   empresaId: string;
   empresa?: Empresa | null;
   planoInicial?: string;
   cicloInicial?: CicloAssinatura;
   aoVoltar: () => void;
+  aoIrPainel?: () => void;
+  aoAtualizarAssinatura?: (dados: AssinaturaDetalhadaResponse) => void;
 }) {
   const { tema } = useTema();
+  const [sessionIdRetorno] = useState<string | null>(() => {
+    const p = new URLSearchParams(window.location.search);
+    return p.get('checkout') === 'sucesso' ? p.get('session_id') : null;
+  });
   const [detalhes, setDetalhes] = useState<AssinaturaDetalhadaResponse | null>(null);
   const [planoSlug, setPlanoSlug] = useState(planoInicial || 'pro');
   const [ciclo, setCiclo] = useState<CicloAssinatura>(cicloInicial === 'MENSAL' ? 'MENSAL' : 'ANUAL');
   const [formaPagamento, setFormaPagamento] = useState<FormaCheckoutAssinatura>('CARTAO');
+  const [sessionIdAtual, setSessionIdAtual] = useState<string | null>(sessionIdRetorno);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [checkoutUrlFallback, setCheckoutUrlFallback] = useState<string | null>(null);
   const [carregandoDados, setCarregandoDados] = useState(true);
   const [carregandoSessao, setCarregandoSessao] = useState(false);
+  const [verificandoPagamento, setVerificandoPagamento] = useState(Boolean(sessionIdRetorno));
+  const [resultado, setResultado] = useState<ConfirmarSessaoCheckoutResponse | null>(null);
+  const [copiado, setCopiado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   // Celular: checkout em passos (1 plano → 2 forma de pagamento → 3 confirmação). No desktop tudo aparece junto.
   const [passo, setPassoBruto] = useState<1 | 2 | 3>(1);
@@ -147,6 +178,52 @@ export function CheckoutAssinatura({
     window.scrollTo({ top: 0 });
   };
   const containerRef = useRef<HTMLDivElement>(null);
+  const aoAtualizarRef = useRef(aoAtualizarAssinatura);
+  aoAtualizarRef.current = aoAtualizarAssinatura;
+
+  const consultarConfirmacao = useCallback(
+    async (sid: string, silencioso = false) => {
+      if (!silencioso) setVerificandoPagamento(true);
+      try {
+        const res = await api.confirmarSessaoCheckout(empresaId, sid);
+        setResultado(res);
+        if (res.detalhes) {
+          setDetalhes(res.detalhes);
+          aoAtualizarRef.current?.(res.detalhes);
+        }
+        setErro(null);
+      } catch (e) {
+        if (!silencioso) {
+          setErro((e as Error).message || 'Não foi possível confirmar o status do pagamento.');
+        }
+      } finally {
+        if (!silencioso) setVerificandoPagamento(false);
+      }
+    },
+    [empresaId]
+  );
+
+  // Quando a Stripe redireciona para return_url (?checkout=sucesso&session_id=...), confirma e exibe a tela de resultado
+  useEffect(() => {
+    if (!sessionIdRetorno) return;
+    void consultarConfirmacao(sessionIdRetorno);
+  }, [sessionIdRetorno, consultarConfirmacao]);
+
+  // Polling leve enquanto aguarda compensação do Pix na tela do Mecanify
+  useEffect(() => {
+    if (resultado?.status !== 'AGUARDANDO_PIX' || !sessionIdAtual) return;
+    const id = window.setInterval(() => {
+      void consultarConfirmacao(sessionIdAtual, true);
+    }, 4000);
+    return () => window.clearInterval(id);
+  }, [resultado?.status, sessionIdAtual, consultarConfirmacao]);
+
+  const copiarTexto = (texto: string) => {
+    if (!texto) return;
+    navigator.clipboard?.writeText(texto).catch(() => {});
+    setCopiado(true);
+    window.setTimeout(() => setCopiado(false), 2500);
+  };
 
   const carregarResumo = useCallback(async () => {
     try {
@@ -183,7 +260,7 @@ export function CheckoutAssinatura({
   }, [planoAtual?.slug, ciclo]);
 
   useEffect(() => {
-    if (carregandoDados || !planoAtual) return;
+    if (carregandoDados || !planoAtual || sessionIdRetorno || resultado) return;
     let cancelado = false;
     setErro(null);
     setClientSecret(null);
@@ -198,6 +275,7 @@ export function CheckoutAssinatura({
       })
       .then((res) => {
         if (cancelado) return;
+        if (res.payment_id) setSessionIdAtual(res.payment_id);
         if (res.client_secret) {
           setClientSecret(res.client_secret);
         } else if (res.checkout_url) {
@@ -218,7 +296,7 @@ export function CheckoutAssinatura({
     return () => {
       cancelado = true;
     };
-  }, [empresaId, planoAtual?.slug, ciclo, formaPagamento, carregandoDados]);
+  }, [empresaId, planoAtual?.slug, ciclo, formaPagamento, carregandoDados, sessionIdRetorno, resultado]);
 
   useEffect(() => {
     if (!clientSecret || !containerRef.current) return;
@@ -256,7 +334,18 @@ export function CheckoutAssinatura({
         if (resActions.type === 'success') {
           form.on('confirm', async (event) => {
             try {
-              await resActions.actions.confirm({ formConfirmEvent: event });
+              const confirmRes = await resActions.actions.confirm({
+                formConfirmEvent: event,
+                redirect: 'if_required',
+              });
+              const errConfirm = (confirmRes as { type?: string; error?: { message?: string } } | null)?.error;
+              if (errConfirm?.message) {
+                setErro(errConfirm.message);
+                return;
+              }
+              if (sessionIdAtual) {
+                await consultarConfirmacao(sessionIdAtual);
+              }
             } catch (err) {
               setErro((err as Error).message || 'Não foi possível confirmar o pagamento.');
             }
@@ -279,7 +368,7 @@ export function CheckoutAssinatura({
       } catch {}
       if (containerRef.current) containerRef.current.innerHTML = '';
     };
-  }, [clientSecret, tema]);
+  }, [clientSecret, tema, sessionIdAtual, consultarConfirmacao]);
 
   const anual = ciclo === 'ANUAL';
   const precoFinal = planoAtual
@@ -330,6 +419,226 @@ export function CheckoutAssinatura({
       </header>
 
       <main id="conteudo-principal" className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:py-8">
+        {verificandoPagamento && !resultado ? (
+          <Panel espaco="lg" className="mx-auto max-w-xl space-y-4 text-center">
+            <h1 className="text-lg font-semibold text-ink">Confirmando seu pagamento…</h1>
+            <p className="text-sm text-ink-muted">
+              Aguarde um instante enquanto validamos a transação junto à Stripe.
+            </p>
+            <Skeleton linhas={3} />
+          </Panel>
+        ) : resultado ? (
+          <Panel espaco="lg" className="mx-auto max-w-xl space-y-6">
+            {resultado.status === 'PAGO' && (
+              <>
+                <div className="flex flex-col items-center gap-3 text-center">
+                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-success/15 text-success">
+                    <CheckCircle2 size={32} aria-hidden="true" />
+                  </span>
+                  <div className="space-y-1">
+                    <h1 className="text-xl font-semibold text-ink">Assinatura ativada!</h1>
+                    <p className="text-sm text-ink-muted">
+                      Pagamento confirmado com sucesso. Todos os recursos do plano{' '}
+                      <strong className="text-ink">{resultado.plano_nome}</strong> já estão liberados.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2 rounded-xl bg-muted/50 p-4 text-sm">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-ink-muted">Plano</span>
+                    <span className="font-semibold text-ink">
+                      {resultado.plano_nome} ({resultado.ciclo === 'ANUAL' ? 'Anual' : 'Mensal'})
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-ink-muted">Forma de pagamento</span>
+                    <span className="font-medium text-ink">
+                      {ROTULO_FORMA[resultado.forma_pagamento] || resultado.forma_pagamento}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-ink-muted">Valor pago</span>
+                    <span className="font-mono font-semibold tabular-nums text-ink">
+                      {formatBRL(resultado.valor)}
+                    </span>
+                  </div>
+                  {resultado.fim && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-ink-muted">Acesso garantido até</span>
+                      <span className="font-medium text-ink">{formatData(resultado.fim)}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <Button variante="secundario" onClick={aoVoltar}>
+                    Ver meu plano
+                  </Button>
+                  <Button onClick={aoIrPainel || aoVoltar}>Ir para o painel</Button>
+                </div>
+              </>
+            )}
+
+            {resultado.status === 'AGUARDANDO_BOLETO' && (
+              <>
+                <div className="flex flex-col items-center gap-3 text-center">
+                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-brand/15 text-brand-ink">
+                    <FileText size={30} aria-hidden="true" />
+                  </span>
+                  <div className="space-y-1">
+                    <h1 className="text-xl font-semibold text-ink">Boleto gerado</h1>
+                    <p className="text-sm text-ink-muted">
+                      Plano <strong className="text-ink">{resultado.plano_nome}</strong> ·{' '}
+                      <span className="font-mono font-semibold tabular-nums text-ink">
+                        {formatBRL(resultado.valor)}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                {resultado.boleto?.linha_digitavel && (
+                  <div className="space-y-2 rounded-xl bg-muted/50 p-4">
+                    <span className="text-xs font-medium text-ink-muted">Código de barras</span>
+                    <p className="break-all font-mono text-sm font-semibold text-ink">
+                      {resultado.boleto.linha_digitavel}
+                    </p>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <Button
+                        variante="secundario"
+                        tamanho="sm"
+                        icone={copiado ? Check : Copy}
+                        onClick={() => copiarTexto(resultado.boleto?.linha_digitavel || '')}
+                      >
+                        {copiado ? 'Código copiado!' : 'Copiar código de barras'}
+                      </Button>
+                      {(resultado.boleto.pdf_url || resultado.boleto.hosted_url) && (
+                        <a
+                          href={resultado.boleto.pdf_url || resultado.boleto.hosted_url || '#'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={classesBotao('secundario', 'sm')}
+                        >
+                          Baixar PDF do boleto
+                          <ExternalLink size={14} aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-3 rounded-xl bg-warning/15 p-4 text-sm text-ink">
+                  <p>
+                    Pagamentos com boletos podem levar até <strong>2 dias úteis</strong> para serem confirmados. Para agilizar a liberação do serviço, entre em contato com o nosso suporte com a imagem do comprovante bancário.
+                  </p>
+                  <a
+                    href={linkWhatsApp(
+                      WHATSAPP_SUPORTE,
+                      `Olá! Acabei de gerar e pagar o boleto do plano ${resultado.plano_nome} da oficina ${empresa?.nome_fantasia || ''}. Segue o comprovante para agilizar a liberação.`
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={classesBotao('primario', 'sm')}
+                  >
+                    <MessageCircle size={16} aria-hidden="true" />
+                    Enviar comprovante no WhatsApp
+                  </a>
+                </div>
+
+                <div className="flex justify-end">
+                  <Button variante="secundario" onClick={aoVoltar}>
+                    Voltar para Plano e assinatura
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {resultado.status === 'AGUARDANDO_PIX' && (
+              <>
+                <div className="flex flex-col items-center gap-3 text-center">
+                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-brand/15 text-brand-ink">
+                    <QrCode size={30} aria-hidden="true" />
+                  </span>
+                  <div className="space-y-1">
+                    <h1 className="text-xl font-semibold text-ink">Pague com Pix</h1>
+                    <p className="text-sm text-ink-muted">
+                      Escaneie o QR Code ou copie o código abaixo. A tela atualiza automaticamente assim que o banco confirmar.
+                    </p>
+                  </div>
+                </div>
+
+                {resultado.pix?.qr_code_url && (
+                  <div className="flex justify-center">
+                    <div className="rounded-xl bg-on-solid p-3">
+                      <img
+                        src={resultado.pix.qr_code_url}
+                        alt="QR Code Pix para pagamento do plano"
+                        className="h-52 w-52 object-contain"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {resultado.pix?.copia_cola && (
+                  <div className="space-y-2 rounded-xl bg-muted/50 p-4">
+                    <span className="text-xs font-medium text-ink-muted">Pix Copia e Cola</span>
+                    <p className="break-all font-mono text-xs text-ink">{resultado.pix.copia_cola}</p>
+                    <Button
+                      tamanho="sm"
+                      icone={copiado ? Check : Copy}
+                      onClick={() => copiarTexto(resultado.pix?.copia_cola || '')}
+                    >
+                      {copiado ? 'Código Pix copiado!' : 'Copiar código Pix'}
+                    </Button>
+                  </div>
+                )}
+
+                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+                  <Button variante="secundario" onClick={aoVoltar}>
+                    Voltar para Plano e assinatura
+                  </Button>
+                  {sessionIdAtual && (
+                    <Button
+                      variante="secundario"
+                      icone={RefreshCw}
+                      carregando={verificandoPagamento}
+                      onClick={() => void consultarConfirmacao(sessionIdAtual)}
+                    >
+                      Já paguei, verificar agora
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
+
+            {resultado.status === 'PENDENTE' && (
+              <>
+                <div className="space-y-2 text-center">
+                  <h1 className="text-xl font-semibold text-ink">Pagamento em processamento</h1>
+                  <p className="text-sm text-ink-muted">
+                    Ainda estamos aguardando a confirmação do banco. Assim que aprovado, o plano{' '}
+                    <strong className="text-ink">{resultado.plano_nome}</strong> será ativado automaticamente.
+                  </p>
+                </div>
+                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <Button variante="secundario" onClick={aoVoltar}>
+                    Ver meu plano
+                  </Button>
+                  {sessionIdAtual && (
+                    <Button
+                      icone={RefreshCw}
+                      carregando={verificandoPagamento}
+                      onClick={() => void consultarConfirmacao(sessionIdAtual)}
+                    >
+                      Verificar novamente
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
+          </Panel>
+        ) : (
+        <>
         <PageHeader
           titulo={planoAtual ? `Assinar plano ${planoAtual.nome}` : 'Assinar plano'}
           abaixo="Escolha a modalidade de pagamento e finalize com criptografia de ponta a ponta via Stripe."
@@ -680,6 +989,8 @@ export function CheckoutAssinatura({
             </Button>
           </Panel>
         </div>
+        </>
+        )}
       </main>
     </div>
   );

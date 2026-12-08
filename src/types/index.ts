@@ -616,6 +616,29 @@ export interface AssinaturaDetalhadaResponse {
   pagamentos: AssinaturaPagamento[];
 }
 
+export interface ConfirmarSessaoCheckoutResponse {
+  status: 'PAGO' | 'AGUARDANDO_BOLETO' | 'AGUARDANDO_PIX' | 'PENDENTE';
+  ja_confirmado?: boolean;
+  plano_nome: string;
+  ciclo: CicloAssinatura;
+  valor: number;
+  forma_pagamento: string;
+  fim?: string | null;
+  boleto?: {
+    linha_digitavel?: string | null;
+    pdf_url?: string | null;
+    hosted_url?: string | null;
+    expira_em?: number | null;
+  } | null;
+  pix?: {
+    copia_cola?: string | null;
+    qr_code_url?: string | null;
+    hosted_url?: string | null;
+    expira_em?: number | null;
+  } | null;
+  detalhes: AssinaturaDetalhadaResponse;
+}
+
 export interface CancelarAssinaturaPayload {
   motivo_principal: string;
   submotivo?: string;

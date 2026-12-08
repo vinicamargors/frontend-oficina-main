@@ -169,4 +169,20 @@ test.describe('módulo de assinaturas, planos e cobrança', () => {
     expect((await reqPatch).postDataJSON().dias_cortesia).toBe(15);
     exigirRedeCompleta(page);
   });
+
+  test('retorno do checkout exibe tela de sucesso (cartão) e tela de boleto com aviso de 2 dias úteis e WhatsApp', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    await simularBackend(page, 'cheio');
+    await entrarComo(page, 'DONO', tema);
+
+    await page.goto('/?tab=checkout&checkout=sucesso&session_id=cs_test_pago_1');
+    await expect(page.getByRole('heading', { level: 1, name: 'Assinatura ativada!' })).toBeVisible();
+    await expect(page.getByText(/Cartão de crédito/)).toBeVisible();
+
+    await page.goto('/?tab=checkout&checkout=sucesso&session_id=cs_test_boleto_1');
+    await expect(page.getByRole('heading', { level: 1, name: 'Boleto gerado' })).toBeVisible();
+    await expect(page.getByText(/2 dias úteis/)).toBeVisible();
+    await expect(page.getByRole('link', { name: /Enviar comprovante no WhatsApp/ })).toHaveAttribute('href', /wa\.me/);
+    exigirRedeCompleta(page);
+  });
 });
