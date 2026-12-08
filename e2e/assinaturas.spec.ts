@@ -52,6 +52,16 @@ test.describe('módulo de assinaturas, planos e cobrança', () => {
     const resumo = page.getByRole('complementary', { name: 'Resumo do plano' });
     await expect(resumo.getByText(/1\.299,90/).first()).toBeVisible();
 
+    const reqPix = page.waitForRequest(
+      (r) => r.method() === 'POST' && r.url().includes(`/assinaturas/${EMPRESA_ID}/checkout`)
+    );
+    await page.getByRole('button', { name: /Pix na hora/ }).click();
+    expect((await reqPix).postDataJSON()).toEqual({
+      plano_slug: 'pro',
+      ciclo: 'ANUAL',
+      forma_pagamento: 'PIX',
+    });
+
     await page.getByRole('button', { name: 'Voltar' }).click();
     await expect(page.getByRole('heading', { name: 'Dados da oficina' })).toBeVisible();
     exigirRedeCompleta(page);
