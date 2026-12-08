@@ -276,6 +276,11 @@ function AppShell() {
       url.searchParams.delete('plano');
       url.searchParams.delete('ciclo');
     }
+    if (guia && nextTab === 'oficina') {
+      url.searchParams.set('secao', guia);
+    } else {
+      url.searchParams.delete('secao');
+    }
     if (guia && nextTab === 'ajuda') url.searchParams.set('guia', guia);
     url.searchParams.set('tab', nextTab);
     if (status) {
@@ -483,6 +488,7 @@ function AppShell() {
       url.searchParams.delete('osId');
       url.searchParams.delete('critico');
       url.searchParams.delete('guia');
+      url.searchParams.delete('secao');
       if (oficinaSuja.current) window.history.replaceState({}, '', url.toString());
       else window.history.pushState({}, '', url.toString());
       setActiveTab('checkout');
@@ -496,7 +502,7 @@ function AppShell() {
         empresa={empresaAtual || null}
         planoInicial={checkoutPlano}
         cicloInicial={checkoutCiclo}
-        aoVoltar={() => handleNavigateTab('oficina')}
+        aoVoltar={() => handleNavigateTab('oficina', undefined, undefined, false, 'plano')}
       />
     );
   }

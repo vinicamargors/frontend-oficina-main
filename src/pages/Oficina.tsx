@@ -1,9 +1,19 @@
 import React, { useState, useEffect, useCallback, useId, useRef, type ReactNode } from 'react';
 import { api, COR_PRIMARIA_PADRAO, COR_SECUNDARIA_PADRAO } from '../api/client';
-import { AlertTriangle, CheckCircle2, ExternalLink, FileSearch, RefreshCw } from 'lucide-react';
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  CreditCard,
+  ExternalLink,
+  FileSearch,
+  MapPin,
+  Percent,
+  RefreshCw,
+} from 'lucide-react';
 import { useTourDaPagina } from '../tour/useTourDaPagina';
 import { TOUR_OFICINA } from '../tour/passos/oficina';
-import { Button, Field, PageHeader, Panel } from '../components/ui';
+import { Button, Field, PageHeader, Panel, Tabs, type TabItem } from '../components/ui';
 import { FolhaAuditoria } from '../components/FolhaAuditoria';
 import { PlanoAssinaturaSecao } from '../components/PlanoAssinaturaSecao';
 import { AssinaturaDetalhadaResponse, CicloAssinatura } from '../types';
@@ -15,6 +25,21 @@ interface OficinaProps {
   somentePlano?: boolean;
   onAtualizarAssinatura?: (dados: AssinaturaDetalhadaResponse) => void;
   onAbrirCheckout?: (planoSlug: string, ciclo: CicloAssinatura) => void;
+}
+
+type AbaOficina = 'cadastro' | 'operacao' | 'folha' | 'plano';
+
+const ABAS_OFICINA: TabItem[] = [
+  { id: 'cadastro', rotulo: 'Cadastro', icone: Building2 },
+  { id: 'operacao', rotulo: 'Operação e PIX', icone: MapPin },
+  { id: 'folha', rotulo: 'Folha e comissões', icone: Percent },
+  { id: 'plano', rotulo: 'Plano e assinatura', icone: CreditCard },
+];
+
+function lerAbaInicial(): AbaOficina {
+  const s = new URLSearchParams(window.location.search).get('secao');
+  if (s === 'cadastro' || s === 'operacao' || s === 'folha' || s === 'plano') return s;
+  return 'cadastro';
 }
 
 // Cada seção: título e uma linha de apoio à esquerda, campos à direita (empilhados no celular).
@@ -82,6 +107,7 @@ export function Oficina({
   const [salvando, setSalvando] = useState(false);
   const [cepAutocompleteMsg, setCepAutocompleteMsg] = useState<string | null>(null);
   const [auditoriaAberta, setAuditoriaAberta] = useState(false);
+  const [abaAtiva, setAbaAtiva] = useState<AbaOficina>(lerAbaInicial);
   const [sucessoMsg, setSucessoMsg] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   // Erro de carga guardado com a oficina a que se refere (o de uma oficina não aparece na outra)
@@ -350,16 +376,23 @@ export function Oficina({
   const handleSalvar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!jaCarregou) return;
+    if (!nomeFantasia.trim()) {
+      setErro('Informe o nome fantasia da oficina.');
+      setAbaAtiva('cadastro');
+      return;
+    }
     const docDigitos = cnpj.replace(/\D/g, '');
     if (docDigitos.length !== 11 && docDigitos.length !== 14) {
       setErro('Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para emissão de cobrança.');
-      cnpjRef.current?.focus();
+      setAbaAtiva('cadastro');
+      setTimeout(() => cnpjRef.current?.focus(), 0);
       return;
     }
     const cepDigitos = cep.replace(/\D/g, '');
     if (cepDigitos.length !== 8) {
       setErro('Informe o CEP da oficina com 8 dígitos (obrigatório para identificar a cidade no PIX e o ponto por GPS).');
-      cepRef.current?.focus();
+      setAbaAtiva('cadastro');
+      setTimeout(() => cepRef.current?.focus(), 0);
       return;
     }
 
@@ -480,6 +513,16 @@ export function Oficina({
       />
       <PageHeader titulo="Dados da oficina" acoes={acoesCabecalho} />
 
+      <div className="max-w-full">
+        <Tabs
+          itens={ABAS_OFICINA}
+          ativo={abaAtiva}
+          aoMudar={(id) => setAbaAtiva(id as AbaOficina)}
+          rotuloGrupo="Seções da oficina"
+          idPainel="painel-oficina"
+        />
+      </div>
+
       {erroCarga && (
         <p role="alert" className="mb-4 flex items-start gap-2 rounded-xl bg-danger/15 px-4 py-3 text-sm font-medium text-danger">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -487,8 +530,10 @@ export function Oficina({
         </p>
       )}
 
-      <form onSubmit={handleSalvar} className="space-y-4">
-        <Secao tour="oficina-identificacao" titulo="Identificação" apoio="Nome, documentos e contatos da oficina." carregando={mostrarEsqueleto} campos={8}>
+      <div id="painel-oficina" role="tabpanel" aria-labelledby={`aba-${abaAtiva}`} className="space-y-6">
+        <form noValidate onSubmit={handleSalvar} className="space-y-4">
+          <div className={abaAtiva === 'cadastro' ? 'space-y-4' : 'hidden'}>
+            <Secao tour="oficina-identificacao" titulo="Identificação" apoio="Nome, documentos e contatos da oficina." carregando={mostrarEsqueleto} campos={8}>
           <div className="sm:col-span-2">
             <Field rotulo="Nome fantasia *">
               <input type="text" required maxLength={150} value={nomeFantasia} onChange={(e) => setNomeFantasia(e.target.value)} />
@@ -594,7 +639,10 @@ export function Oficina({
           </div>
         </Secao>
 
-        <Secao tour="oficina-pix" titulo="Pagamento (PIX)" apoio="Como o cliente paga a ordem de serviço." carregando={mostrarEsqueleto} campos={1}>
+          </div>
+
+          <div className={abaAtiva === 'operacao' ? 'space-y-4' : 'hidden'}>
+            <Secao tour="oficina-pix" titulo="Pagamento (PIX)" apoio="Como o cliente paga a ordem de serviço." carregando={mostrarEsqueleto} campos={1}>
           <div className="sm:col-span-2">
             <Field rotulo="Chave PIX" dica="Aparece nas ordens de serviço impressas. Pode ser CNPJ, e-mail, celular ou chave aleatória.">
               <input type="text" maxLength={100} value={chavePix} onChange={(e) => setChavePix(e.target.value)} placeholder="CNPJ, e-mail, celular ou chave aleatória" />
@@ -681,7 +729,10 @@ export function Oficina({
           </div>
         </Secao>
 
-        <Secao tour="oficina-folha" titulo="Folha e comissões" apoio="Regras padrão, usadas quando o colaborador não tem uma taxa própria." carregando={mostrarEsqueleto} campos={6}>
+          </div>
+
+          <div className={abaAtiva === 'folha' ? 'space-y-4' : 'hidden'}>
+            <Secao tour="oficina-folha" titulo="Folha e comissões" apoio="Regras padrão, usadas quando o colaborador não tem uma taxa própria." carregando={mostrarEsqueleto} campos={6}>
           <Field rotulo="Dia de pagamento da folha" dica="Ex.: dia 5 do mês seguinte">
             <input
               type="number"
@@ -745,8 +796,10 @@ export function Oficina({
           </label>
         </Secao>
 
-        {/* BARRA DE SALVAR: flutua sobre o conteúdo quando há alterações pendentes/feedback; fica discreta no fim quando limpo */}
-        {!mostrarEsqueleto && (
+          </div>
+
+          {/* BARRA DE SALVAR: visível nas abas de edição ou quando houver alterações pendentes */}
+          {!mostrarEsqueleto && (abaAtiva !== 'plano' || barraFlutuante) && (
           <div
             className={
               barraFlutuante
@@ -805,14 +858,18 @@ export function Oficina({
             )}
           </div>
         )}
-      </form>
-      <PlanoAssinaturaSecao
-        empresaId={empresaId}
-        nomeOficina={nomeFantasia}
-        cnpjAtual={cnpj}
-        aoAtualizarResumo={onAtualizarAssinatura}
-        aoAbrirCheckout={onAbrirCheckout}
-      />
+        </form>
+
+        {abaAtiva === 'plano' && (
+          <PlanoAssinaturaSecao
+            empresaId={empresaId}
+            nomeOficina={nomeFantasia}
+            cnpjAtual={cnpj}
+            aoAtualizarResumo={onAtualizarAssinatura}
+            aoAbrirCheckout={onAbrirCheckout}
+          />
+        )}
+      </div>
     </div>
   );
 }

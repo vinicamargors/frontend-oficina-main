@@ -16,6 +16,7 @@ test.describe('módulo de assinaturas, planos e cobrança', () => {
     await entrarComo(page, 'DONO', tema);
     await abrirTela(page, 'oficina');
 
+    await page.getByRole('tab', { name: 'Plano e assinatura' }).click();
     const secao = page.getByRole('region', { name: 'Plano e assinatura' });
     await expect(secao).toBeVisible();
     await expect(secao.getByText('Plano Básico')).toBeVisible();
@@ -55,7 +56,7 @@ test.describe('módulo de assinaturas, planos e cobrança', () => {
     const reqPix = page.waitForRequest(
       (r) => r.method() === 'POST' && r.url().includes(`/assinaturas/${EMPRESA_ID}/checkout`)
     );
-    await page.getByRole('button', { name: /Pix na hora/ }).click();
+    await page.getByRole('tab', { name: /Pix na hora/ }).click();
     expect((await reqPix).postDataJSON()).toEqual({
       plano_slug: 'pro',
       ciclo: 'ANUAL',
@@ -64,6 +65,7 @@ test.describe('módulo de assinaturas, planos e cobrança', () => {
 
     await page.getByRole('button', { name: 'Voltar' }).click();
     await expect(page.getByRole('heading', { name: 'Dados da oficina' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Plano e assinatura' })).toHaveAttribute('aria-selected', 'true');
     exigirRedeCompleta(page);
   });
 
@@ -72,6 +74,7 @@ test.describe('módulo de assinaturas, planos e cobrança', () => {
     await simularBackend(page, 'cheio');
     await entrarComo(page, 'DONO', tema);
     await abrirTela(page, 'oficina');
+    await page.getByRole('tab', { name: 'Plano e assinatura' }).click();
 
     await page.getByRole('button', { name: 'Cancelar assinatura' }).click();
     const dlg = page.getByRole('dialog', { name: /Cancelar assinatura/ });

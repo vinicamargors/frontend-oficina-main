@@ -4,14 +4,11 @@ import {
   ArrowLeft,
   Building2,
   Check,
-  CheckCircle2,
   CreditCard,
   ExternalLink,
   Lock,
   QrCode,
-  Receipt,
   ShieldCheck,
-  Zap,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { formatBRL } from '../lib/format';
@@ -23,7 +20,18 @@ import {
   FormaCheckoutAssinatura,
   PlanoCatalogo,
 } from '../types';
-import { Logo, ThemeToggle } from '../components/ui';
+import {
+  Badge,
+  Button,
+  Logo,
+  PageHeader,
+  Panel,
+  Skeleton,
+  Tabs,
+  ThemeToggle,
+  classesBotao,
+  type TabItem,
+} from '../components/ui';
 
 /* codemod:ignore-start */
 function obterStripeAppearance(tema: Tema) {
@@ -91,6 +99,16 @@ interface StripeWindow extends Window {
   };
 }
 
+const ABAS_MODALIDADE: TabItem[] = [
+  { id: 'CARTAO', rotulo: 'Assinatura (Cartão / Boleto)', icone: CreditCard },
+  { id: 'PIX', rotulo: 'Pix na hora (à vista)', icone: QrCode },
+];
+
+const ABAS_CICLO: TabItem[] = [
+  { id: 'MENSAL', rotulo: 'Mensal' },
+  { id: 'ANUAL', rotulo: 'Anual (2 meses grátis)' },
+];
+
 const ETIQUETA_RECURSO: Array<[string, string]> = [
   ['ponto_gps', 'Ponto por GPS e escalas da equipe'],
   ['bi_financeiro', 'Caixa, DRE e inteligência financeira'],
@@ -149,7 +167,6 @@ export function CheckoutAssinatura({
   const planos: PlanoCatalogo[] = detalhes?.planos_disponiveis || [];
   const planoAtual = planos.find((p) => p.slug === planoSlug) || planos[0] || null;
 
-  // Atualiza URL sem empurrar histórico a cada troca de ciclo/plano
   useEffect(() => {
     if (!planoAtual) return;
     const url = new URL(window.location.href);
@@ -159,7 +176,6 @@ export function CheckoutAssinatura({
     window.history.replaceState({}, '', url.toString());
   }, [planoAtual?.slug, ciclo]);
 
-  // Cria nova Checkout Session sempre que plano, ciclo ou modalidade mudar
   useEffect(() => {
     if (carregandoDados || !planoAtual) return;
     let cancelado = false;
@@ -198,7 +214,6 @@ export function CheckoutAssinatura({
     };
   }, [empresaId, planoAtual?.slug, ciclo, formaPagamento, carregandoDados]);
 
-  // Monta o Embedded Form da Stripe seguindo o tema claro/escuro atual do usuário
   useEffect(() => {
     if (!clientSecret || !containerRef.current) return;
 
@@ -276,324 +291,201 @@ export function CheckoutAssinatura({
   const modoPix = formaPagamento === 'PIX';
 
   return (
-    <div className="min-h-dvh bg-canvas text-ink antialiased">
-      {/* CABEÇALHO DEDICADO DE CHECKOUT (SEM MENU LATERAL) */}
-      <header className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <div className="min-h-dvh w-full bg-canvas text-ink">
+      {/* BARRA SUPERIOR PADRONIZADA (SEM MENU LATERAL) */}
+      <header className="sticky top-0 z-20 bg-canvas/95 backdrop-blur-sm border-b border-line">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={aoVoltar}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-muted hover:text-ink"
-            >
-              <ArrowLeft size={16} aria-hidden="true" />
+            <Button variante="fantasma" tamanho="sm" icone={ArrowLeft} onClick={aoVoltar}>
               Voltar
-            </button>
+            </Button>
             <span className="h-5 w-px bg-line" aria-hidden="true" />
-            <Logo tamanho={28} />
+            <Logo tamanho={26} />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <ThemeToggle />
-            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-3 py-1.5 text-xs font-semibold text-success">
-              <Lock size={13} aria-hidden="true" />
-              Ambiente 100% seguro
-            </span>
+            <Badge tom="sucesso" className="hidden sm:inline-flex">
+              <Lock size={12} aria-hidden="true" />
+              Ambiente seguro
+            </Badge>
             <a
               href="https://stripe.com/br"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-info/30 bg-info/10 px-3 py-1.5 text-xs font-semibold text-info transition-opacity hover:opacity-85"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-info/15 px-3 py-1 text-xs font-medium text-info transition-opacity hover:opacity-85"
             >
-              <ShieldCheck size={14} aria-hidden="true" />
+              <ShieldCheck size={13} aria-hidden="true" />
               Pagamento seguro Stripe
               <ExternalLink size={12} aria-hidden="true" />
             </a>
           </div>
         </div>
-
-        {/* BARRA DE ETAPAS */}
-        <div className="border-t border-line bg-muted/50">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 overflow-x-auto px-4 py-2 text-xs sm:px-6">
-            <div className="flex items-center gap-2 font-medium text-success whitespace-nowrap">
-              <CheckCircle2 size={14} aria-hidden="true" />
-              <span>1. Plano e titular conferidos</span>
-            </div>
-            <span className="h-px flex-1 min-w-4 bg-line" aria-hidden="true" />
-            <div className="flex items-center gap-2 font-semibold text-ink whitespace-nowrap">
-              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[11px] font-bold text-on-brand">
-                2
-              </span>
-              <span>Pagamento seguro</span>
-            </div>
-            <span className="h-px flex-1 min-w-4 bg-line" aria-hidden="true" />
-            <div className="flex items-center gap-1.5 text-ink-muted whitespace-nowrap">
-              <Zap size={13} aria-hidden="true" />
-              <span>3. Liberação automática</span>
-            </div>
-          </div>
-        </div>
       </header>
 
-      {/* CORPO EM 2 COLUNAS: PAGAMENTO À ESQUERDA + RESUMO DO PLANO À DIREITA */}
-      <main id="conteudo-principal" className="mx-auto grid max-w-6xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:items-start">
-        {/* COLUNA ESQUERDA: MODALIDADE + STRIPE EMBEDDED FORM */}
-        <section
-          aria-label="Pagamento seguro via Stripe"
-          className="rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-7 lg:col-span-7"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-brand-ink">
-                <Lock size={12} aria-hidden="true" />
-                Checkout verificado
-              </span>
-              <h1 className="mt-0.5 text-xl font-bold tracking-tight text-ink">
-                1. Forma de pagamento
-              </h1>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5" aria-label="Bandeiras e métodos aceitos">
-              {['PIX', 'VISA', 'MASTERCARD', 'ELO', 'BOLETO', 'LINK'].map((b) => (
-                <span
-                  key={b}
-                  className="rounded-md border border-line bg-muted px-2 py-1 text-[10px] font-bold tracking-wide text-ink-muted"
-                >
-                  {b}
-                </span>
-              ))}
-            </div>
-          </div>
+      <main id="conteudo-principal" className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:py-8">
+        <PageHeader
+          titulo={planoAtual ? `Assinar plano ${planoAtual.nome}` : 'Assinar plano'}
+          abaixo="Escolha a modalidade de pagamento e finalize com criptografia de ponta a ponta via Stripe."
+        />
 
-          {/* SELETOR DE MODALIDADE: ASSINATURA RECORRENTE VS PIX À VISTA */}
-          <div
-            className="mt-5 grid gap-3 sm:grid-cols-2"
-            role="group"
-            aria-label="Modalidade de cobrança na Stripe"
+        <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+          {/* COLUNA ESQUERDA: PAGAMENTO STRIPE */}
+          <Panel
+            as="section"
+            aria-label="Pagamento seguro via Stripe"
+            espaco="lg"
+            className="space-y-5 lg:col-span-7"
           >
-            <button
-              type="button"
-              onClick={() => setFormaPagamento('CARTAO')}
-              aria-pressed={!modoPix}
-              className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all ${
-                !modoPix
-                  ? 'border-brand bg-brand/10 shadow-sm'
-                  : 'border-line bg-canvas/50 hover:border-line-strong'
-              }`}
-            >
-              <span
-                className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
-                  !modoPix ? 'bg-brand text-on-brand' : 'bg-muted text-ink-muted'
-                }`}
-              >
-                <CreditCard size={18} aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-sm font-bold text-ink">Assinatura automática</span>
-                </div>
-                <p className="mt-0.5 text-xs text-ink-muted">
-                  Cartão, Link ou Boleto com renovação automática.
-                </p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setFormaPagamento('PIX')}
-              aria-pressed={modoPix}
-              className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all ${
-                modoPix
-                  ? 'border-brand bg-brand/10 shadow-sm'
-                  : 'border-line bg-canvas/50 hover:border-line-strong'
-              }`}
-            >
-              <span
-                className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
-                  modoPix ? 'bg-brand text-on-brand' : 'bg-muted text-ink-muted'
-                }`}
-              >
-                <QrCode size={18} aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-sm font-bold text-ink">Pix na hora (à vista)</span>
-                  <span className="rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-bold text-success">
-                    Libera Pix
-                  </span>
-                </div>
-                <p className="mt-0.5 text-xs text-ink-muted">
-                  Pague este ciclo com Pix, Cartão ou Boleto sem débito automático.
-                </p>
-              </div>
-            </button>
-          </div>
-
-          {/* MOLDURA DO FORMULÁRIO OFICIAL DA STRIPE */}
-          <div className="mt-5 rounded-2xl border border-line bg-sunken/70 p-4 sm:p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3 text-xs text-ink-muted">
-              <span className="flex items-center gap-2">
-                <ShieldCheck size={15} className="text-info shrink-0" aria-hidden="true" />
-                <span>
-                  <strong className="text-ink">Checkout criptografado Stripe</strong> ·{' '}
-                  {modoPix ? 'Pix, Cartão ou Boleto à vista' : 'Assinatura recorrente'}
-                </span>
-              </span>
-              <a
-                href="https://stripe.com/br/payments/checkout"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-info hover:underline"
-              >
-                Sobre a Stripe ↗
-              </a>
+            <div className="space-y-1">
+              <h2 className="text-base font-semibold text-ink">1. Forma de pagamento</h2>
+              <p className="text-sm text-ink-muted">
+                {modoPix
+                  ? 'Pague este ciclo à vista com Pix, Cartão ou Boleto sem cobrança automática.'
+                  : 'Renovação automática no Cartão de crédito, Link ou Boleto. Cancele quando quiser.'}
+              </p>
             </div>
 
-            {erro && (
-              <div
-                role="alert"
-                className="mb-4 flex items-start gap-2.5 rounded-xl border border-danger/40 bg-danger/15 px-4 py-3 text-sm font-medium text-danger"
-              >
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{erro}</span>
-              </div>
-            )}
+            <Tabs
+              itens={ABAS_MODALIDADE}
+              ativo={formaPagamento}
+              aoMudar={(id) => setFormaPagamento(id as FormaCheckoutAssinatura)}
+              rotuloGrupo="Modalidade de cobrança na Stripe"
+              idPainel="painel-stripe-checkout"
+              quebrar
+            />
 
-            {(carregandoDados || carregandoSessao) && !erro && (
-              <div className="space-y-3 py-6" role="status">
-                <div className="h-11 w-full animate-pulse rounded-xl bg-muted" />
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="h-11 animate-pulse rounded-xl bg-muted" />
-                  <div className="h-11 animate-pulse rounded-xl bg-muted" />
-                </div>
-                <div className="h-12 w-full animate-pulse rounded-xl bg-muted" />
-                <p className="text-center text-xs text-ink-muted">
-                  Conectando ao ambiente seguro da Stripe…
-                </p>
-              </div>
-            )}
-
-            <div id="checkout-form" ref={containerRef} className={carregandoSessao ? 'hidden' : 'min-h-[240px]'} />
-
-            {checkoutUrlFallback && !clientSecret && (
-              <div className="py-4 text-center">
+            <div
+              id="painel-stripe-checkout"
+              role="tabpanel"
+              className="rounded-xl bg-muted/50 p-4 sm:p-5 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3 text-xs text-ink-muted">
+                <span>
+                  Processado com segurança pela <strong className="text-ink">Stripe</strong>
+                </span>
                 <a
-                  href={checkoutUrlFallback}
+                  href="https://stripe.com/br/payments/checkout"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-on-brand hover:bg-brand-hover"
+                  className="font-medium text-info hover:underline"
                 >
-                  Continuar pagamento na Stripe
-                  <ExternalLink size={15} aria-hidden="true" />
+                  Sobre a Stripe ↗
                 </a>
               </div>
-            )}
-          </div>
 
-          {/* SELOS DE CONFIANÇA */}
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            <div className="flex items-start gap-2.5 rounded-xl border border-line bg-muted/40 p-3 text-xs text-ink-muted">
-              <Lock size={16} className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
-              <div>
-                <strong className="block text-ink">TLS 256-bit</strong>
-                Conexão criptografada ponta a ponta.
-              </div>
-            </div>
-            <div className="flex items-start gap-2.5 rounded-xl border border-line bg-muted/40 p-3 text-xs text-ink-muted">
-              <ShieldCheck size={16} className="mt-0.5 shrink-0 text-info" aria-hidden="true" />
-              <div>
-                <strong className="block text-ink">PCI-DSS Nível 1</strong>
-                Seus dados ficam protegidos na Stripe.
-              </div>
-            </div>
-            <div className="flex items-start gap-2.5 rounded-xl border border-line bg-muted/40 p-3 text-xs text-ink-muted">
-              <Check size={16} className="mt-0.5 shrink-0 text-brand-ink" aria-hidden="true" />
-              <div>
-                <strong className="block text-ink">Sem fidelidade</strong>
-                Cancele ou mude de plano quando quiser.
-              </div>
-            </div>
-          </div>
+              {erro && (
+                <p role="alert" className="flex items-start gap-2 rounded-xl bg-danger/15 px-4 py-3 text-sm font-medium text-danger">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{erro}</span>
+                </p>
+              )}
 
-          {/* RODAPÉ POWERED BY STRIPE */}
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-line pt-4 text-xs text-ink-muted">
-            <a
-              href="https://stripe.com/br"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Powered by Stripe"
-              className="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 font-semibold text-ink-muted transition-colors hover:bg-muted hover:text-ink"
-            >
-              <span>Powered by</span>
-              <svg width="48" height="20" viewBox="0 0 60 25" fill="currentColor" aria-hidden="true">
-                <path d="M59.64 14.28h-8.06c.19 1.93 1.6 2.55 3.2 2.55 1.64 0 2.96-.37 4.05-.95v3.32a8.33 8.33 0 0 1-4.56 1.1c-4.01 0-6.83-2.5-6.83-7.48 0-4.19 2.39-7.52 6.3-7.52 3.92 0 5.96 3.28 5.96 7.5 0 .4-.04 1.26-.06 1.48zm-5.92-5.62c-1.03 0-2.17.73-2.17 2.58h4.25c0-1.85-1.07-2.58-2.08-2.58zM40.95 20.3c-1.44 0-2.32-.6-2.9-1.04l-.02 4.63-4.12.87V5.57h3.76l.08 1.02a4.7 4.7 0 0 1 3.23-1.29c2.9 0 5.62 2.6 5.62 7.4 0 5.23-2.7 7.6-5.65 7.6zM40 8.95c-.95 0-1.54.34-1.97.81l.02 6.12c.4.44.98.78 1.95.78 1.52 0 2.54-1.65 2.54-3.87 0-2.15-1.04-3.84-2.54-3.84zM28.24 5.57h4.13v14.44h-4.13V5.57zm0-4.7L32.37 0v3.36l-4.13.88V.88zm-4.32 9.35v9.79H19.8V5.57h3.7l.12 1.22c1-1.77 3.07-1.41 3.62-1.22v3.79c-.52-.17-2.29-.43-3.32.86zm-8.55 4.72c0 2.43 2.6 1.68 3.12 1.46v3.36c-.55.3-1.54.54-2.89.54a4.15 4.15 0 0 1-4.27-4.24l.01-13.17 4.02-.86v3.54h3.14V9.1h-3.13v5.85zm-4.91.7c0 2.97-2.31 4.66-5.73 4.66a11.2 11.2 0 0 1-4.46-.93v-3.93c1.38.75 3.1 1.31 4.46 1.31.92 0 1.53-.24 1.53-1C6.26 13.77 0 14.51 0 9.95 0 7.04 2.28 5.3 5.62 5.3c1.36 0 2.72.2 4.09.75v3.88a9.23 9.23 0 0 0-4.1-1.06c-.86 0-1.44.25-1.44.9 0 1.85 6.29.97 6.29 5.88z" />
-              </svg>
-            </a>
-            <div className="flex items-center gap-4">
-              <a
-                href="https://stripe.com/br/legal/end-users"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-ink hover:underline"
-              >
-                Termos da Stripe
-              </a>
-              <a
-                href="https://stripe.com/br/privacy"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-ink hover:underline"
-              >
-                Privacidade
-              </a>
-            </div>
-          </div>
-        </section>
+              {(carregandoDados || carregandoSessao) && !erro && (
+                <div role="status" className="space-y-3 py-2">
+                  <Skeleton linhas={5} />
+                  <p className="text-xs text-ink-muted">Conectando ao ambiente seguro da Stripe…</p>
+                </div>
+              )}
 
-        {/* COLUNA DIREITA: RESUMO DO PEDIDO E PLANOS */}
-        <aside
-          aria-label="Resumo do plano"
-          className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card lg:sticky lg:top-28 lg:col-span-5"
-        >
-          {/* FAIXA SUPERIOR COM IDENTIDADE MECANIFY */}
-          <div className="border-b border-line bg-brand/15 px-5 py-4 sm:px-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-ink">
-                <Receipt size={14} aria-hidden="true" />
-                Resumo do pedido
-              </span>
-              {descontoAnual > 0 && (
-                <span className="rounded-full bg-success/15 px-2.5 py-0.5 text-[11px] font-bold text-success">
-                  Economize {formatBRL(descontoAnual)}
-                </span>
+              <div id="checkout-form" ref={containerRef} className={carregandoSessao ? 'hidden' : 'min-h-[240px]'} />
+
+              {checkoutUrlFallback && !clientSecret && (
+                <div className="pt-2 text-center">
+                  <a
+                    href={checkoutUrlFallback}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={classesBotao('primario')}
+                  >
+                    Continuar pagamento na Stripe
+                    <ExternalLink size={15} aria-hidden="true" />
+                  </a>
+                </div>
               )}
             </div>
-            {planoAtual && (
-              <div className="mt-2 flex items-baseline justify-between gap-3">
-                <h2 className="text-xl font-bold tracking-tight text-ink">Plano {planoAtual.nome}</h2>
-                <div className="text-right">
-                  <div className="font-mono text-2xl font-extrabold tabular-nums text-ink">
-                    {formatBRL(precoFinal)}
-                    <span className="text-xs font-normal text-ink-muted">/{anual ? 'ano' : 'mês'}</span>
+
+            {/* SELOS + RODAPÉ POWERED BY STRIPE */}
+            <div className="space-y-4 pt-1">
+              <div className="grid gap-3 sm:grid-cols-3 text-xs text-ink-muted">
+                <div className="flex items-start gap-2 rounded-xl bg-muted/40 p-3">
+                  <Lock size={15} className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
+                  <div>
+                    <strong className="block text-ink">TLS 256-bit</strong>
+                    Conexão criptografada.
                   </div>
-                  {anual && (
-                    <div className="text-xs font-medium text-ink-muted tabular-nums">
-                      Equivale a {formatBRL(equivalenteMensal)}/mês
-                    </div>
-                  )}
+                </div>
+                <div className="flex items-start gap-2 rounded-xl bg-muted/40 p-3">
+                  <ShieldCheck size={15} className="mt-0.5 shrink-0 text-info" aria-hidden="true" />
+                  <div>
+                    <strong className="block text-ink">PCI-DSS Nível 1</strong>
+                    Dados protegidos na Stripe.
+                  </div>
+                </div>
+                <div className="flex items-start gap-2 rounded-xl bg-muted/40 p-3">
+                  <Check size={15} className="mt-0.5 shrink-0 text-brand-ink" aria-hidden="true" />
+                  <div>
+                    <strong className="block text-ink">Sem fidelidade</strong>
+                    Cancele quando quiser.
+                  </div>
                 </div>
               </div>
-            )}
-          </div>
 
-          <div className="p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-xs text-ink-muted">
+                <a
+                  href="https://stripe.com/br"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Powered by Stripe"
+                  className="inline-flex items-center gap-2 rounded-lg px-2 py-1 font-semibold text-ink-muted transition-colors hover:bg-muted hover:text-ink"
+                >
+                  <span>Powered by</span>
+                  <svg width="48" height="20" viewBox="0 0 60 25" fill="currentColor" aria-hidden="true">
+                    <path d="M59.64 14.28h-8.06c.19 1.93 1.6 2.55 3.2 2.55 1.64 0 2.96-.37 4.05-.95v3.32a8.33 8.33 0 0 1-4.56 1.1c-4.01 0-6.83-2.5-6.83-7.48 0-4.19 2.39-7.52 6.3-7.52 3.92 0 5.96 3.28 5.96 7.5 0 .4-.04 1.26-.06 1.48zm-5.92-5.62c-1.03 0-2.17.73-2.17 2.58h4.25c0-1.85-1.07-2.58-2.08-2.58zM40.95 20.3c-1.44 0-2.32-.6-2.9-1.04l-.02 4.63-4.12.87V5.57h3.76l.08 1.02a4.7 4.7 0 0 1 3.23-1.29c2.9 0 5.62 2.6 5.62 7.4 0 5.23-2.7 7.6-5.65 7.6zM40 8.95c-.95 0-1.54.34-1.97.81l.02 6.12c.4.44.98.78 1.95.78 1.52 0 2.54-1.65 2.54-3.87 0-2.15-1.04-3.84-2.54-3.84zM28.24 5.57h4.13v14.44h-4.13V5.57zm0-4.7L32.37 0v3.36l-4.13.88V.88zm-4.32 9.35v9.79H19.8V5.57h3.7l.12 1.22c1-1.77 3.07-1.41 3.62-1.22v3.79c-.52-.17-2.29-.43-3.32.86zm-8.55 4.72c0 2.43 2.6 1.68 3.12 1.46v3.36c-.55.3-1.54.54-2.89.54a4.15 4.15 0 0 1-4.27-4.24l.01-13.17 4.02-.86v3.54h3.14V9.1h-3.13v5.85zm-4.91.7c0 2.97-2.31 4.66-5.73 4.66a11.2 11.2 0 0 1-4.46-.93v-3.93c1.38.75 3.1 1.31 4.46 1.31.92 0 1.53-.24 1.53-1C6.26 13.77 0 14.51 0 9.95 0 7.04 2.28 5.3 5.62 5.3c1.36 0 2.72.2 4.09.75v3.88a9.23 9.23 0 0 0-4.1-1.06c-.86 0-1.44.25-1.44.9 0 1.85 6.29.97 6.29 5.88z" />
+                  </svg>
+                </a>
+                <div className="flex items-center gap-4">
+                  <a
+                    href="https://stripe.com/br/legal/end-users"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-ink hover:underline"
+                  >
+                    Termos da Stripe
+                  </a>
+                  <a
+                    href="https://stripe.com/br/privacy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-ink hover:underline"
+                  >
+                    Privacidade
+                  </a>
+                </div>
+              </div>
+            </div>
+          </Panel>
+
+          {/* COLUNA DIREITA: RESUMO DO PLANO */}
+          <Panel
+            as="aside"
+            aria-label="Resumo do plano"
+            espaco="lg"
+            className="space-y-5 lg:sticky lg:top-20 lg:col-span-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-ink">Resumo do plano</h2>
+              {descontoAnual > 0 && <Badge tom="sucesso">Economize {formatBRL(descontoAnual)}</Badge>}
+            </div>
+
             {/* TITULAR */}
-            <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-line bg-muted/60 px-3.5 py-2.5 text-xs">
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 p-3.5 text-xs">
               <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface text-brand-ink border border-line">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface text-brand-ink">
                   <Building2 size={15} aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
-                  <strong className="block truncate text-sm text-ink">
+                  <strong className="block truncate text-sm font-semibold text-ink">
                     {empresa?.nome_fantasia || 'Sua Oficina'}
                   </strong>
                   <span className="text-ink-muted">
@@ -601,60 +493,37 @@ export function CheckoutAssinatura({
                   </span>
                 </div>
               </div>
-              <span className="shrink-0 rounded-md bg-brand/20 px-2 py-1 text-[11px] font-bold text-brand-ink">
-                Titular
-              </span>
+              <Badge tom="marca">Titular</Badge>
             </div>
 
-            {/* ALTERNÂNCIA DE CICLO */}
-            <div
-              className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1"
-              role="group"
-              aria-label="Ciclo de cobrança"
-            >
-              <button
-                type="button"
-                onClick={() => setCiclo('MENSAL')}
-                className={`min-h-11 rounded-lg px-3 text-xs font-semibold transition-all ${
-                  !anual ? 'bg-surface text-ink shadow-card' : 'text-ink-muted hover:text-ink'
-                }`}
-              >
-                Mensal
-              </button>
-              <button
-                type="button"
-                onClick={() => setCiclo('ANUAL')}
-                className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-all ${
-                  anual ? 'bg-surface text-ink shadow-card' : 'text-ink-muted hover:text-ink'
-                }`}
-              >
-                Anual
-                <span className="rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-on-brand">
-                  -2 meses
-                </span>
-              </button>
-            </div>
+            {/* CICLO */}
+            <Tabs
+              itens={ABAS_CICLO}
+              ativo={ciclo}
+              aoMudar={(id) => setCiclo(id as CicloAssinatura)}
+              rotuloGrupo="Ciclo de cobrança"
+              quebrar
+            />
 
-            {/* TROCA RÁPIDA ENTRE PLANOS */}
+            {/* TROCA RÁPIDA DE PLANO */}
             {planos.length > 0 && (
-              <div className="mb-5 grid grid-cols-3 gap-2" role="group" aria-label="Escolher plano">
+              <div className="grid grid-cols-3 gap-2" role="group" aria-label="Escolher plano">
                 {planos.map((p) => {
                   const ativo = p.slug === planoAtual?.slug;
-                  const valPlano =
-                    anual && p.valor_anual != null ? p.valor_anual / 12 : p.valor_mensal;
+                  const valPlano = anual && p.valor_anual != null ? p.valor_anual / 12 : p.valor_mensal;
                   return (
                     <button
                       key={p.slug}
                       type="button"
                       onClick={() => setPlanoSlug(p.slug)}
-                      className={`min-h-12 rounded-xl border px-2 py-2 text-center transition-all ${
+                      className={`min-h-12 rounded-xl px-2 py-2 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                         ativo
-                          ? 'border-brand bg-brand/15 text-ink shadow-sm'
-                          : 'border-line bg-canvas/40 text-ink-muted hover:border-line-strong hover:text-ink'
+                          ? 'bg-brand/15 text-ink ring-1 ring-brand'
+                          : 'bg-muted/50 text-ink-muted hover:bg-muted hover:text-ink'
                       }`}
                     >
-                      <span className="block text-xs font-bold">{p.nome}</span>
-                      <span className="mt-0.5 block font-mono text-[11px] tabular-nums text-ink-muted">
+                      <span className="block text-xs font-semibold">{p.nome}</span>
+                      <span className="mt-0.5 block font-mono text-xs tabular-nums text-ink-muted">
                         {formatBRL(valPlano)}/mês
                       </span>
                     </button>
@@ -663,13 +532,28 @@ export function CheckoutAssinatura({
               </div>
             )}
 
-            {planoAtual ? (
+            {planoAtual && (
               <>
+                <div className="flex items-baseline justify-between gap-3">
+                  <div>
+                    <div className="text-lg font-semibold text-ink">Plano {planoAtual.nome}</div>
+                    {anual && (
+                      <div className="text-xs text-ink-muted tabular-nums">
+                        Equivale a {formatBRL(equivalenteMensal)}/mês
+                      </div>
+                    )}
+                  </div>
+                  <div className="text-right font-mono text-2xl font-semibold tabular-nums text-ink">
+                    {formatBRL(precoFinal)}
+                    <span className="text-xs font-normal text-ink-muted">/{anual ? 'ano' : 'mês'}</span>
+                  </div>
+                </div>
+
                 {planoAtual.descricao && (
                   <p className="text-sm text-ink-muted">{planoAtual.descricao}</p>
                 )}
 
-                <ul className="my-4 space-y-2 text-sm text-ink">
+                <ul className="space-y-2 text-sm text-ink">
                   <li className="flex items-center gap-2">
                     <Check size={15} className="shrink-0 text-success" aria-hidden="true" />
                     <span>
@@ -704,18 +588,18 @@ export function CheckoutAssinatura({
                     </span>
                   </div>
                   {descontoAnual > 0 && (
-                    <div className="flex justify-between font-semibold text-success">
+                    <div className="flex justify-between font-medium text-success">
                       <span>Desconto anual (2 meses grátis)</span>
                       <span className="tabular-nums">- {formatBRL(descontoAnual)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between border-t border-line pt-3 text-base font-extrabold text-ink">
+                  <div className="flex justify-between border-t border-line pt-3 text-base font-semibold text-ink">
                     <span>Total a pagar hoje</span>
                     <span className="font-mono tabular-nums">{formatBRL(precoFinal)}</span>
                   </div>
                 </div>
 
-                <p className="mt-4 rounded-xl border border-line bg-muted/60 px-3.5 py-2.5 text-xs text-ink-muted">
+                <p className="rounded-xl bg-muted/50 p-3 text-xs text-ink-muted">
                   {modoPix ? (
                     <>
                       Pagamento único referente a <strong>{anual ? '12 meses' : '30 dias'}</strong> de acesso via Pix, Cartão ou Boleto. Sem cobrança automática futura.
@@ -727,9 +611,9 @@ export function CheckoutAssinatura({
                   )}
                 </p>
               </>
-            ) : null}
-          </div>
-        </aside>
+            )}
+          </Panel>
+        </div>
       </main>
     </div>
   );
