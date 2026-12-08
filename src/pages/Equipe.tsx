@@ -492,8 +492,8 @@ export function Equipe({ empresaId }: EquipeProps) {
     const cargoTexto = rotuloCargo(dados.cargo);
     const linhas = [
       `Olá, *${dados.nome.trim() || 'Colaborador'}*! Seu acesso à equipe da oficina *${identidadeOficina.nome}* no Mecanify (${cargoTexto}) está liberado.`,
-      dados.email?.trim() ? `\n📧 *E-mail de acesso:* ${dados.email.trim()}` : '',
-      `🔑 Use a senha inicial informada pela gestão e entre em: ${urlAcesso}`,
+      dados.email?.trim() ? `\n*E-mail de acesso:* ${dados.email.trim()}` : '',
+      `Use a senha inicial informada pela gestão e entre em: ${urlAcesso}`,
     ].filter(Boolean);
     window.open(linkWhatsApp(tel, linhas.join('\n')), '_blank');
   };
