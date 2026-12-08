@@ -7,11 +7,10 @@ import {
   CheckCircle2,
   CreditCard,
   ExternalLink,
-  Info,
   Lock,
   QrCode,
+  Receipt,
   ShieldCheck,
-  Sparkles,
   Zap,
 } from 'lucide-react';
 import { api } from '../api/client';
@@ -41,31 +40,9 @@ function obterStripeAppearance(tema: Tema) {
         colorSuccess: '#4ade80',
         colorText: '#f2f0eb',
         colorTextSecondary: '#b4b0a8',
-        colorTextPlaceholder: '#8e8a82',
         fontFamily: '"Geist Variable", system-ui, -apple-system, sans-serif',
         fontSizeBase: '15px',
         spacingUnit: '4px',
-      },
-      rules: {
-        '.Input': {
-          backgroundColor: '#0e0f11',
-          border: '1px solid #2b2d31',
-          color: '#f2f0eb',
-        },
-        '.Input:focus': {
-          borderColor: '#f5a524',
-          boxShadow: '0 0 0 2px rgba(245, 165, 36, 0.25)',
-        },
-        '.Tab': {
-          backgroundColor: '#232428',
-          border: '1px solid #2b2d31',
-          color: '#b4b0a8',
-        },
-        '.Tab--selected': {
-          backgroundColor: '#1a1b1e',
-          borderColor: '#f5a524',
-          color: '#f2f0eb',
-        },
       },
     } as const;
   }
@@ -85,24 +62,6 @@ function obterStripeAppearance(tema: Tema) {
       fontFamily: '"Geist Variable", system-ui, -apple-system, sans-serif',
       fontSizeBase: '15px',
       spacingUnit: '4px',
-    },
-    rules: {
-      '.Input': {
-        backgroundColor: '#ffffff',
-        border: '1px solid #e2dcd0',
-      },
-      '.Input:focus': {
-        borderColor: '#f2a007',
-        boxShadow: '0 0 0 2px rgba(242, 160, 7, 0.22)',
-      },
-      '.Tab': {
-        backgroundColor: '#f1ede4',
-        border: '1px solid #e2dcd0',
-      },
-      '.Tab--selected': {
-        backgroundColor: '#ffffff',
-        borderColor: '#d98e00',
-      },
     },
   } as const;
 }
@@ -530,13 +489,6 @@ export function CheckoutAssinatura({
             )}
           </div>
 
-          <p className="mt-3 flex items-start gap-2 rounded-xl bg-muted/70 px-3.5 py-2.5 text-xs text-ink-muted">
-            <Info size={14} className="mt-0.5 shrink-0 text-brand-ink" aria-hidden="true" />
-            <span>
-              No <strong>Boleto</strong>, informe o CPF ou CNPJ da oficina compradora (por regra bancária, não é permitido gerar boleto para o mesmo CPF/CNPJ titular da conta Stripe recebedora).
-            </span>
-          </p>
-
           {/* SELOS DE CONFIANÇA */}
           <div className="mt-5 grid gap-3 sm:grid-cols-3">
             <div className="flex items-start gap-2.5 rounded-xl border border-line bg-muted/40 p-3 text-xs text-ink-muted">
@@ -606,7 +558,7 @@ export function CheckoutAssinatura({
           <div className="border-b border-line bg-brand/15 px-5 py-4 sm:px-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-ink">
-                <Sparkles size={13} aria-hidden="true" />
+                <Receipt size={14} aria-hidden="true" />
                 Resumo do pedido
               </span>
               {descontoAnual > 0 && (
