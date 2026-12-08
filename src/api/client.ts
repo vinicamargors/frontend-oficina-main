@@ -452,15 +452,40 @@ export const api = {
       `/equipe/pontos/${empresaId}${dataFiltro ? `?data=${encodeURIComponent(dataFiltro)}` : ''}`
     ),
 
-  // Avaliações de Clientes (NPS & 5 Estrelas). A média do mecânico é atualizada pelo banco (trigger).
+  listarMeusPontosHoje: (empresaId: string) =>
+    request<RegistroPonto[]>(`/equipe/pontos/${empresaId}/meus-hoje`),
+
+  // Avaliações de Clientes (NPS & 5 Estrelas em 3 categorias). A média do mecânico é atualizada pelo banco (trigger).
   // Rotas públicas (sem login): o token assinado do link aponta para a OS; o servidor deriva todo o resto.
   obterAvaliacaoPublica: (token: string) =>
-    request<{ veiculo_modelo: string; veiculo_placa: string; ja_avaliada: boolean }>(`/equipe/avaliar/${encodeURIComponent(token)}`),
-  salvarAvaliacaoOS: (dados: { token: string; nota: number; comentario: string | null }) =>
-    post<AvaliacaoOS>('/equipe/avaliar', dados),
-  // Link para o atendente mandar ao cliente (só OS finalizada ou paga). `caminho` é relativo à origem do app.
+    request<{
+      cliente_nome: string;
+      veiculo_modelo: string;
+      veiculo_placa: string;
+      mecanico_nome?: string | null;
+      ja_avaliada: boolean;
+      expirada?: boolean;
+      expira_em?: string | null;
+    }>(`/equipe/avaliar/${encodeURIComponent(token)}`),
+  salvarAvaliacaoOS: (dados: {
+    token: string;
+    nota_servico: number;
+    nota_atendimento: number;
+    nota_prazo: number;
+    comentario: string | null;
+  }) => post<AvaliacaoOS>('/equipe/avaliar', dados),
+  // Link para o atendente/mecânico mandar ao cliente (só OS finalizada ou paga). `caminho` é relativo à origem do app.
   gerarLinkAvaliacao: (empresaId: string, osId: string) =>
-    request<{ token: string; caminho: string }>(`/equipe/avaliacoes/${empresaId}/link/${osId}`),
+    request<{ token: string; caminho: string; expira_em?: string | null }>(`/equipe/avaliacoes/${empresaId}/link/${osId}`),
+  enviarAvaliacaoOS: (
+    empresaId: string,
+    osId: string,
+    dados: { canal: 'WHATSAPP' | 'EMAIL'; email_destino?: string | null }
+  ) =>
+    post<{ sucesso: boolean; canal: string; caminho: string; expira_em: string; mensagem: string }>(
+      `/equipe/avaliacoes/${empresaId}/enviar/${osId}`,
+      dados
+    ),
 
   listarAvaliacoesOS: (empresaId: string) =>
     request<AvaliacaoOS[]>(`/equipe/avaliacoes/${empresaId}`),

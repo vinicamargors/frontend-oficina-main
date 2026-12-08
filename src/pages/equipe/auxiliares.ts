@@ -45,6 +45,14 @@ export const rotuloNota = (nota: number): string => `${umaCasa(nota)} de 5`;
 export const mediaNotas = (notas: number[]): number | null =>
   notas.length === 0 ? null : Math.round((notas.reduce((s, n) => s + n, 0) / notas.length) * 10) / 10;
 
+/** Média simples das médias dos mecânicos já avaliados (ignora quem ainda está com `estrelas_media = null`). */
+export const mediaOficinaPorMecanico = (usuarios: Pick<Usuario, 'estrelas_media' | 'ativo'>[]): number | null => {
+  const medias = usuarios
+    .filter((u) => u.ativo !== false && u.estrelas_media !== null && u.estrelas_media !== undefined)
+    .map((u) => Number(u.estrelas_media));
+  return mediaNotas(medias);
+};
+
 export const formatMedia = (media: number): string => media.toFixed(1).replace('.', ',');
 
 /** Primeira letra do primeiro e do último nome. */

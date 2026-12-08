@@ -142,10 +142,11 @@ const GET: Array<[RegExp, Handler]> = [
   [/^\/financeiro\/inteligencia\/[^/]+$/, ({ cenario }) => inteligencia(cenario)],
   [/^\/financeiro\/[^/]+$/, ({ cenario }) => financeiro(cenario)],
   [/^\/equipe\/escalas\/[^/]+$/, ({ cenario }) => escalas(cenario)],
+  [/^\/equipe\/pontos\/[^/]+\/meus-hoje$/, () => []],
   [/^\/equipe\/pontos\/[^/]+$/, ({ cenario }) => pontos(cenario)],
   [/^\/equipe\/avaliacoes\/[^/]+$/, ({ cenario }) => avaliacoes(cenario)],
   [/^\/equipe\/avaliacoes\/[^/]+\/link\/[^/]+$/, () => ({ token: TOKEN_AVALIACAO, caminho: `/?modo=avaliar&token=${TOKEN_AVALIACAO}` })],
-  [/^\/equipe\/avaliar\/[^/]+$/, () => ({ veiculo_modelo: 'Fiat Argo 1.3', veiculo_placa: 'ABC1D23', ja_avaliada: false })],
+  [/^\/equipe\/avaliar\/[^/]+$/, () => ({ cliente_nome: '', veiculo_modelo: 'Fiat Argo 1.3', veiculo_placa: 'ABC1D23', mecanico_nome: null, ja_avaliada: false, expirada: false })],
   [/^\/equipe\/folha\/[^/]+\/previa$/, ({ q }) => {
     const ativos = usuarios.filter((u) => u.ativo !== false);
     const colaboradores = ativos.map((u) => {
@@ -337,6 +338,16 @@ export async function simularBackend(page: Page, cenario: Cenario): Promise<void
       }
       const registro = { metodo, url, caminho, corpo };
       await page.evaluate((r) => ((window as unknown as { __ultimaEscrita: unknown }).__ultimaEscrita = r), registro).catch(() => {});
+      if (metodo === 'POST' && /^\/equipe\/avaliacoes\/[^/]+\/enviar\/[^/]+$/.test(caminho)) {
+        const c = (corpo ?? {}) as { canal?: string };
+        return json(route, {
+          sucesso: true,
+          canal: c.canal || 'WHATSAPP',
+          caminho: `/?modo=avaliar&token=${TOKEN_AVALIACAO}`,
+          expira_em: new Date(Date.now() + 7 * 86400_000).toISOString(),
+          mensagem: 'Convite enviado.',
+        });
+      }
       // ponto: o servidor decide usuário, data, hora e raio (aqui: dentro do raio, 08:15 de hoje)
       if (metodo === 'POST' && /^\/equipe\/pontos\/[^/]+$/.test(caminho)) {
         const c = (corpo ?? {}) as { tipo?: string; latitude?: number; longitude?: number };

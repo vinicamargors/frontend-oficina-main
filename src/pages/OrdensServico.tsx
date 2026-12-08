@@ -2307,6 +2307,7 @@ export function OrdensServico({
                   status={statusAtual}
                   nomeCliente={os.clientes?.nome || 'Cliente'}
                   telefone={os.clientes?.telefone || ''}
+                  emailCliente={os.clientes?.email || ''}
                   nomeOficina={dossie.empresa?.nome_fantasia || 'Mecanify'}
                   className="hidden lg:inline-flex"
                 />

@@ -156,6 +156,7 @@ export function Equipe({ empresaId }: EquipeProps) {
   const [formVR, setFormVR] = useState('');
   const [formPagaHE, setFormPagaHE] = useState(true);
   const [formValorHE, setFormValorHE] = useState('');
+  const [formBatePonto, setFormBatePonto] = useState(true);
 
   // Listas computadas (Separação estrita de ativos e inativos)
   const usuariosAtivos = useMemo(
@@ -259,6 +260,7 @@ export function Equipe({ empresaId }: EquipeProps) {
     setFormVR('');
     setFormPagaHE(parametrosFolha.paga_hora_extra_padrao);
     setFormValorHE(String(parametrosFolha.valor_hora_extra_padrao ?? 25));
+    setFormBatePonto(true);
     setErroForm(null);
     setModalColaboradorAberto(true);
   };
@@ -293,6 +295,7 @@ export function Equipe({ empresaId }: EquipeProps) {
     setFormValorHE(
       u.valor_hora_extra && u.valor_hora_extra > 0 ? String(u.valor_hora_extra) : ''
     );
+    setFormBatePonto(u.bate_ponto ?? (u.cargo !== 'DONO' && u.cargo !== 'master'));
     setErroForm(null);
     setModalColaboradorAberto(true);
   };
@@ -311,6 +314,7 @@ export function Equipe({ empresaId }: EquipeProps) {
     formVR,
     formPagaHE,
     formValorHE,
+    formBatePonto,
   ]);
   useEffect(() => {
     // Ao abrir, guarda os valores iniciais (os setters de abertura já foram aplicados neste render)
@@ -427,6 +431,7 @@ export function Equipe({ empresaId }: EquipeProps) {
           vale_refeicao: vrNum,
           paga_hora_extra: formPagaHE,
           valor_hora_extra: heNum,
+          bate_ponto: formBatePonto,
         };
         const atualizado = await api.atualizarUsuario(
           empresaId,
@@ -452,6 +457,7 @@ export function Equipe({ empresaId }: EquipeProps) {
           vale_refeicao: vrNum,
           paga_hora_extra: formPagaHE,
           valor_hora_extra: heNum,
+          bate_ponto: formBatePonto,
         };
         const criado = await api.criarUsuario(payload);
         setUsuarios((prev) => [criado, ...prev]);
@@ -897,7 +903,7 @@ export function Equipe({ empresaId }: EquipeProps) {
             )}
 
             {/* ABA 5: AVALIAÇÕES DOS CLIENTES */}
-            {activeTab === 'avaliacoes' && <AbaAvaliacoes avaliacoes={avaliacoes} />}
+            {activeTab === 'avaliacoes' && <AbaAvaliacoes avaliacoes={avaliacoes} usuarios={usuarios} />}
           </>
         )}
       </div>
@@ -1108,15 +1114,26 @@ export function Equipe({ empresaId }: EquipeProps) {
               </Field>
             </div>
             <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium text-ink">
-                <input
-                  type="checkbox"
-                  checked={formPagaHE}
-                  onChange={(e) => setFormPagaHE(e.target.checked)}
-                  className="h-5 w-5 rounded border-line-strong accent-brand"
-                />
-                Paga hora extra
-              </label>
+              <div className="space-y-2">
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium text-ink">
+                  <input
+                    type="checkbox"
+                    checked={formPagaHE}
+                    onChange={(e) => setFormPagaHE(e.target.checked)}
+                    className="h-5 w-5 rounded border-line-strong accent-brand"
+                  />
+                  Paga hora extra
+                </label>
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium text-ink">
+                  <input
+                    type="checkbox"
+                    checked={formBatePonto}
+                    onChange={(e) => setFormBatePonto(e.target.checked)}
+                    className="h-5 w-5 rounded border-line-strong accent-brand"
+                  />
+                  Registra ponto eletrônico
+                </label>
+              </div>
               <Field rotulo="Valor da hora extra (R$)">
                 <input
                   type="number"

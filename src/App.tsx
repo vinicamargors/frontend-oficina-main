@@ -14,10 +14,11 @@ import { AssinaturasAdmin } from './pages/AssinaturasAdmin';
 import { CheckoutAssinatura } from './pages/CheckoutAssinatura';
 import { AvaliacaoPublicaOS } from './pages/AvaliacaoPublicaOS';
 import { api } from './api/client';
-import { AssinaturaResumo, CicloAssinatura, Empresa, StatusOS } from './types';
+import { AssinaturaResumo, CicloAssinatura, Empresa, RegistroPonto, StatusOS } from './types';
 import { Button, Logo, ThemeToggle } from './components/ui';
 import { Folha } from './components/Folha';
 import { FolhaPonto } from './components/FolhaPonto';
+import { LembretePontoToast, usuarioBatePonto } from './components/LembretePontoToast';
 import {
   AlertTriangle,
   CreditCard,
@@ -92,6 +93,7 @@ function AppShell() {
 
   const [maisAberto, setMaisAberto] = useState(false);
   const [pontoAberto, setPontoAberto] = useState(false);
+  const [tipoPontoInicial, setTipoPontoInicial] = useState<RegistroPonto['tipo']>('ENTRADA');
   const [barra, setBarra] = useState<HTMLElement | null>(null);
   const folhaRef = useRef<HTMLDivElement>(null);
   const maisBtnRef = useRef<HTMLButtonElement>(null);
@@ -558,12 +560,15 @@ function AppShell() {
         </div>
 
         <div className="pt-4 mt-4 border-t border-line space-y-2">
-          {effectiveEmpresaId && (
+          {effectiveEmpresaId && usuarioBatePonto(user) && (
             <Button
               variante="secundario"
               tamanho="sm"
               icone={Clock}
-              onClick={() => setPontoAberto(true)}
+              onClick={() => {
+                setTipoPontoInicial('ENTRADA');
+                setPontoAberto(true);
+              }}
               className="w-full !justify-start"
             >
               Bater ponto
@@ -587,12 +592,15 @@ function AppShell() {
         <header className="print:hidden lg:hidden bg-canvas px-4 h-14 flex items-center gap-3 sticky top-0 z-30">
           <Logo tamanho={26} />
           <span className="text-xs text-ink-muted truncate flex-1">{empresaAtual?.nome_fantasia}</span>
-          {effectiveEmpresaId && (
+          {effectiveEmpresaId && usuarioBatePonto(user) && (
             <Button
               variante="secundario"
               tamanho="sm"
               icone={Clock}
-              onClick={() => setPontoAberto(true)}
+              onClick={() => {
+                setTipoPontoInicial('ENTRADA');
+                setPontoAberto(true);
+              }}
               className="shrink-0"
             >
               Ponto
@@ -701,11 +709,12 @@ function AppShell() {
                 })}
               </ul>
             )}
-            {effectiveEmpresaId && (
+            {effectiveEmpresaId && usuarioBatePonto(user) && (
               <button
                 type="button"
                 onClick={() => {
                   setMaisAberto(false);
+                  setTipoPontoInicial('ENTRADA');
                   setPontoAberto(true);
                 }}
                 className="w-full min-h-12 px-3 rounded-lg text-sm font-medium flex items-center gap-3 text-left cursor-pointer text-ink-muted hover:bg-muted/60 hover:text-ink transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
@@ -733,7 +742,17 @@ function AppShell() {
         aberto={pontoAberto}
         empresaId={effectiveEmpresaId}
         nomeUsuario={user.nome}
+        tipoInicial={tipoPontoInicial}
         aoFechar={() => setPontoAberto(false)}
+      />
+
+      <LembretePontoToast
+        user={user}
+        empresaId={effectiveEmpresaId}
+        onBaterPonto={(tipo) => {
+          setTipoPontoInicial(tipo);
+          setPontoAberto(true);
+        }}
       />
 
       <Folha aberto={saidaPendente !== null} titulo="Descartar alterações?" aoCancelar={() => setSaidaPendente(null)}>

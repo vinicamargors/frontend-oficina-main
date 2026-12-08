@@ -16,6 +16,7 @@ export interface Usuario {
   telefone?: string | null;
   cargo: CargoUsuario;
   ativo: boolean;
+  bate_ponto?: boolean | null;
   empresa_id?: string | null;
   salario_base?: number | null;
   comissao_servico_pct?: number | null;
@@ -45,6 +46,7 @@ export interface Cliente {
   id: string;
   nome: string;
   telefone: string;
+  email?: string | null;
   cpf_cnpj?: string | null;
   endereco?: string | null;
   empresa_id: string;
@@ -53,6 +55,7 @@ export interface Cliente {
 export interface ClienteCreateInput {
   nome: string;
   telefone: string;
+  email?: string | null;
   cpf_cnpj?: string | null;
   endereco?: string | null;
   empresa_id: string;
@@ -61,6 +64,7 @@ export interface ClienteCreateInput {
 export interface ClienteUpdateInput {
   nome?: string;
   telefone?: string;
+  email?: string | null;
   cpf_cnpj?: string | null;
   endereco?: string | null;
 }
@@ -263,6 +267,7 @@ export interface OSDossie {
     clientes?: {
       nome?: string;
       telefone?: string;
+      email?: string | null;
       cpf_cnpj?: string;
       endereco?: string;
     } | null;
@@ -418,6 +423,7 @@ export interface UsuarioCreateInput {
   vale_refeicao?: number | null;
   paga_hora_extra?: boolean | null;
   valor_hora_extra?: number | null;
+  bate_ponto?: boolean | null;
   empresa_id: string;
 }
 
@@ -427,6 +433,7 @@ export interface UsuarioUpdateInput {
   telefone?: string | null;
   cargo?: CargoUsuario;
   ativo?: boolean;
+  bate_ponto?: boolean | null;
   senha?: string;
   salario_base?: number | null;
   comissao_servico_pct?: number | null;
@@ -471,7 +478,10 @@ export interface AvaliacaoOS {
   cliente_nome: string;
   veiculo_modelo: string;
   veiculo_placa: string;
-  nota: number; // 1 a 5
+  nota: number; // 1 a 5 (média das 3 categorias)
+  nota_servico?: number | null;
+  nota_atendimento?: number | null;
+  nota_prazo?: number | null;
   comentario?: string | null;
   data: string;
 }

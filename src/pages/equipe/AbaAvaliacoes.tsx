@@ -1,10 +1,11 @@
 import { Star } from 'lucide-react';
 import { Panel } from '../../components/ui';
-import type { AvaliacaoOS } from '../../types';
-import { formatData, formatMedia, mediaNotas, rotuloNota } from './auxiliares';
+import type { AvaliacaoOS, Usuario } from '../../types';
+import { formatData, formatMedia, mediaOficinaPorMecanico, rotuloNota } from './auxiliares';
 
 /** Cinco estrelas com nome acessível "N de 5" e o mesmo texto visível ao lado. */
 export function Estrelas({ nota }: { nota: number }) {
+  const arredondada = Math.round(nota);
   return (
     <span className="inline-flex items-center gap-2">
       <span role="img" aria-label={rotuloNota(nota)} className="inline-flex items-center gap-0.5">
@@ -14,7 +15,7 @@ export function Estrelas({ nota }: { nota: number }) {
             size={16}
             strokeWidth={1.5}
             aria-hidden="true"
-            className={n <= nota ? 'fill-warning text-warning' : 'text-ink-subtle'}
+            className={n <= arredondada ? 'fill-warning text-warning' : 'text-ink-subtle'}
           />
         ))}
       </span>
@@ -25,25 +26,27 @@ export function Estrelas({ nota }: { nota: number }) {
   );
 }
 
-export function AbaAvaliacoes({ avaliacoes }: { avaliacoes: AvaliacaoOS[] }) {
-  const media = mediaNotas(avaliacoes.map((a) => a.nota));
+export function AbaAvaliacoes({ avaliacoes, usuarios = [] }: { avaliacoes: AvaliacaoOS[]; usuarios?: Usuario[] }) {
+  const mediaOficina = mediaOficinaPorMecanico(usuarios);
+  const qtdMecanicosAvaliados = usuarios.filter((u) => u.ativo !== false && u.estrelas_media != null).length;
   return (
     <div className="space-y-4">
       <Panel as="section" aria-label="Resumo das avaliações" className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-sm text-ink-muted">Nota média dos clientes</p>
-          {media === null ? (
-            <p className="mt-1 text-sm text-ink-muted">Sem avaliações no momento.</p>
+          <p className="text-sm text-ink-muted">Nota média da oficina</p>
+          {mediaOficina === null ? (
+            <p className="mt-1 text-sm text-ink-muted">Não recebe avaliações ainda.</p>
           ) : (
             <p className="mt-1 flex items-baseline gap-2">
-              <span className="text-[1.75rem] font-semibold leading-tight tabular-nums text-ink lg:text-3xl">{formatMedia(media)}</span>
+              <span className="text-[1.75rem] font-semibold leading-tight tabular-nums text-ink lg:text-3xl">{formatMedia(mediaOficina)}</span>
               <span className="text-sm text-ink-muted">
-                de 5 · {avaliacoes.length} {avaliacoes.length === 1 ? 'avaliação' : 'avaliações'}
+                de 5 · {qtdMecanicosAvaliados} {qtdMecanicosAvaliados === 1 ? 'mecânico avaliado' : 'mecânicos avaliados'} · {avaliacoes.length}{' '}
+                {avaliacoes.length === 1 ? 'avaliação' : 'avaliações'}
               </span>
             </p>
           )}
           <p className="mt-1 max-w-md text-sm text-ink-muted">
-            Enviadas pelo cliente no link do WhatsApp ao receber a OS concluída. O link sai do botão "Pedir avaliação" na tela da OS finalizada.
+            Média calculada a partir dos mecânicos já avaliados (cada OS soma Serviço, Atendimento e Prazo de entrega).
           </p>
         </div>
       </Panel>
@@ -53,7 +56,7 @@ export function AbaAvaliacoes({ avaliacoes }: { avaliacoes: AvaliacaoOS[] }) {
           <Star className="h-10 w-10 text-ink-subtle" strokeWidth={1.5} aria-hidden="true" />
           <h2 className="text-base font-semibold text-ink text-balance">Nenhuma avaliação recebida ainda</h2>
           <p className="max-w-md text-sm text-ink-muted text-pretty">
-            Assim que os clientes abrirem o link do WhatsApp após a retirada do veículo, as notas e elogios aparecem aqui.
+            O convite é enviado automaticamente 1 dia após o pagamento da OS (ou manualmente na OS via WhatsApp/e-mail).
           </p>
         </Panel>
       ) : (
@@ -69,6 +72,11 @@ export function AbaAvaliacoes({ avaliacoes }: { avaliacoes: AvaliacaoOS[] }) {
                 <p className="text-xs text-ink-muted">
                   {[av.veiculo_modelo, av.veiculo_placa].filter(Boolean).join(' · ')} · Mecânico: {av.mecanico_nome || 'Equipe'}
                 </p>
+                {(av.nota_servico != null || av.nota_atendimento != null || av.nota_prazo != null) && (
+                  <p className="text-xs tabular-nums text-ink-muted">
+                    Serviço: {av.nota_servico ?? '—'}/5 · Atendimento: {av.nota_atendimento ?? '—'}/5 · Prazo: {av.nota_prazo ?? '—'}/5
+                  </p>
+                )}
                 {av.comentario && <p className="max-w-prose text-sm text-ink">&ldquo;{av.comentario}&rdquo;</p>}
               </li>
             ))}

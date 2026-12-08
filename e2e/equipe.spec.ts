@@ -82,7 +82,7 @@ test.describe('colaboradores', () => {
     await expect(linha(page, usuarios[0].nome)).toContainText('Dono');
     await expect(linha(page, RAFAEL.nome)).toContainText('Atendente');
     await expect(linha(page, usuarios[1].nome)).toContainText('Financeiro');
-    await expect(linha(page, RAFAEL.nome)).toContainText('Sem avaliações');
+    await expect(linha(page, RAFAEL.nome)).toContainText('Não recebe avaliações ainda');
     expect(await page.getByRole('main').innerText()).not.toMatch(ENUM_CRU);
   });
 
@@ -608,7 +608,7 @@ test.describe('avaliações', () => {
     await expect(l.getByRole('img', { name: '3 de 5' })).toHaveCount(1);
     await expect(l.getByRole('listitem').first()).toContainText('5 de 5');
     await expect(l).toContainText('Serviço excelente');
-    await expect(page.getByText('4,4', { exact: true })).toBeVisible();
+    await expect(page.getByText('4,6', { exact: true })).toBeVisible();
     expect(await sobraLateral(page)).toBeLessThanOrEqual(0);
   });
 });
@@ -803,9 +803,9 @@ test.describe('polimento da equipe', () => {
     await abrirTela(page, 'equipe');
     const t = linha(page, TIAGO.nome);
     await expect(t).toContainText('4,2');
-    await expect(t).not.toContainText('Sem avaliações');
+    await expect(t).not.toContainText('Não recebe avaliações ainda');
     await expect(t).not.toContainText('aval.');
-    await expect(linha(page, RAFAEL.nome)).toContainText('Sem avaliações');
+    await expect(linha(page, RAFAEL.nome)).toContainText('Não recebe avaliações ainda');
   });
 
   test('editar sem mexer na hora extra envia paga_hora_extra e valor_hora_extra como vieram', async ({ page }, info) => {
