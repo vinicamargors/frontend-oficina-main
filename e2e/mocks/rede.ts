@@ -356,7 +356,20 @@ export async function simularBackend(page: Page, cenario: Cenario): Promise<void
         return json(route, { sucesso: true, total_funcionarios: ativos.length, valor_total_folha: total, transacao_id: 'folha-0000', mensagem: 'ok' });
       }
       if (metodo === 'POST' && /^\/assinaturas\/[^/]+\/checkout$/.test(caminho)) {
-        return json(route, { client_secret: 'cs_test_mock_secret_123', checkout_url: null, payment_id: 'cs_test_mock', subscription_id: '' });
+        return json(route, { client_secret: 'pi_test_mock_secret_123', checkout_url: null, payment_id: 'pi_test_mock', subscription_id: '' });
+      }
+      if (metodo === 'POST' && /^\/assinaturas\/[^/]+\/confirmar-pagamento$/.test(caminho)) {
+        const base = assinaturaDetalhada(cenario);
+        return json(route, {
+          status: 'PAGO',
+          ja_confirmado: false,
+          plano_nome: 'PRO',
+          ciclo: 'MENSAL',
+          valor: 129.99,
+          forma_pagamento: 'CARTAO',
+          fim: '2027-01-07',
+          detalhes: { ...base, assinatura: { ...base.assinatura, status: 'ATIVA', status_efetivo: 'ATIVA' } },
+        });
       }
       if (metodo === 'POST' && /^\/assinaturas\/[^/]+\/confirmar-sessao$/.test(caminho)) {
         const sid = String((corpo as { session_id?: string } | null)?.session_id ?? '');

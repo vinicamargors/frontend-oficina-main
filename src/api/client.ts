@@ -727,6 +727,13 @@ export const api = {
     return post(`/assinaturas/${empresaId}/confirmar-sessao`, { session_id: sessionId });
   },
 
+  confirmarPagamentoCheckout: async (
+    empresaId: string,
+    payload: { payment_id: string; confirmation_token: string }
+  ): Promise<ConfirmarSessaoCheckoutResponse> => {
+    return post(`/assinaturas/${empresaId}/confirmar-pagamento`, payload);
+  },
+
   trocarPlanoAssinatura: async (
     empresaId: string,
     payload: { plano_slug: string; ciclo: CicloAssinatura }

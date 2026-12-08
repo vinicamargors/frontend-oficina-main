@@ -58,7 +58,7 @@ test.describe('módulo de assinaturas, planos e cobrança', () => {
     const reqPix = page.waitForRequest(
       (r) => r.method() === 'POST' && r.url().includes(`/assinaturas/${EMPRESA_ID}/checkout`)
     );
-    await page.getByRole('tab', { name: /Pix na hora/ }).click();
+    await page.getByRole('tab', { name: /À vista/ }).click();
     expect((await reqPix).postDataJSON()).toEqual({
       plano_slug: 'pro',
       ciclo: 'ANUAL',

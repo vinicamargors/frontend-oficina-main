@@ -617,13 +617,14 @@ export interface AssinaturaDetalhadaResponse {
 }
 
 export interface ConfirmarSessaoCheckoutResponse {
-  status: 'PAGO' | 'AGUARDANDO_BOLETO' | 'AGUARDANDO_PIX' | 'PENDENTE';
+  status: 'PAGO' | 'AGUARDANDO_BOLETO' | 'AGUARDANDO_PIX' | 'REQUER_ACAO_3DS' | 'PENDENTE';
   ja_confirmado?: boolean;
   plano_nome: string;
   ciclo: CicloAssinatura;
   valor: number;
   forma_pagamento: string;
   fim?: string | null;
+  redirect_url?: string | null;
   boleto?: {
     linha_digitavel?: string | null;
     pdf_url?: string | null;

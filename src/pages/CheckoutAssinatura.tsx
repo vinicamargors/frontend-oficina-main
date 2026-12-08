@@ -45,7 +45,6 @@ function obterStripeAppearance(tema: Tema) {
     return {
       theme: 'night',
       labels: 'above',
-      inputs: 'spaced',
       variables: {
         borderRadius: '10px',
         colorBackground: '#1a1b1e',
@@ -64,7 +63,6 @@ function obterStripeAppearance(tema: Tema) {
   return {
     theme: 'stripe',
     labels: 'above',
-    inputs: 'spaced',
     variables: {
       borderRadius: '10px',
       colorBackground: '#ffffff',
@@ -81,24 +79,33 @@ function obterStripeAppearance(tema: Tema) {
 }
 /* codemod:ignore-end */
 
-interface StripeFormInstance {
+interface StripePaymentElement {
   mount: (selectorOrElement: string | HTMLElement) => void;
-  on: (event: 'confirm', handler: (event: unknown) => void | Promise<void>) => void;
+  on: (event: 'ready', handler: () => void) => void;
   unmount?: () => void;
   destroy?: () => void;
 }
 
-interface StripeCheckoutSdk {
-  createForm: (options: { layout: 'expanded' | 'compact' }) => StripeFormInstance;
-  loadActions: () => Promise<
-    | {
-        type: 'success';
-        actions: {
-          confirm: (params: { formConfirmEvent: unknown; redirect?: 'always' | 'if_required' }) => Promise<unknown>;
-        };
-      }
-    | { type: 'error'; error?: { message?: string } }
-  >;
+interface StripeElementsInstance {
+  create: (type: 'payment', options: { layout: 'tabs' | 'accordion' }) => StripePaymentElement;
+  submit: () => Promise<{ error?: { message?: string } }>;
+}
+
+interface StripeClient {
+  elements: (options: {
+    clientSecret: string;
+    appearance: ReturnType<typeof obterStripeAppearance>;
+  }) => StripeElementsInstance;
+  createConfirmationToken: (options: {
+    elements: StripeElementsInstance;
+  }) => Promise<{ error?: { message?: string }; confirmationToken?: { id: string } }>;
+  handleNextAction: (options: {
+    clientSecret: string;
+  }) => Promise<{ error?: { message?: string }; paymentIntent?: { id: string; status: string } }>;
+}
+
+interface StripeWindow extends Window {
+  Stripe?: (publishableKey: string) => StripeClient;
 }
 
 const WHATSAPP_SUPORTE = (import.meta.env.VITE_WHATSAPP_SUPORTE || '5551999999999').trim();
@@ -109,18 +116,9 @@ const ROTULO_FORMA: Record<string, string> = {
   BOLETO: 'Boleto bancário',
 };
 
-interface StripeWindow extends Window {
-  Stripe?: (publishableKey: string) => {
-    initCheckoutFormSdk: (options: {
-      clientSecret: Promise<string>;
-      appearance: ReturnType<typeof obterStripeAppearance>;
-    }) => StripeCheckoutSdk;
-  };
-}
-
 const ABAS_MODALIDADE: TabItem[] = [
   { id: 'CARTAO', rotulo: 'Assinatura (Cartão / Boleto)', icone: CreditCard },
-  { id: 'PIX', rotulo: 'Pix na hora (à vista)', icone: QrCode },
+  { id: 'PIX', rotulo: 'À vista (Pix, Boleto ou Cartão)', icone: QrCode },
 ];
 
 const ABAS_CICLO: TabItem[] = [
@@ -156,7 +154,8 @@ export function CheckoutAssinatura({
   const { tema } = useTema();
   const [sessionIdRetorno] = useState<string | null>(() => {
     const p = new URLSearchParams(window.location.search);
-    return p.get('checkout') === 'sucesso' ? p.get('session_id') : null;
+    if (p.get('checkout') !== 'sucesso') return null;
+    return p.get('payment_intent') || p.get('session_id');
   });
   const [detalhes, setDetalhes] = useState<AssinaturaDetalhadaResponse | null>(null);
   const [planoSlug, setPlanoSlug] = useState(planoInicial || 'pro');
@@ -167,17 +166,22 @@ export function CheckoutAssinatura({
   const [checkoutUrlFallback, setCheckoutUrlFallback] = useState<string | null>(null);
   const [carregandoDados, setCarregandoDados] = useState(true);
   const [carregandoSessao, setCarregandoSessao] = useState(false);
+  const [elementoPronto, setElementoPronto] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
   const [verificandoPagamento, setVerificandoPagamento] = useState(Boolean(sessionIdRetorno));
   const [resultado, setResultado] = useState<ConfirmarSessaoCheckoutResponse | null>(null);
   const [copiado, setCopiado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  // Celular: checkout em passos (1 plano → 2 forma de pagamento → 3 confirmação). No desktop tudo aparece junto.
+  // Celular: checkout em passos (1 plano → 2 modalidade → 3 confirmação). No desktop tudo aparece junto.
   const [passo, setPassoBruto] = useState<1 | 2 | 3>(1);
   const setPasso = (p: 1 | 2 | 3) => {
     setPassoBruto(p);
     window.scrollTo({ top: 0 });
   };
+
   const containerRef = useRef<HTMLDivElement>(null);
+  const stripeRef = useRef<StripeClient | null>(null);
+  const elementsRef = useRef<StripeElementsInstance | null>(null);
   const aoAtualizarRef = useRef(aoAtualizarAssinatura);
   aoAtualizarRef.current = aoAtualizarAssinatura;
 
@@ -203,13 +207,11 @@ export function CheckoutAssinatura({
     [empresaId]
   );
 
-  // Quando a Stripe redireciona para return_url (?checkout=sucesso&session_id=...), confirma e exibe a tela de resultado
   useEffect(() => {
     if (!sessionIdRetorno) return;
     void consultarConfirmacao(sessionIdRetorno);
   }, [sessionIdRetorno, consultarConfirmacao]);
 
-  // Polling leve enquanto aguarda compensação do Pix na tela do Mecanify
   useEffect(() => {
     if (resultado?.status !== 'AGUARDANDO_PIX' || !sessionIdAtual) return;
     const id = window.setInterval(() => {
@@ -259,45 +261,51 @@ export function CheckoutAssinatura({
     window.history.replaceState({}, '', url.toString());
   }, [planoAtual?.slug, ciclo]);
 
+  // Debounce leve (120ms) evita disparo duplo de StrictMode e troca rápida sem deixar pagamentos duplicados
   useEffect(() => {
     if (carregandoDados || !planoAtual || sessionIdRetorno || resultado) return;
     let cancelado = false;
     setErro(null);
     setClientSecret(null);
     setCheckoutUrlFallback(null);
+    setElementoPronto(false);
     setCarregandoSessao(true);
 
-    api
-      .iniciarCheckoutAssinatura(empresaId, {
-        plano_slug: planoAtual.slug,
-        ciclo,
-        forma_pagamento: formaPagamento,
-      })
-      .then((res) => {
-        if (cancelado) return;
-        if (res.payment_id) setSessionIdAtual(res.payment_id);
-        if (res.client_secret) {
-          setClientSecret(res.client_secret);
-        } else if (res.checkout_url) {
-          setCheckoutUrlFallback(res.checkout_url);
-        } else {
-          setErro('A Stripe não retornou a sessão de pagamento. Tente novamente.');
-        }
-      })
-      .catch((err) => {
-        if (!cancelado) {
-          setErro((err as Error).message || 'Não foi possível iniciar o checkout seguro.');
-        }
-      })
-      .finally(() => {
-        if (!cancelado) setCarregandoSessao(false);
-      });
+    const timer = window.setTimeout(() => {
+      api
+        .iniciarCheckoutAssinatura(empresaId, {
+          plano_slug: planoAtual.slug,
+          ciclo,
+          forma_pagamento: formaPagamento,
+        })
+        .then((res) => {
+          if (cancelado) return;
+          if (res.payment_id) setSessionIdAtual(res.payment_id);
+          if (res.client_secret) {
+            setClientSecret(res.client_secret);
+          } else if (res.checkout_url) {
+            setCheckoutUrlFallback(res.checkout_url);
+          } else {
+            setErro('A Stripe não retornou os dados de pagamento. Tente novamente.');
+          }
+        })
+        .catch((err) => {
+          if (!cancelado) {
+            setErro((err as Error).message || 'Não foi possível iniciar o checkout seguro.');
+          }
+        })
+        .finally(() => {
+          if (!cancelado) setCarregandoSessao(false);
+        });
+    }, 120);
 
     return () => {
       cancelado = true;
+      window.clearTimeout(timer);
     };
   }, [empresaId, planoAtual?.slug, ciclo, formaPagamento, carregandoDados, sessionIdRetorno, resultado]);
 
+  // Monta o Stripe PaymentElement (ZERO modal branco externo da Stripe — confirmação via ConfirmationToken + backend)
   useEffect(() => {
     if (!clientSecret || !containerRef.current) return;
 
@@ -314,51 +322,32 @@ export function CheckoutAssinatura({
     }
 
     let cancelado = false;
-    let instancia: StripeFormInstance | null = null;
+    let instancia: StripePaymentElement | null = null;
     containerRef.current.innerHTML = '';
+    setElementoPronto(false);
 
-    (async () => {
-      try {
-        const stripe = stripeFn(publishableKey);
-        const checkout = stripe.initCheckoutFormSdk({
-          clientSecret: Promise.resolve(clientSecret),
-          appearance: obterStripeAppearance(tema),
+    try {
+      const stripe = stripeFn(publishableKey);
+      const elements = stripe.elements({
+        clientSecret,
+        appearance: obterStripeAppearance(tema),
+      });
+      const paymentElement = elements.create('payment', { layout: 'tabs' });
+      instancia = paymentElement;
+      stripeRef.current = stripe;
+      elementsRef.current = elements;
+
+      if (!cancelado && containerRef.current) {
+        paymentElement.on('ready', () => {
+          if (!cancelado) setElementoPronto(true);
         });
-        const form = checkout.createForm({ layout: 'expanded' });
-        instancia = form;
-        if (cancelado || !containerRef.current) return;
-        form.mount('#checkout-form');
-
-        const resActions = await checkout.loadActions();
-        if (cancelado) return;
-        if (resActions.type === 'success') {
-          form.on('confirm', async (event) => {
-            try {
-              const confirmRes = await resActions.actions.confirm({
-                formConfirmEvent: event,
-                redirect: 'if_required',
-              });
-              const errConfirm = (confirmRes as { type?: string; error?: { message?: string } } | null)?.error;
-              if (errConfirm?.message) {
-                setErro(errConfirm.message);
-                return;
-              }
-              if (sessionIdAtual) {
-                await consultarConfirmacao(sessionIdAtual);
-              }
-            } catch (err) {
-              setErro((err as Error).message || 'Não foi possível confirmar o pagamento.');
-            }
-          });
-        } else {
-          setErro(resActions.error?.message || 'Erro ao carregar os controles de pagamento.');
-        }
-      } catch (err) {
-        if (!cancelado) {
-          setErro((err as Error).message || 'Erro ao inicializar formulário Stripe.');
-        }
+        paymentElement.mount('#checkout-form');
       }
-    })();
+    } catch (err) {
+      if (!cancelado) {
+        setErro((err as Error).message || 'Erro ao inicializar formulário Stripe.');
+      }
+    }
 
     return () => {
       cancelado = true;
@@ -366,9 +355,59 @@ export function CheckoutAssinatura({
         instancia?.unmount?.();
         instancia?.destroy?.();
       } catch {}
+      stripeRef.current = null;
+      elementsRef.current = null;
       if (containerRef.current) containerRef.current.innerHTML = '';
     };
-  }, [clientSecret, tema, sessionIdAtual, consultarConfirmacao]);
+  }, [clientSecret, tema]);
+
+  const handlePagar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!stripeRef.current || !elementsRef.current || !sessionIdAtual || !clientSecret) return;
+
+    setErro(null);
+    setConfirmando(true);
+    try {
+      const { error: errSubmit } = await elementsRef.current.submit();
+      if (errSubmit?.message) {
+        setErro(errSubmit.message);
+        return;
+      }
+
+      const { error: errTok, confirmationToken } = await stripeRef.current.createConfirmationToken({
+        elements: elementsRef.current,
+      });
+      if (errTok?.message || !confirmationToken?.id) {
+        setErro(errTok?.message || 'Não foi possível validar os dados de pagamento.');
+        return;
+      }
+
+      const res = await api.confirmarPagamentoCheckout(empresaId, {
+        payment_id: sessionIdAtual,
+        confirmation_token: confirmationToken.id,
+      });
+
+      if (res.status === 'REQUER_ACAO_3DS') {
+        const { error: err3ds } = await stripeRef.current.handleNextAction({ clientSecret });
+        if (err3ds?.message) {
+          setErro(err3ds.message);
+          return;
+        }
+        await consultarConfirmacao(sessionIdAtual);
+        return;
+      }
+
+      setResultado(res);
+      if (res.detalhes) {
+        setDetalhes(res.detalhes);
+        aoAtualizarRef.current?.(res.detalhes);
+      }
+    } catch (err) {
+      setErro((err as Error).message || 'Não foi possível concluir o pagamento.');
+    } finally {
+      setConfirmando(false);
+    }
+  };
 
   const anual = ciclo === 'ANUAL';
   const precoFinal = planoAtual
@@ -383,7 +422,7 @@ export function CheckoutAssinatura({
     : 0;
   const precoCheioAnual = planoAtual ? planoAtual.valor_mensal * 12 : 0;
   const descontoAnual = anual && planoAtual?.valor_anual != null ? precoCheioAnual - planoAtual.valor_anual : 0;
-  const modoPix = formaPagamento === 'PIX';
+  const modoAvista = formaPagamento === 'PIX';
 
   return (
     <div className="min-h-dvh w-full bg-canvas text-ink">
@@ -677,32 +716,32 @@ export function CheckoutAssinatura({
             className={`space-y-5 lg:order-1 lg:col-span-7 ${passo === 1 ? 'hidden lg:block' : ''}`}
           >
             <div className={`space-y-5 ${passo === 3 ? 'hidden lg:block' : ''}`}>
-            <div className="space-y-1">
-              <h2 className="text-base font-semibold text-ink">1. Forma de pagamento</h2>
-              <p className="text-sm text-ink-muted">
-                {modoPix
-                  ? 'Pague este ciclo à vista com Pix, Cartão ou Boleto sem cobrança automática.'
-                  : 'Renovação automática no Cartão de crédito, Link ou Boleto. Cancele quando quiser.'}
-              </p>
-            </div>
+              <div className="space-y-1">
+                <h2 className="text-base font-semibold text-ink">1. Forma de pagamento</h2>
+                <p className="text-sm text-ink-muted">
+                  {modoAvista
+                    ? 'Pagamento único deste ciclo via Pix, Boleto ou Cartão, sem cobrança automática.'
+                    : 'Renovação automática no Cartão de crédito ou Boleto. Cancele quando quiser.'}
+                </p>
+              </div>
 
-            <Tabs
-              itens={ABAS_MODALIDADE}
-              ativo={formaPagamento}
-              aoMudar={(id) => setFormaPagamento(id as FormaCheckoutAssinatura)}
-              rotuloGrupo="Modalidade de cobrança na Stripe"
-              idPainel="painel-stripe-checkout"
-              quebrar
-            />
+              <Tabs
+                itens={ABAS_MODALIDADE}
+                ativo={formaPagamento}
+                aoMudar={(id) => setFormaPagamento(id as FormaCheckoutAssinatura)}
+                rotuloGrupo="Modalidade de cobrança na Stripe"
+                idPainel="painel-stripe-checkout"
+                quebrar
+              />
 
-            <div className="flex gap-2 lg:hidden">
-              <Button variante="secundario" className="flex-1" onClick={() => setPasso(1)}>
-                Voltar
-              </Button>
-              <Button className="flex-1" onClick={() => setPasso(3)}>
-                Continuar
-              </Button>
-            </div>
+              <div className="flex gap-2 lg:hidden">
+                <Button variante="secundario" className="flex-1" onClick={() => setPasso(1)}>
+                  Voltar
+                </Button>
+                <Button className="flex-1" onClick={() => setPasso(3)}>
+                  Continuar
+                </Button>
+              </div>
             </div>
 
             {passo === 3 && planoAtual && (
@@ -710,7 +749,7 @@ export function CheckoutAssinatura({
                 <div className="min-w-0">
                   <div className="font-semibold text-ink">Plano {planoAtual.nome}</div>
                   <div className="text-xs text-ink-muted">
-                    {modoPix ? 'Pix na hora (à vista)' : 'Assinatura automática'} · {anual ? 'Anual' : 'Mensal'}
+                    {modoAvista ? 'À vista (Pix, Boleto ou Cartão)' : 'Assinatura automática'} · {anual ? 'Anual' : 'Mensal'}
                   </div>
                 </div>
                 <div className="text-right">
@@ -722,9 +761,10 @@ export function CheckoutAssinatura({
               </div>
             )}
 
-            <div
+            <form
               id="painel-stripe-checkout"
               role="tabpanel"
+              onSubmit={handlePagar}
               className={`rounded-xl bg-muted/50 p-4 sm:p-5 space-y-4 ${passo === 2 ? 'hidden lg:block' : ''}`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3 text-xs text-ink-muted">
@@ -755,7 +795,22 @@ export function CheckoutAssinatura({
                 </div>
               )}
 
-              <div id="checkout-form" ref={containerRef} className={carregandoSessao ? 'hidden' : 'min-h-[240px]'} />
+              <div id="checkout-form" ref={containerRef} className={carregandoSessao ? 'hidden' : 'min-h-[220px]'} />
+
+              {clientSecret && !carregandoSessao && (
+                <Button
+                  type="submit"
+                  className="w-full"
+                  carregando={confirmando}
+                  disabled={!elementoPronto || confirmando || !sessionIdAtual}
+                >
+                  {confirmando
+                    ? 'Processando…'
+                    : modoAvista
+                    ? `Continuar · ${formatBRL(precoFinal)}`
+                    : `Assinar · ${formatBRL(precoFinal)}`}
+                </Button>
+              )}
 
               {checkoutUrlFallback && !clientSecret && (
                 <div className="pt-2 text-center">
@@ -770,7 +825,7 @@ export function CheckoutAssinatura({
                   </a>
                 </div>
               )}
-            </div>
+            </form>
 
             {/* SELOS + RODAPÉ POWERED BY STRIPE */}
             <div className={`space-y-4 pt-1 ${passo === 2 ? 'hidden lg:block' : ''}`}>
@@ -971,9 +1026,9 @@ export function CheckoutAssinatura({
                 </div>
 
                 <p className="rounded-xl bg-muted/50 p-3 text-xs text-ink-muted">
-                  {modoPix ? (
+                  {modoAvista ? (
                     <>
-                      Pagamento único referente a <strong>{anual ? '12 meses' : '30 dias'}</strong> de acesso via Pix, Cartão ou Boleto. Sem cobrança automática futura.
+                      Pagamento único referente a <strong>{anual ? '12 meses' : '30 dias'}</strong> de acesso via Pix, Boleto ou Cartão. Sem cobrança automática futura.
                     </>
                   ) : (
                     <>
