@@ -4,20 +4,27 @@ import {
   Copy,
   FileKey2,
   Link2,
-  Search,
+  Loader2,
+  MessageCircle,
   ShieldCheck,
   Upload,
+  UserCheck,
 } from 'lucide-react';
 import { api } from '../api/client';
-import { formatData } from '../lib/format';
+import { useAuth } from '../context/AuthContext';
+import { digitosCep, formatarCep, useBuscaCepAutomatica } from '../lib/cep';
+import { formatData, linkWhatsApp } from '../lib/format';
 import type { FiscalConfig } from '../types';
-import { Badge, Button, CLASSE_CAMPO, Field, Panel, Skeleton } from './ui';
+import { CampoCertificadoPfx } from './CampoCertificadoPfx';
+import { Badge, Button, CLASSE_CAMPO, Field, Panel, Skeleton, classesBotao } from './ui';
 
 export function SecaoFiscalOficina({ empresaId, podeEditar = true }: { empresaId: string; podeEditar?: boolean }) {
+  const { user } = useAuth();
+  const ehMaster = user?.cargo === 'master';
+
   const [cfg, setCfg] = useState<FiscalConfig | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
-  const [buscandoCep, setBuscandoCep] = useState(false);
   const [enviandoPfx, setEnviandoPfx] = useState(false);
   const [gerandoLink, setGerandoLink] = useState(false);
   const [linkContador, setLinkContador] = useState<string | null>(null);
@@ -44,23 +51,48 @@ export function SecaoFiscalOficina({ empresaId, podeEditar = true }: { empresaId
   const [arquivoPfx, setArquivoPfx] = useState<File | null>(null);
   const [senhaPfx, setSenhaPfx] = useState('');
 
-  const preencherCampos = (d: FiscalConfig) => {
-    setIe(d.inscricao_estadual || '');
-    setIm(d.inscricao_municipal || '');
-    setRegime(d.regime_tributario || 1);
-    setAmbiente(d.fiscal_ambiente || 'HOMOLOGACAO');
-    setCep(d.cep || '');
-    setLogradouro(d.logradouro || '');
-    setNumero(d.numero_endereco || '');
-    setComplemento(d.complemento || '');
-    setBairro(d.bairro || '');
-    setCidadeIbge(d.cidade_ibge || '');
-    setUf(d.uf || '');
-    setSerieNfe(String(d.serie_nfe || 1));
-    setProxNfe(String(d.proximo_numero_nfe || 1));
-    setSerieNfse(d.serie_nfse || '1');
-    setProxNfse(String(d.proximo_numero_nfse || 1));
-  };
+  const { buscandoCep, buscarSeCompleto, marcarCepResolvido } = useBuscaCepAutomatica();
+
+  const preencherEnderecoCep = useCallback((cepValor: string) => {
+    void buscarSeCompleto(
+      cepValor,
+      (d) => {
+        setLogradouro((prev) => d.logradouro || prev);
+        setBairro((prev) => d.bairro || prev);
+        setUf((d.uf || '').toUpperCase());
+        setCidadeIbge(d.ibge || '');
+      },
+      (msg) => setErro(msg)
+    );
+  }, [buscarSeCompleto]);
+
+  const preencherCampos = useCallback(
+    (d: FiscalConfig) => {
+      const cepFmt = formatarCep(d.cep || '');
+      setIe(d.inscricao_estadual || '');
+      setIm(d.inscricao_municipal || '');
+      setRegime(d.regime_tributario || 1);
+      setAmbiente(d.fiscal_ambiente || 'HOMOLOGACAO');
+      setCep(cepFmt);
+      setLogradouro(d.logradouro || '');
+      setNumero(d.numero_endereco || '');
+      setComplemento(d.complemento || '');
+      setBairro(d.bairro || '');
+      setCidadeIbge(d.cidade_ibge || '');
+      setUf(d.uf || '');
+      setSerieNfe(String(d.serie_nfe || 1));
+      setProxNfe(String(d.proximo_numero_nfe || 1));
+      setSerieNfse(d.serie_nfse || '1');
+      setProxNfse(String(d.proximo_numero_nfse || 1));
+
+      if (digitosCep(cepFmt).length === 8 && (!d.cidade_ibge || !d.logradouro || !d.bairro || !d.uf)) {
+        preencherEnderecoCep(cepFmt);
+      } else {
+        marcarCepResolvido(cepFmt);
+      }
+    },
+    [marcarCepResolvido, preencherEnderecoCep]
+  );
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -74,25 +106,18 @@ export function SecaoFiscalOficina({ empresaId, podeEditar = true }: { empresaId
     } finally {
       setCarregando(false);
     }
-  }, [empresaId]);
+  }, [empresaId, preencherCampos]);
 
   useEffect(() => {
     void carregar();
   }, [carregar]);
 
-  const consultarCep = async () => {
-    setBuscandoCep(true);
+  const handleCepChange = (valor: string) => {
+    const formatado = formatarCep(valor);
+    setCep(formatado);
     setErro(null);
-    try {
-      const d = await api.buscarViaCep(cep);
-      setLogradouro(d.logradouro || logradouro);
-      setBairro(d.bairro || bairro);
-      setUf((d.uf || '').toUpperCase());
-      setCidadeIbge(d.ibge || '');
-    } catch (e) {
-      setErro((e as Error).message);
-    } finally {
-      setBuscandoCep(false);
+    if (digitosCep(formatado).length === 8) {
+      preencherEnderecoCep(formatado);
     }
   };
 
@@ -106,8 +131,8 @@ export function SecaoFiscalOficina({ empresaId, podeEditar = true }: { empresaId
         inscricao_estadual: ie.trim(),
         inscricao_municipal: im.trim(),
         regime_tributario: Number(regime),
-        fiscal_ambiente: ambiente,
-        cep: cep.trim(),
+        ...(ehMaster ? { fiscal_ambiente: ambiente } : {}),
+        cep: digitosCep(cep),
         logradouro: logradouro.trim(),
         numero_endereco: numero.trim(),
         complemento: complemento.trim(),
@@ -180,6 +205,16 @@ export function SecaoFiscalOficina({ empresaId, podeEditar = true }: { empresaId
     );
   }
 
+  const mostrarEndereco =
+    digitosCep(cep).length === 8 || Boolean(logradouro.trim() || bairro.trim() || uf.trim() || numero.trim());
+
+  const textoWhatsappContador = linkContador
+    ? [
+        `Olá! Para ativarmos a emissão de NF-e e NFS-e da *${cfg?.nome_fantasia || 'oficina'}* no Mecanify, pode preencher os dados fiscais e enviar o certificado e-CNPJ A1 por este link seguro?`,
+        `Não precisa de login ou senha (link válido por 7 dias): ${linkContador}`,
+      ].join('\n\n')
+    : '';
+
   return (
     <div className="space-y-6">
       {erro && (
@@ -194,11 +229,12 @@ export function SecaoFiscalOficina({ empresaId, podeEditar = true }: { empresaId
         </div>
       )}
 
+      {/* SEÇÃO 1: CERTIFICADO A1 */}
       <Panel as="section" espaco="lg" className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
         <div className="mb-5 lg:mb-0">
-          <h2 className="text-base font-semibold text-ink text-balance">Certificado A1 e contador</h2>
+          <h2 className="text-base font-semibold text-ink text-balance">Certificado digital A1</h2>
           <p className="mt-1 text-sm text-ink-muted text-pretty">
-            Envie seu e-CNPJ A1 (.pfx) ou mande um link temporário para seu contador preencher tudo.
+            Obrigatório para assinar suas NF-e e NFS-e com segurança diretamente pela SEFAZ.
           </p>
         </div>
 
@@ -213,7 +249,7 @@ export function SecaoFiscalOficina({ empresaId, podeEditar = true }: { empresaId
                 <p className="text-xs text-ink-muted">
                   {cfg?.certificado_ativo
                     ? `${cfg.certificado_titular || 'e-CNPJ'} · Validade: ${cfg.certificado_validade ? formatData(cfg.certificado_validade) : 'Verificada'}`
-                    : 'Necessário para emitir NF-e (peças) e NFS-e (serviços).'}
+                    : 'Envie o arquivo .pfx ou .p12 da sua certificadora.'}
                 </p>
               </div>
             </div>
@@ -223,54 +259,109 @@ export function SecaoFiscalOficina({ empresaId, podeEditar = true }: { empresaId
           </div>
 
           {podeEditar && (
-            <form onSubmit={enviarCertificado} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field rotulo="Arquivo do certificado (.pfx ou .p12)">
-                <input
-                  type="file"
-                  accept=".pfx,.p12"
-                  onChange={(e) => setArquivoPfx(e.target.files?.[0] || null)}
-                  className={`${CLASSE_CAMPO} py-2`}
-                />
-              </Field>
-              <Field rotulo="Senha do certificado">
-                <input
-                  type="password"
-                  value={senhaPfx}
-                  onChange={(e) => setSenhaPfx(e.target.value)}
-                  placeholder="Digite a senha do .pfx"
-                  className={CLASSE_CAMPO}
-                />
-              </Field>
-              <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+            <form onSubmit={enviarCertificado} className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_14rem] sm:items-start">
+                <Field rotulo="Arquivo do certificado (.pfx ou .p12)">
+                  <CampoCertificadoPfx arquivo={arquivoPfx} aoSelecionar={setArquivoPfx} />
+                </Field>
+                <Field rotulo="Senha do certificado">
+                  <input
+                    type="password"
+                    value={senhaPfx}
+                    onChange={(e) => setSenhaPfx(e.target.value)}
+                    placeholder="Digite a senha do .pfx"
+                    className={CLASSE_CAMPO}
+                  />
+                </Field>
+              </div>
+              <div className="flex justify-end">
                 <Button type="submit" icone={Upload} carregando={enviandoPfx}>
                   Enviar certificado A1
-                </Button>
-                <Button type="button" variante="secundario" icone={Link2} carregando={gerandoLink} onClick={gerarLink}>
-                  Enviar link para meu contador preencher
                 </Button>
               </div>
             </form>
           )}
-
-          {linkContador && (
-            <div className="rounded-xl bg-sunken p-4 space-y-2">
-              <p className="text-xs font-medium text-ink">Link seguro para o contador (válido por 7 dias):</p>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input type="text" readOnly value={linkContador} className={`${CLASSE_CAMPO} font-mono text-xs`} />
-                <Button type="button" variante="secundario" icone={copiado ? CheckCircle2 : Copy} onClick={copiarLink}>
-                  {copiado ? 'Copiado' : 'Copiar link'}
-                </Button>
-              </div>
-            </div>
-          )}
         </div>
       </Panel>
 
+      {/* SEÇÃO 2: COMPARTILHAMENTO DEDICADO PARA CONTADOR */}
+      {podeEditar && (
+        <Panel as="section" espaco="lg" className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
+          <div className="mb-5 lg:mb-0">
+            <h2 className="text-base font-semibold text-ink text-balance">Compartilhar com o contador</h2>
+            <p className="mt-1 text-sm text-ink-muted text-pretty">
+              Não sabe sua IE, regime tributário ou prefere que a contabilidade suba o certificado? Mande este acesso exclusivo.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-brand/30 bg-brand/5 p-5 space-y-4">
+            <div className="flex items-start gap-3.5">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand/15 text-brand-ink" aria-hidden="true">
+                <UserCheck size={22} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-semibold text-ink">
+                  Deixe seu contador configurar a parte fiscal sem entrar no sistema
+                </h3>
+                <p className="mt-1 text-sm text-ink-muted text-pretty">
+                  O link abre uma tela exclusiva e criptografada (válida por <strong>7 dias</strong>), sem usuário nem senha do seu painel.
+                </p>
+              </div>
+            </div>
+
+            <ul className="grid grid-cols-1 gap-2 text-xs text-ink-muted sm:grid-cols-3">
+              <li className="rounded-xl bg-surface px-3 py-2.5">
+                <strong className="block text-ink">Inscrições e Regime</strong>
+                Preenche IE, IM e enquadramento tributário correto.
+              </li>
+              <li className="rounded-xl bg-surface px-3 py-2.5">
+                <strong className="block text-ink">Séries e Numeração</strong>
+                Define série e próximo número de NF-e e NFS-e.
+              </li>
+              <li className="rounded-xl bg-surface px-3 py-2.5">
+                <strong className="block text-ink">Certificado A1</strong>
+                Envia o arquivo .pfx e valida a senha direto com segurança.
+              </li>
+            </ul>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="button" icone={Link2} carregando={gerandoLink} onClick={gerarLink}>
+                {linkContador ? 'Gerar novo link para contador' : 'Gerar link seguro para contador'}
+              </Button>
+            </div>
+
+            {linkContador && (
+              <div className="rounded-xl bg-surface p-4 space-y-3">
+                <p className="text-xs font-medium text-ink">Link seguro gerado (válido por 7 dias):</p>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input type="text" readOnly value={linkContador} className={`${CLASSE_CAMPO} font-mono text-xs`} />
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <Button type="button" variante="secundario" icone={copiado ? CheckCircle2 : Copy} onClick={copiarLink}>
+                      {copiado ? 'Copiado' : 'Copiar link'}
+                    </Button>
+                    <a
+                      href={linkWhatsApp('', textoWhatsappContador)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={classesBotao('secundario')}
+                    >
+                      <MessageCircle size={16} aria-hidden="true" />
+                      Enviar no WhatsApp
+                    </a>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </Panel>
+      )}
+
+      {/* SEÇÃO 3: INSCRIÇÕES E ENDEREÇO FISCAL */}
       <Panel as="section" espaco="lg" className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
         <div className="mb-5 lg:mb-0">
           <h2 className="text-base font-semibold text-ink text-balance">Inscrições e endereço fiscal</h2>
           <p className="mt-1 text-sm text-ink-muted text-pretty">
-            Dados obrigatórios para a SEFAZ (peças) e Padrão Nacional de NFS-e (serviços 14.01).
+            Dados aproveitados do cadastro da oficina e exigidos pela SEFAZ e NFS-e Nacional.
           </p>
         </div>
 
@@ -288,43 +379,62 @@ export function SecaoFiscalOficina({ empresaId, podeEditar = true }: { empresaId
               <option value={3}>Regime Normal (Lucro Presumido / Real)</option>
             </select>
           </Field>
-          <Field rotulo="Ambiente de emissão">
-            <select value={ambiente} onChange={(e) => setAmbiente(e.target.value as 'HOMOLOGACAO' | 'PRODUCAO')} className={CLASSE_CAMPO} disabled={!podeEditar}>
-              <option value="HOMOLOGACAO">Homologação (testes sem valor fiscal)</option>
-              <option value="PRODUCAO">Produção (notas oficiais SEFAZ/Prefeitura)</option>
-            </select>
-          </Field>
 
-          <Field rotulo="CEP">
-            <div className="flex gap-2">
-              <input type="text" value={cep} onChange={(e) => setCep(e.target.value)} placeholder="00000-000" className={CLASSE_CAMPO} disabled={!podeEditar} />
-              {podeEditar && (
-                <Button type="button" variante="secundario" icone={Search} carregando={buscandoCep} onClick={consultarCep}>
-                  Buscar
-                </Button>
+          {ehMaster && (
+            <Field rotulo="Ambiente de emissão">
+              <select value={ambiente} onChange={(e) => setAmbiente(e.target.value as 'HOMOLOGACAO' | 'PRODUCAO')} className={CLASSE_CAMPO} disabled={!podeEditar}>
+                <option value="HOMOLOGACAO">Homologação (testes sem valor fiscal)</option>
+                <option value="PRODUCAO">Produção (notas oficiais SEFAZ/Prefeitura)</option>
+              </select>
+            </Field>
+          )}
+
+          <Field
+            rotulo="CEP"
+            dica={buscandoCep ? 'Consultando CEP…' : 'Digite os 8 dígitos do CEP para buscar e liberar o endereço automaticamente.'}
+          >
+            <div className="relative">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={9}
+                value={cep}
+                onChange={(e) => handleCepChange(e.target.value)}
+                placeholder="00000-000"
+                className={CLASSE_CAMPO}
+                disabled={!podeEditar}
+              />
+              {buscandoCep && (
+                <Loader2
+                  size={16}
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-ink-muted"
+                  aria-hidden="true"
+                />
               )}
             </div>
           </Field>
-          <Field rotulo="Código IBGE do município">
-            <input type="text" value={cidadeIbge} onChange={(e) => setCidadeIbge(e.target.value)} placeholder="Preenchido pelo CEP (7 dígitos)" className={CLASSE_CAMPO} disabled={!podeEditar} />
-          </Field>
-          <Field rotulo="Logradouro">
-            <input type="text" value={logradouro} onChange={(e) => setLogradouro(e.target.value)} className={CLASSE_CAMPO} disabled={!podeEditar} />
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field rotulo="Número">
-              <input type="text" value={numero} onChange={(e) => setNumero(e.target.value)} className={CLASSE_CAMPO} disabled={!podeEditar} />
-            </Field>
-            <Field rotulo="UF">
-              <input type="text" maxLength={2} value={uf} onChange={(e) => setUf(e.target.value.toUpperCase())} className={CLASSE_CAMPO} disabled={!podeEditar} />
-            </Field>
-          </div>
-          <Field rotulo="Bairro">
-            <input type="text" value={bairro} onChange={(e) => setBairro(e.target.value)} className={CLASSE_CAMPO} disabled={!podeEditar} />
-          </Field>
-          <Field rotulo="Complemento">
-            <input type="text" value={complemento} onChange={(e) => setComplemento(e.target.value)} className={CLASSE_CAMPO} disabled={!podeEditar} />
-          </Field>
+
+          {mostrarEndereco && (
+            <>
+              <Field rotulo="Logradouro">
+                <input type="text" value={logradouro} onChange={(e) => setLogradouro(e.target.value)} className={CLASSE_CAMPO} disabled={!podeEditar} />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field rotulo="Número">
+                  <input type="text" value={numero} onChange={(e) => setNumero(e.target.value)} className={CLASSE_CAMPO} disabled={!podeEditar} />
+                </Field>
+                <Field rotulo="UF">
+                  <input type="text" maxLength={2} value={uf} onChange={(e) => setUf(e.target.value.toUpperCase())} className={CLASSE_CAMPO} disabled={!podeEditar} />
+                </Field>
+              </div>
+              <Field rotulo="Bairro">
+                <input type="text" value={bairro} onChange={(e) => setBairro(e.target.value)} className={CLASSE_CAMPO} disabled={!podeEditar} />
+              </Field>
+              <Field rotulo="Complemento">
+                <input type="text" value={complemento} onChange={(e) => setComplemento(e.target.value)} className={CLASSE_CAMPO} disabled={!podeEditar} />
+              </Field>
+            </>
+          )}
 
           <Field rotulo="Série / Próxima NF-e">
             <div className="grid grid-cols-2 gap-3">

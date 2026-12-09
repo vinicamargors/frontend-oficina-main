@@ -23,7 +23,11 @@ test.describe('módulo fiscal, XML e histórico de OS', () => {
     await page.getByRole('button', { name: 'Configurar certificado e dados fiscais' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Dados da oficina' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Fiscal e certificado' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('heading', { level: 2, name: 'Certificado A1 e contador' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Certificado digital A1' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Compartilhar com o contador' })).toBeVisible();
+    await expect(page.getByText('Selecionar certificado e-CNPJ A1')).toBeVisible();
+    await expect(page.getByLabel('Ambiente de emissão')).toHaveCount(0);
+    await expect(page.getByLabel(/Código IBGE/)).toHaveCount(0);
 
     exigirRedeCompleta(page);
     expect(erros).toEqual([]);
@@ -85,5 +89,7 @@ test.describe('módulo fiscal, XML e histórico de OS', () => {
     await page.goto('/?modo=contador&token=tok-teste');
     await expect(page.getByRole('heading', { level: 1, name: 'Configuração fiscal para o contador' })).toBeVisible();
     await expect(page.getByText(/Oficina Modelo Ltda/)).toBeVisible();
+    await expect(page.getByLabel(/Código IBGE/)).toHaveCount(0);
+    await expect(page.getByText('Selecionar certificado e-CNPJ A1')).toBeVisible();
   });
 });

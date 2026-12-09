@@ -5,10 +5,12 @@ import {
   Download,
   FileCode2,
   FileText,
+  Loader2,
   Receipt,
-  Search,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { digitosCep, extrairCepDeTexto, formatarCep, useBuscaCepAutomatica } from '../lib/cep';
 import { formatBRL } from '../lib/format';
 import type { NotaFiscalItem, PrecheckEmissaoOS } from '../types';
 import { Badge, Button, CLASSE_CAMPO, Field, Skeleton } from './ui';
@@ -47,6 +49,9 @@ export function ModalEmitirNotaOS({
   aoAbrirConfigFiscal?: () => void;
   aoEmitir?: (notas: NotaFiscalItem[]) => void;
 }) {
+  const { user } = useAuth();
+  const ehMaster = user?.cargo === 'master';
+
   const [pre, setPre] = useState<PrecheckEmissaoOS | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [emitindo, setEmitindo] = useState(false);
@@ -65,7 +70,23 @@ export function ModalEmitirNotaOS({
   const [cliIbge, setCliIbge] = useState('');
   const [cliUf, setCliUf] = useState('');
   const [salvandoCli, setSalvandoCli] = useState(false);
-  const [buscandoCep, setBuscandoCep] = useState(false);
+  const { buscandoCep, buscarSeCompleto, marcarCepResolvido } = useBuscaCepAutomatica();
+
+  const preencherCepCliente = useCallback(
+    (cepValor: string) => {
+      void buscarSeCompleto(
+        cepValor,
+        (d) => {
+          setCliLogradouro((prev) => d.logradouro || prev);
+          setCliBairro((prev) => d.bairro || prev);
+          setCliUf((d.uf || '').toUpperCase());
+          setCliIbge(d.ibge || '');
+        },
+        (msg) => setErro(msg)
+      );
+    },
+    [buscarSeCompleto]
+  );
 
   const carregar = useCallback(async () => {
     if (!aberto || !osId) return;
@@ -78,37 +99,40 @@ export function ModalEmitirNotaOS({
       setPre(res);
       setEmitirNfe(res.tem_pecas);
       setEmitirNfse(res.tem_servicos);
+      const cepFmt = formatarCep(res.cliente?.cep || extrairCepDeTexto(res.cliente?.endereco));
       setCliCpfCnpj(res.cliente?.cpf_cnpj || '');
-      setCliCep(res.cliente?.cep || '');
+      setCliCep(cepFmt);
       setCliLogradouro(res.cliente?.logradouro || '');
       setCliNumero(res.cliente?.numero_endereco || '');
       setCliBairro(res.cliente?.bairro || '');
       setCliIbge(res.cliente?.cidade_ibge || '');
       setCliUf(res.cliente?.uf || '');
+
+      if (
+        digitosCep(cepFmt).length === 8 &&
+        (!res.cliente?.logradouro || !res.cliente?.bairro || !res.cliente?.cidade_ibge || !res.cliente?.uf)
+      ) {
+        preencherCepCliente(cepFmt);
+      } else {
+        marcarCepResolvido(cepFmt);
+      }
     } catch (e) {
       setErro((e as Error).message || 'Não foi possível validar os dados da OS.');
     } finally {
       setCarregando(false);
     }
-  }, [aberto, empresaId, osId]);
+  }, [aberto, empresaId, osId, marcarCepResolvido, preencherCepCliente]);
 
   useEffect(() => {
     void carregar();
   }, [carregar]);
 
-  const consultarCepCliente = async () => {
-    setBuscandoCep(true);
+  const handleCepClienteChange = (valor: string) => {
+    const formatado = formatarCep(valor);
+    setCliCep(formatado);
     setErro(null);
-    try {
-      const d = await api.buscarViaCep(cliCep);
-      setCliLogradouro(d.logradouro || cliLogradouro);
-      setCliBairro(d.bairro || cliBairro);
-      setCliUf((d.uf || '').toUpperCase());
-      setCliIbge(d.ibge || '');
-    } catch (e) {
-      setErro((e as Error).message);
-    } finally {
-      setBuscandoCep(false);
+    if (digitosCep(formatado).length === 8) {
+      preencherCepCliente(formatado);
     }
   };
 
@@ -213,9 +237,11 @@ export function ModalEmitirNotaOS({
             <p className="text-sm text-ink-muted">
               Cliente: <strong className="text-ink">{pre.cliente?.nome || 'Consumidor'}</strong>
             </p>
-            <Badge tom={pre.ambiente === 'PRODUCAO' ? 'sucesso' : 'alerta'}>
-              {pre.ambiente === 'PRODUCAO' ? 'Produção' : 'Homologação'}
-            </Badge>
+            {ehMaster && (
+              <Badge tom={pre.ambiente === 'PRODUCAO' ? 'sucesso' : 'alerta'}>
+                {pre.ambiente === 'PRODUCAO' ? 'Produção' : 'Homologação'}
+              </Badge>
+            )}
           </div>
 
           {pre.plano_bloqueado_motivo && (
@@ -249,31 +275,47 @@ export function ModalEmitirNotaOS({
                 <Field rotulo="CPF ou CNPJ *">
                   <input type="text" required value={cliCpfCnpj} onChange={(e) => setCliCpfCnpj(e.target.value)} placeholder="000.000.000-00" className={CLASSE_CAMPO} />
                 </Field>
-                <Field rotulo="CEP *">
-                  <div className="flex gap-2">
-                    <input type="text" required value={cliCep} onChange={(e) => setCliCep(e.target.value)} placeholder="00000-000" className={CLASSE_CAMPO} />
-                    <Button type="button" variante="secundario" icone={Search} carregando={buscandoCep} onClick={consultarCepCliente}>
-                      CEP
-                    </Button>
+                <Field rotulo="CEP *" dica={buscandoCep ? 'Consultando CEP…' : 'Busca automática ao completar 8 dígitos.'}>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={9}
+                      required
+                      value={cliCep}
+                      onChange={(e) => handleCepClienteChange(e.target.value)}
+                      placeholder="00000-000"
+                      className={CLASSE_CAMPO}
+                    />
+                    {buscandoCep && (
+                      <Loader2
+                        size={16}
+                        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-ink-muted"
+                        aria-hidden="true"
+                      />
+                    )}
                   </div>
                 </Field>
-                <Field rotulo="Logradouro *">
-                  <input type="text" required value={cliLogradouro} onChange={(e) => setCliLogradouro(e.target.value)} className={CLASSE_CAMPO} />
-                </Field>
-                <div className="grid grid-cols-2 gap-2">
-                  <Field rotulo="Número *">
-                    <input type="text" required value={cliNumero} onChange={(e) => setCliNumero(e.target.value)} className={CLASSE_CAMPO} />
-                  </Field>
-                  <Field rotulo="UF *">
-                    <input type="text" maxLength={2} required value={cliUf} onChange={(e) => setCliUf(e.target.value.toUpperCase())} className={CLASSE_CAMPO} />
-                  </Field>
-                </div>
-                <Field rotulo="Bairro *">
-                  <input type="text" required value={cliBairro} onChange={(e) => setCliBairro(e.target.value)} className={CLASSE_CAMPO} />
-                </Field>
-                <Field rotulo="Código IBGE *">
-                  <input type="text" required value={cliIbge} onChange={(e) => setCliIbge(e.target.value)} placeholder="Preenchido pelo CEP" className={CLASSE_CAMPO} />
-                </Field>
+                {(digitosCep(cliCep).length === 8 || Boolean(cliLogradouro.trim() || cliBairro.trim() || cliUf.trim() || cliNumero.trim())) && (
+                  <>
+                    <Field rotulo="Logradouro *">
+                      <input type="text" required value={cliLogradouro} onChange={(e) => setCliLogradouro(e.target.value)} className={CLASSE_CAMPO} />
+                    </Field>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Field rotulo="Número *">
+                        <input type="text" required value={cliNumero} onChange={(e) => setCliNumero(e.target.value)} className={CLASSE_CAMPO} />
+                      </Field>
+                      <Field rotulo="UF *">
+                        <input type="text" maxLength={2} required value={cliUf} onChange={(e) => setCliUf(e.target.value.toUpperCase())} className={CLASSE_CAMPO} />
+                      </Field>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <Field rotulo="Bairro *">
+                        <input type="text" required value={cliBairro} onChange={(e) => setCliBairro(e.target.value)} className={CLASSE_CAMPO} />
+                      </Field>
+                    </div>
+                  </>
+                )}
               </div>
               <Button type="submit" tamanho="sm" carregando={salvandoCli}>
                 Salvar dados do cliente e continuar

@@ -39,7 +39,8 @@ export function NotasFiscais({
   aoAbrirConfigFiscal: () => void;
 }) {
   const { user } = useAuth();
-  const podeCancelar = user?.cargo === 'DONO' || user?.cargo === 'FINANCEIRO' || user?.cargo === 'master';
+  const ehMaster = user?.cargo === 'master';
+  const podeCancelar = user?.cargo === 'DONO' || user?.cargo === 'FINANCEIRO' || ehMaster;
 
   const [dados, setDados] = useState<NotasFiscaisListResponse | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -225,7 +226,7 @@ export function NotasFiscais({
                     <Badge tom={n.tipo === 'NFE' ? 'marca' : 'neutro'}>{n.tipo === 'NFE' ? 'NF-e' : 'NFS-e'}</Badge>
                     <span className="text-sm font-semibold text-ink tabular-nums">nº {n.numero || '—'}</span>
                     <Badge tom={TOM_STATUS[n.status] || 'neutro'}>{n.status}</Badge>
-                    {n.ambiente === 'HOMOLOGACAO' && <Badge tom="alerta">Homologação</Badge>}
+                    {ehMaster && n.ambiente === 'HOMOLOGACAO' && <Badge tom="alerta">Homologação</Badge>}
                   </div>
                   <p className="truncate text-sm text-ink">
                     {n.cliente_nome || 'Cliente'} {n.veiculo_placa ? `· ${n.veiculo_placa}` : ''}

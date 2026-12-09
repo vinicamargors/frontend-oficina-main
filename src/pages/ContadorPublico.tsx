@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileKey2, Search } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, CheckCircle2, FileKey2, Loader2 } from 'lucide-react';
 import { api } from '../api/client';
+import { digitosCep, formatarCep, useBuscaCepAutomatica } from '../lib/cep';
 import type { FiscalConfig } from '../types';
+import { CampoCertificadoPfx } from '../components/CampoCertificadoPfx';
 import { Button, CLASSE_CAMPO, Field, Logo, Panel } from '../components/ui';
 
 function lerArquivoBase64(file: File): Promise<string> {
@@ -20,7 +22,6 @@ export function ContadorPublico({ token }: { token: string }) {
   const [enviado, setEnviado] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [erroEnvio, setErroEnvio] = useState<string | null>(null);
-  const [buscandoCep, setBuscandoCep] = useState(false);
 
   const [ie, setIe] = useState('');
   const [im, setIm] = useState('');
@@ -38,16 +39,32 @@ export function ContadorPublico({ token }: { token: string }) {
   const [arquivoPfx, setArquivoPfx] = useState<File | null>(null);
   const [senhaPfx, setSenhaPfx] = useState('');
 
+  const { buscandoCep, buscarSeCompleto, marcarCepResolvido } = useBuscaCepAutomatica();
+
+  const preencherEnderecoCep = useCallback((cepValor: string) => {
+    void buscarSeCompleto(
+      cepValor,
+      (d) => {
+        setLogradouro((prev) => d.logradouro || prev);
+        setBairro((prev) => d.bairro || prev);
+        setUf((d.uf || '').toUpperCase());
+        setCidadeIbge(d.ibge || '');
+      },
+      (msg) => setErroEnvio(msg)
+    );
+  }, [buscarSeCompleto]);
+
   useEffect(() => {
     setCarregando(true);
     api
       .obterContadorPublico(token)
       .then((d) => {
+        const cepFmt = formatarCep(d.cep || '');
         setInfo(d);
         setIe(d.inscricao_estadual || '');
         setIm(d.inscricao_municipal || '');
         setRegime(d.regime_tributario || 1);
-        setCep(d.cep || '');
+        setCep(cepFmt);
         setLogradouro(d.logradouro || '');
         setNumero(d.numero_endereco || '');
         setBairro(d.bairro || '');
@@ -57,24 +74,23 @@ export function ContadorPublico({ token }: { token: string }) {
         setProxNfe(String(d.proximo_numero_nfe || 1));
         setSerieNfse(d.serie_nfse || '1');
         setProxNfse(String(d.proximo_numero_nfse || 1));
+
+        if (digitosCep(cepFmt).length === 8 && (!d.cidade_ibge || !d.logradouro || !d.bairro || !d.uf)) {
+          preencherEnderecoCep(cepFmt);
+        } else {
+          marcarCepResolvido(cepFmt);
+        }
       })
       .catch((e) => setErroLink((e as Error).message || 'Link do contador inválido ou expirado.'))
       .finally(() => setCarregando(false));
-  }, [token]);
+  }, [token, marcarCepResolvido, preencherEnderecoCep]);
 
-  const buscarCep = async () => {
-    setBuscandoCep(true);
+  const handleCepChange = (valor: string) => {
+    const formatado = formatarCep(valor);
+    setCep(formatado);
     setErroEnvio(null);
-    try {
-      const d = await api.buscarViaCep(cep);
-      setLogradouro(d.logradouro || logradouro);
-      setBairro(d.bairro || bairro);
-      setUf((d.uf || '').toUpperCase());
-      setCidadeIbge(d.ibge || '');
-    } catch (e) {
-      setErroEnvio((e as Error).message);
-    } finally {
-      setBuscandoCep(false);
+    if (digitosCep(formatado).length === 8) {
+      preencherEnderecoCep(formatado);
     }
   };
 
@@ -89,7 +105,7 @@ export function ContadorPublico({ token }: { token: string }) {
         inscricao_estadual: ie.trim(),
         inscricao_municipal: im.trim(),
         regime_tributario: Number(regime),
-        cep: cep.trim(),
+        cep: digitosCep(cep),
         logradouro: logradouro.trim(),
         numero_endereco: numero.trim(),
         bairro: bairro.trim(),
@@ -108,6 +124,9 @@ export function ContadorPublico({ token }: { token: string }) {
       setSalvando(false);
     }
   };
+
+  const mostrarEndereco =
+    digitosCep(cep).length === 8 || Boolean(logradouro.trim() || bairro.trim() || uf.trim() || numero.trim());
 
   return (
     <main className="flex min-h-dvh flex-col items-center bg-canvas px-4 py-8 text-ink sm:justify-center">
@@ -156,31 +175,48 @@ export function ContadorPublico({ token }: { token: string }) {
                   <option value={3}>Regime Normal</option>
                 </select>
               </Field>
-              <Field rotulo="CEP">
-                <div className="flex gap-2">
-                  <input type="text" value={cep} onChange={(e) => setCep(e.target.value)} className={CLASSE_CAMPO} />
-                  <Button type="button" variante="secundario" icone={Search} carregando={buscandoCep} onClick={buscarCep}>
-                    CEP
-                  </Button>
+              <Field rotulo="CEP" dica={buscandoCep ? 'Consultando CEP…' : 'Busca automática ao digitar os 8 dígitos.'}>
+                <div className="relative">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={9}
+                    value={cep}
+                    onChange={(e) => handleCepChange(e.target.value)}
+                    placeholder="00000-000"
+                    className={CLASSE_CAMPO}
+                  />
+                  {buscandoCep && (
+                    <Loader2
+                      size={16}
+                      className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-ink-muted"
+                      aria-hidden="true"
+                    />
+                  )}
                 </div>
               </Field>
-              <Field rotulo="Logradouro">
-                <input type="text" value={logradouro} onChange={(e) => setLogradouro(e.target.value)} className={CLASSE_CAMPO} />
-              </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field rotulo="Número">
-                  <input type="text" value={numero} onChange={(e) => setNumero(e.target.value)} className={CLASSE_CAMPO} />
-                </Field>
-                <Field rotulo="UF">
-                  <input type="text" maxLength={2} value={uf} onChange={(e) => setUf(e.target.value.toUpperCase())} className={CLASSE_CAMPO} />
-                </Field>
-              </div>
-              <Field rotulo="Bairro">
-                <input type="text" value={bairro} onChange={(e) => setBairro(e.target.value)} className={CLASSE_CAMPO} />
-              </Field>
-              <Field rotulo="Código IBGE">
-                <input type="text" value={cidadeIbge} onChange={(e) => setCidadeIbge(e.target.value)} className={CLASSE_CAMPO} />
-              </Field>
+
+              {mostrarEndereco && (
+                <>
+                  <Field rotulo="Logradouro">
+                    <input type="text" value={logradouro} onChange={(e) => setLogradouro(e.target.value)} className={CLASSE_CAMPO} />
+                  </Field>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field rotulo="Número">
+                      <input type="text" value={numero} onChange={(e) => setNumero(e.target.value)} className={CLASSE_CAMPO} />
+                    </Field>
+                    <Field rotulo="UF">
+                      <input type="text" maxLength={2} value={uf} onChange={(e) => setUf(e.target.value.toUpperCase())} className={CLASSE_CAMPO} />
+                    </Field>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Field rotulo="Bairro">
+                      <input type="text" value={bairro} onChange={(e) => setBairro(e.target.value)} className={CLASSE_CAMPO} />
+                    </Field>
+                  </div>
+                </>
+              )}
+
               <Field rotulo="Série / Próxima NF-e">
                 <div className="grid grid-cols-2 gap-2">
                   <input type="number" min={1} value={serieNfe} onChange={(e) => setSerieNfe(e.target.value)} className={CLASSE_CAMPO} />
@@ -193,12 +229,16 @@ export function ContadorPublico({ token }: { token: string }) {
                   <input type="number" min={1} value={proxNfse} onChange={(e) => setProxNfse(e.target.value)} className={CLASSE_CAMPO} />
                 </div>
               </Field>
-              <Field rotulo="Certificado e-CNPJ A1 (.pfx / .p12)">
-                <input type="file" accept=".pfx,.p12" onChange={(e) => setArquivoPfx(e.target.files?.[0] || null)} className={`${CLASSE_CAMPO} py-2`} />
-              </Field>
-              <Field rotulo="Senha do certificado">
-                <input type="password" value={senhaPfx} onChange={(e) => setSenhaPfx(e.target.value)} className={CLASSE_CAMPO} />
-              </Field>
+              <div className="sm:col-span-2">
+                <Field rotulo="Certificado e-CNPJ A1 (.pfx / .p12)">
+                  <CampoCertificadoPfx arquivo={arquivoPfx} aoSelecionar={setArquivoPfx} />
+                </Field>
+              </div>
+              <div className="sm:col-span-2">
+                <Field rotulo="Senha do certificado">
+                  <input type="password" value={senhaPfx} onChange={(e) => setSenhaPfx(e.target.value)} placeholder="Digite a senha do .pfx" className={CLASSE_CAMPO} />
+                </Field>
+              </div>
             </div>
 
             {erroEnvio && (
