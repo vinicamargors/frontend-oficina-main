@@ -13,6 +13,8 @@ import { Oficina } from './pages/Oficina';
 import { AssinaturasAdmin } from './pages/AssinaturasAdmin';
 import { CheckoutAssinatura } from './pages/CheckoutAssinatura';
 import { AvaliacaoPublicaOS } from './pages/AvaliacaoPublicaOS';
+import { ContadorPublico } from './pages/ContadorPublico';
+import { NotasFiscais } from './pages/NotasFiscais';
 import { api } from './api/client';
 import { AssinaturaResumo, CicloAssinatura, Empresa, RegistroPonto, StatusOS } from './types';
 import { Button, Logo, ThemeToggle } from './components/ui';
@@ -33,6 +35,7 @@ import {
   UserCheck,
   CircleHelp,
   Clock,
+  Receipt,
 } from 'lucide-react';
 
 type NavTab =
@@ -42,6 +45,7 @@ type NavTab =
   | 'clientes'
   | 'estoque'
   | 'financeiro'
+  | 'fiscal'
   | 'equipe'
   | 'oficina'
   | 'assinaturas'
@@ -193,6 +197,11 @@ function AppShell() {
       const url = new URL(window.location.href);
       url.searchParams.set('tab', 'patio');
       window.history.replaceState({}, '', url.toString());
+    } else if (activeTab === 'fiscal' && user?.cargo === 'MECANICO') {
+      setActiveTab('patio');
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'patio');
+      window.history.replaceState({}, '', url.toString());
     } else if (activeTab === 'assinaturas' && !isMaster) {
       setActiveTab('patio');
       const url = new URL(window.location.href);
@@ -339,6 +348,9 @@ function AppShell() {
   if (modoPublico === 'avaliar' && tokenPublico) {
     return <AvaliacaoPublicaOS token={tokenPublico} />;
   }
+  if (modoPublico === 'contador' && tokenPublico) {
+    return <ContadorPublico token={tokenPublico} />;
+  }
 
   if (loading) {
     return (
@@ -397,6 +409,13 @@ function AppShell() {
       shortLabel: 'Caixa',
       icon: DollarSign,
       visible: canSeeFinanceiro,
+    },
+    {
+      id: 'fiscal',
+      label: 'Notas fiscais',
+      shortLabel: 'Notas',
+      icon: Receipt,
+      visible: user.cargo !== 'MECANICO',
     },
     {
       id: 'equipe',
@@ -652,6 +671,11 @@ function AppShell() {
             <Estoque empresaId={effectiveEmpresaId} initialApenasCritico={estoqueCriticoInicial} />
           ) : activeTab === 'financeiro' && canSeeFinanceiro ? (
             <Financeiro empresaId={effectiveEmpresaId} />
+          ) : activeTab === 'fiscal' && user.cargo !== 'MECANICO' ? (
+            <NotasFiscais
+              empresaId={effectiveEmpresaId}
+              aoAbrirConfigFiscal={() => irPara('oficina', 'fiscal')}
+            />
           ) : activeTab === 'equipe' && canSeeConfig ? (
             <Equipe empresaId={effectiveEmpresaId} />
           ) : activeTab === 'oficina' && (canSeeConfig || canSeePlano) ? (

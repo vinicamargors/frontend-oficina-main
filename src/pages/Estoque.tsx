@@ -17,14 +17,16 @@ import {
   Trash2,
   Minus,
   CheckCircle2,
+  Upload,
 } from 'lucide-react';
 import { useTourDaPagina } from '../tour/useTourDaPagina';
 import { TOUR_ESTOQUE } from '../tour/passos/estoque';
 import { Button, CLASSE_CAMPO, Field, PageHeader, Panel, Skeleton } from '../components/ui';
 import { Folha } from '../components/Folha';
+import { ModalImportarXml } from '../components/ModalImportarXml';
 import { LinhaItem, COLUNAS_ITEM } from './estoque/LinhaItem';
 import { ChipsCategoria } from './estoque/ChipsCategoria';
-import { categoriaEquivalente, rotuloCategoria, rotulosDasCategorias, saldoApos } from './estoque/auxiliares';
+import { categoriaEquivalente, estaCritico, rotuloCategoria, rotulosDasCategorias, saldoApos } from './estoque/auxiliares';
 
 /**
  * Categorias criadas antes ficavam só neste navegador (`autotec_categorias_<empresa>`): sobe as que o servidor não
@@ -122,6 +124,8 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
   const [busca, setBusca] = useState('');
   const [categoriaAtiva, setCategoriaAtiva] = useState<string>('TODAS');
   const [apenasEstoqueBaixo, setApenasEstoqueBaixo] = useState<boolean>(initialApenasCritico);
+  const [filtroSaldo, setFiltroSaldo] = useState<'em_estoque' | 'zerados' | 'todos'>('em_estoque');
+  const [modalXmlAberto, setModalXmlAberto] = useState(false);
 
   useEffect(() => {
     setApenasEstoqueBaixo(Boolean(initialApenasCritico));
@@ -205,13 +209,14 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
       let items: EstoqueItem[];
       let total: number;
       if (apenasEstoqueBaixo) {
-        const criticos = (await buscarTodos()).filter((i) => (i.quantidade ?? 0) <= (i.minimo_alerta ?? 5));
+        const criticos = (await buscarTodos()).filter((i) => estaCritico(i.quantidade, i.minimo_alerta));
         items = criticos.slice(skip, skip + ITENS_POR_PAGINA_LISTA);
         total = criticos.length;
       } else {
         const r = await api.listarEstoquePaginado(empresaId, {
           categoria: categoriaAtiva !== 'TODAS' ? categoriaAtiva : undefined,
           busca: buscaAplicada,
+          filtroSaldo,
           skip,
           limit: ITENS_POR_PAGINA_LISTA,
         });
@@ -230,7 +235,7 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
         setCarregando(false);
       }
     }
-  }, [empresaId, categoriaAtiva, apenasEstoqueBaixo, buscaAplicada, pagina, buscarTodos]);
+  }, [empresaId, categoriaAtiva, apenasEstoqueBaixo, filtroSaldo, buscaAplicada, pagina, buscarTodos]);
 
   useEffect(() => {
     carregarLista();
@@ -662,6 +667,9 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
             <Button icone={Plus} data-tour="estoque-nova" onClick={abrirModalCadastro}>
               Nova peça
             </Button>
+            <Button variante="secundario" icone={Upload} onClick={() => setModalXmlAberto(true)}>
+              Importar XML
+            </Button>
             <Button
               variante="secundario"
               onClick={handleExportarCsv}
@@ -777,6 +785,33 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
             setApenasEstoqueBaixo(false);
           }}
         />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 pt-1" role="group" aria-label="Filtro de saldo em estoque">
+          {(
+            [
+              ['em_estoque', 'Em estoque (> 0)'],
+              ['zerados', 'Catálogo / Zerados (= 0)'],
+              ['todos', 'Todos os itens'],
+            ] as const
+          ).map(([id, rotulo]) => {
+            const ativo = filtroSaldo === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={ativo}
+                onClick={() => {
+                  setFiltroSaldo(id);
+                  setPagina(1);
+                }}
+                className={`min-h-11 sm:min-h-9 rounded-lg px-3 text-xs font-medium cursor-pointer transition-colors ${
+                  ativo ? 'bg-brand text-on-brand' : 'bg-sunken text-ink-muted hover:bg-muted hover:text-ink'
+                }`}
+              >
+                {rotulo}
+              </button>
+            );
+          })}
         </div>
       </search>
 
@@ -1238,6 +1273,17 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
           </>
         )}
       </Folha>
+
+      <ModalImportarXml
+        aberto={modalXmlAberto}
+        empresaId={empresaId}
+        aoFechar={() => setModalXmlAberto(false)}
+        aoConcluir={(msg) => {
+          setModalXmlAberto(false);
+          setSucessoMsg(msg);
+          void recarregar();
+        }}
+      />
     </div>
   );
 }

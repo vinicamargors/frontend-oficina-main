@@ -49,6 +49,14 @@ export interface Cliente {
   email?: string | null;
   cpf_cnpj?: string | null;
   endereco?: string | null;
+  cep?: string | null;
+  logradouro?: string | null;
+  numero_endereco?: string | null;
+  complemento?: string | null;
+  bairro?: string | null;
+  cidade_ibge?: string | null;
+  uf?: string | null;
+  indicador_ie?: number | null;
   empresa_id: string;
 }
 
@@ -58,6 +66,14 @@ export interface ClienteCreateInput {
   email?: string | null;
   cpf_cnpj?: string | null;
   endereco?: string | null;
+  cep?: string | null;
+  logradouro?: string | null;
+  numero_endereco?: string | null;
+  complemento?: string | null;
+  bairro?: string | null;
+  cidade_ibge?: string | null;
+  uf?: string | null;
+  indicador_ie?: number | null;
   empresa_id: string;
 }
 
@@ -67,6 +83,14 @@ export interface ClienteUpdateInput {
   email?: string | null;
   cpf_cnpj?: string | null;
   endereco?: string | null;
+  cep?: string | null;
+  logradouro?: string | null;
+  numero_endereco?: string | null;
+  complemento?: string | null;
+  bairro?: string | null;
+  cidade_ibge?: string | null;
+  uf?: string | null;
+  indicador_ie?: number | null;
 }
 
 export interface Veiculo {
@@ -126,6 +150,14 @@ export interface EstoqueItem {
   venda: number;
   minimo_alerta: number;
   codigo?: string | null;
+  ncm?: string | null;
+  cest?: string | null;
+  cfop_padrao?: string | null;
+  csosn_cst?: string | null;
+  origem?: number | null;
+  unidade?: string | null;
+  ean?: string | null;
+  ultima_nota_entrada_id?: string | null;
   empresa_id: string;
 }
 
@@ -137,6 +169,13 @@ export interface EstoqueCreateInput {
   venda: number;
   minimo_alerta: number;
   codigo?: string | null;
+  ncm?: string | null;
+  cest?: string | null;
+  cfop_padrao?: string | null;
+  csosn_cst?: string | null;
+  origem?: number | null;
+  unidade?: string | null;
+  ean?: string | null;
   empresa_id: string;
 }
 
@@ -148,6 +187,13 @@ export interface EstoqueUpdateInput {
   venda?: number;
   minimo_alerta?: number;
   codigo?: string | null;
+  ncm?: string | null;
+  cest?: string | null;
+  cfop_padrao?: string | null;
+  csosn_cst?: string | null;
+  origem?: number | null;
+  unidade?: string | null;
+  ean?: string | null;
 }
 
 export interface EstoqueListResponse {
@@ -270,6 +316,13 @@ export interface OSDossie {
       email?: string | null;
       cpf_cnpj?: string;
       endereco?: string;
+      cep?: string | null;
+      logradouro?: string | null;
+      numero_endereco?: string | null;
+      complemento?: string | null;
+      bairro?: string | null;
+      cidade_ibge?: string | null;
+      uf?: string | null;
     } | null;
     veiculos?: {
       placa?: string;
@@ -668,4 +721,191 @@ export interface AssinaturaAdminItem {
     ativo: boolean;
   };
   assinatura: AssinaturaResumo;
+}
+
+
+// ============================================================================
+// Módulo Fiscal, Kardex e Histórico de OS
+// ============================================================================
+
+export type TipoHistoricoOS =
+  | 'OS_ABERTA'
+  | 'STATUS_ALTERADO'
+  | 'MECANICO_ATRIBUIDO'
+  | 'ITEM_ADICIONADO'
+  | 'ITEM_EDITADO'
+  | 'ITEM_REMOVIDO'
+  | 'XML_IMPORTADO'
+  | 'NFE_EMITIDA'
+  | 'NFSE_EMITIDA'
+  | 'NOTA_CANCELADA'
+  | 'PAGAMENTO_CONFIRMADO';
+
+export interface OSHistoricoItem {
+  id: number;
+  empresa_id: string;
+  os_id: string;
+  usuario_id?: string | null;
+  autor_nome: string;
+  tipo: TipoHistoricoOS;
+  descricao: string;
+  detalhes?: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface EstoqueMovimentacao {
+  id: string;
+  empresa_id: string;
+  estoque_id: string;
+  tipo: 'ENTRADA_NFE' | 'ENTRADA_MANUAL' | 'SAIDA_OS' | 'ESTORNO_OS' | 'AJUSTE';
+  quantidade: number;
+  custo_unitario?: number | null;
+  nota_entrada_id?: string | null;
+  os_id?: string | null;
+  nota_numero?: string | null;
+  fornecedor_nome?: string | null;
+  usuario_nome?: string | null;
+  observacao?: string | null;
+  created_at: string;
+}
+
+export interface XmlPreviewItem {
+  selecionado: boolean;
+  codigo?: string | null;
+  ean?: string | null;
+  nome: string;
+  categoria: string;
+  ncm?: string | null;
+  cest?: string | null;
+  cfop: string;
+  csosn_cst: string;
+  origem: number;
+  unidade: string;
+  quantidade: number;
+  custo_unitario: number;
+  venda_unitario: number;
+  valor_total?: number;
+  estoque_id_vinculado?: string | null;
+  estoque_nome_atual?: string | null;
+  estoque_qtd_atual?: number;
+}
+
+export interface XmlPreviewResponse {
+  chave_acesso: string;
+  numero: string;
+  serie: string;
+  fornecedor_cnpj: string;
+  fornecedor_nome: string;
+  data_emissao: string;
+  valor_total: number;
+  ja_importada: boolean;
+  margem_padrao_pct: number;
+  xml_conteudo?: string;
+  itens: XmlPreviewItem[];
+}
+
+export interface FiscalConfig {
+  empresa_id: string;
+  nome_fantasia: string;
+  razao_social: string;
+  cnpj: string;
+  inscricao_estadual: string;
+  inscricao_municipal: string;
+  regime_tributario: number;
+  cep: string;
+  logradouro: string;
+  numero_endereco: string;
+  complemento: string;
+  bairro: string;
+  cidade_ibge: string;
+  uf: string;
+  cnae_principal: string;
+  item_lista_servico: string;
+  serie_nfe: number;
+  proximo_numero_nfe: number;
+  serie_nfse: string;
+  proximo_numero_nfse: number;
+  fiscal_provider: string;
+  fiscal_provider_id?: string | null;
+  fiscal_ambiente: 'HOMOLOGACAO' | 'PRODUCAO';
+  certificado_ativo: boolean;
+  certificado_validade?: string | null;
+  certificado_titular?: string | null;
+  pronto_para_emitir: boolean;
+}
+
+export type FiscalConfigUpdateInput = Partial<{
+  inscricao_estadual: string;
+  inscricao_municipal: string;
+  regime_tributario: number;
+  cep: string;
+  logradouro: string;
+  numero_endereco: string;
+  complemento: string;
+  bairro: string;
+  cidade_ibge: string;
+  uf: string;
+  cnae_principal: string;
+  item_lista_servico: string;
+  serie_nfe: number;
+  proximo_numero_nfe: number;
+  serie_nfse: string;
+  proximo_numero_nfse: number;
+  fiscal_ambiente: 'HOMOLOGACAO' | 'PRODUCAO';
+}>;
+
+export interface NotaFiscalItem {
+  id: string;
+  empresa_id: string;
+  os_id?: string | null;
+  cliente_id?: string | null;
+  tipo: 'NFE' | 'NFSE';
+  ambiente: 'HOMOLOGACAO' | 'PRODUCAO';
+  status: 'RASCUNHO' | 'PROCESSANDO' | 'AUTORIZADA' | 'REJEITADA' | 'CANCELADA';
+  numero?: number | null;
+  serie?: string | null;
+  chave_acesso?: string | null;
+  codigo_verificacao?: string | null;
+  protocolo?: string | null;
+  valor_total: number;
+  motivo_rejeicao?: string | null;
+  motivo_cancelamento?: string | null;
+  tem_pdf: boolean;
+  tem_xml: boolean;
+  autorizada_em?: string | null;
+  cancelada_em?: string | null;
+  created_at: string;
+  cliente_nome?: string | null;
+  veiculo_placa?: string | null;
+}
+
+export interface NotasFiscaisListResponse {
+  items: NotaFiscalItem[];
+  total: number;
+  skip: number;
+  limit: number;
+  resumo: {
+    total_pecas_nfe: number;
+    total_servicos_nfse: number;
+    autorizadas: number;
+    pendentes_ou_rejeitadas: number;
+  };
+}
+
+export interface PrecheckEmissaoOS {
+  os_id: string;
+  status_os: string;
+  ambiente: 'HOMOLOGACAO' | 'PRODUCAO';
+  cliente: Cliente;
+  cliente_pendencias: string[];
+  oficina_pendencias: string[];
+  plano_bloqueado_motivo?: string | null;
+  tem_pecas: boolean;
+  tem_servicos: boolean;
+  total_pecas: number;
+  total_servicos: number;
+  itens_sem_ncm: string[];
+  itens_sem_lastro_xml: string[];
+  pode_confirmar_sem_lastro: boolean;
+  notas_existentes: NotaFiscalItem[];
 }

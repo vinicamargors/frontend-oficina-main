@@ -36,7 +36,7 @@ async function abrirComHistorico(page: Page, tema: 'claro' | 'escuro') {
 
 const sobraLateral = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 const campo = (page: Page, rotulo: string | RegExp) => page.getByLabel(rotulo, { exact: typeof rotulo === 'string' });
-const ABAS = ['Cadastro', 'Operação e PIX', 'Folha e comissões', 'Plano e assinatura'];
+const ABAS = ['Cadastro', 'Operação e PIX', 'Folha e comissões', 'Fiscal e certificado', 'Plano e assinatura'];
 const SECOES_CADASTRO = ['Identificação', 'Endereço'];
 const barraMobile = (page: Page) => page.getByRole('navigation', { name: 'Navegação rápida mobile' });
 const abrirAba = (page: Page, rotulo: string) => page.getByRole('tab', { name: rotulo }).click();
