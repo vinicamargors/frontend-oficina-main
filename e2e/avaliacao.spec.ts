@@ -21,8 +21,9 @@ async function abrir(page: Page) {
 }
 
 const sobraLateral = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-const grupo = (page: Page) => page.getByRole('radiogroup', { name: 'Sua nota para o serviço e o atendimento' });
-const estrela = (page: Page, n: number) => grupo(page).getByRole('radio', { name: n === 1 ? '1 estrela' : `${n} estrelas`, exact: true });
+const grupo = (page: Page, cat = 'Serviço') => page.getByRole('radiogroup', { name: `Nota para ${cat}` });
+const estrela = (page: Page, n: number, cat = 'Serviço') =>
+  grupo(page, cat).getByRole('radio', { name: `${cat}: ${n === 1 ? '1 estrela' : `${n} estrelas`}`, exact: true });
 const enviar = (page: Page) => page.getByRole('button', { name: /^(Enviar avaliação|Tentar novamente)$/ });
 
 /** Respostas de erro do servidor para a conferência do link (GET) e para o envio (POST). */
@@ -73,18 +74,18 @@ test.describe('avaliação pública', () => {
   test('clicar escolhe a nota e o texto de apoio acompanha, sem símbolos soltos', async ({ page }, info) => {
     contextoDoProjeto(info);
     await abrir(page);
-    const legenda = page.getByRole('status').filter({ hasText: /Excelente|Muito bom|Regular|Abaixo|Insatisfeito/ });
-    await expect(legenda).toHaveText('Excelente! Superou expectativas');
+    await expect(page.getByText('Excelente').first()).toBeVisible();
     await estrela(page, 2).click();
     await expect(estrela(page, 2)).toHaveAttribute('aria-checked', 'true');
     await expect(estrela(page, 5)).toHaveAttribute('aria-checked', 'false');
-    await expect(legenda).toHaveText('Abaixo do esperado');
+    await expect(page.getByText('Abaixo do esperado').first()).toBeVisible();
+    await expect(page.getByLabel(/O que podemos melhorar/)).toBeVisible();
     await estrela(page, 1).click();
-    await expect(legenda).toHaveText('Insatisfeito');
+    await expect(page.getByText('Insatisfeito').first()).toBeVisible();
     await estrela(page, 3).click();
-    await expect(legenda).toHaveText('Regular');
+    await expect(page.getByText('Regular').first()).toBeVisible();
     await estrela(page, 4).click();
-    await expect(legenda).toHaveText('Muito bom! Satisfeito');
+    await expect(page.getByText('Muito bom').first()).toBeVisible();
     expect(await page.locator('body').innerText()).not.toMatch(/[★☆]/);
   });
 
@@ -112,9 +113,9 @@ test.describe('avaliação pública', () => {
     await expect(estrela(page, 5)).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('ArrowUp');
     await expect(estrela(page, 1)).toHaveAttribute('aria-checked', 'true');
-    // Tab sai do grupo para o campo seguinte
+    // Tab sai do grupo de Serviço para o próximo grupo (Atendimento)
     await page.keyboard.press('Tab');
-    await expect(page.getByLabel(/Comentário/)).toBeFocused();
+    await expect(estrela(page, 5, 'Atendimento')).toBeFocused();
   });
 
   test('estrela apagada tem contraste de pelo menos 3:1 com o fundo do bloco', async ({ page }, info) => {
@@ -189,7 +190,13 @@ test.describe('avaliação pública', () => {
     const { metodo, caminho, corpo } = escritas[0];
     expect(metodo).toBe('POST');
     expect(caminho).toBe('/equipe/avaliar');
-    expect(corpo).toEqual({ token: TOKEN_AVALIACAO, nota: 4, comentario: 'Atendimento rápido.' });
+    expect(corpo).toEqual({
+      token: TOKEN_AVALIACAO,
+      nota_servico: 4,
+      nota_atendimento: 5,
+      nota_prazo: 5,
+      comentario: 'Atendimento rápido.',
+    });
   });
 
   test('comentário é opcional: sem ele vai null com a nota de partida', async ({ page }, info) => {
@@ -198,7 +205,13 @@ test.describe('avaliação pública', () => {
     const escritas = registrarEscritas(page);
     await enviar(page).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Obrigado pela sua avaliação' })).toBeVisible();
-    expect(escritas[0].corpo).toEqual({ token: TOKEN_AVALIACAO, nota: 5, comentario: null });
+    expect(escritas[0].corpo).toEqual({
+      token: TOKEN_AVALIACAO,
+      nota_servico: 5,
+      nota_atendimento: 5,
+      nota_prazo: 5,
+      comentario: null,
+    });
   });
 
   test('link adulterado ou vencido: mensagem do servidor, sem formulário e sem nada enviado', async ({ page }, info) => {

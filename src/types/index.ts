@@ -16,6 +16,7 @@ export interface Usuario {
   telefone?: string | null;
   cargo: CargoUsuario;
   ativo: boolean;
+  bate_ponto?: boolean | null;
   empresa_id?: string | null;
   salario_base?: number | null;
   comissao_servico_pct?: number | null;
@@ -45,6 +46,7 @@ export interface Cliente {
   id: string;
   nome: string;
   telefone: string;
+  email?: string | null;
   cpf_cnpj?: string | null;
   endereco?: string | null;
   empresa_id: string;
@@ -53,6 +55,7 @@ export interface Cliente {
 export interface ClienteCreateInput {
   nome: string;
   telefone: string;
+  email?: string | null;
   cpf_cnpj?: string | null;
   endereco?: string | null;
   empresa_id: string;
@@ -61,6 +64,7 @@ export interface ClienteCreateInput {
 export interface ClienteUpdateInput {
   nome?: string;
   telefone?: string;
+  email?: string | null;
   cpf_cnpj?: string | null;
   endereco?: string | null;
 }
@@ -263,6 +267,7 @@ export interface OSDossie {
     clientes?: {
       nome?: string;
       telefone?: string;
+      email?: string | null;
       cpf_cnpj?: string;
       endereco?: string;
     } | null;
@@ -418,6 +423,7 @@ export interface UsuarioCreateInput {
   vale_refeicao?: number | null;
   paga_hora_extra?: boolean | null;
   valor_hora_extra?: number | null;
+  bate_ponto?: boolean | null;
   empresa_id: string;
 }
 
@@ -427,6 +433,7 @@ export interface UsuarioUpdateInput {
   telefone?: string | null;
   cargo?: CargoUsuario;
   ativo?: boolean;
+  bate_ponto?: boolean | null;
   senha?: string;
   salario_base?: number | null;
   comissao_servico_pct?: number | null;
@@ -471,7 +478,10 @@ export interface AvaliacaoOS {
   cliente_nome: string;
   veiculo_modelo: string;
   veiculo_placa: string;
-  nota: number; // 1 a 5
+  nota: number; // 1 a 5 (média das 3 categorias)
+  nota_servico?: number | null;
+  nota_atendimento?: number | null;
+  nota_prazo?: number | null;
   comentario?: string | null;
   data: string;
 }
@@ -540,4 +550,122 @@ export interface LogAuditoria {
   dados_antes?: Record<string, unknown> | null;
   dados_depois?: Record<string, unknown> | null;
   criado_em: string;
+}
+
+export type CicloAssinatura = 'MENSAL' | 'ANUAL';
+export type FormaCheckoutAssinatura = 'CARTAO' | 'PIX';
+
+export interface PlanoCatalogo {
+  id?: string | null;
+  slug: string;
+  nome: string;
+  descricao?: string | null;
+  valor_mensal: number;
+  valor_anual?: number | null;
+  dias_gratis: number;
+  dias_carencia: number;
+  max_funcionarios?: number | null;
+  max_notas_mes?: number | null;
+  max_os_mes?: number | null;
+  recursos: Record<string, boolean>;
+  visivel_publico: boolean;
+  padrao_onboarding: boolean;
+}
+
+export interface AssinaturaResumo {
+  id?: string | null;
+  empresa_id: string;
+  plano_slug: string;
+  plano_nome: string;
+  plano?: PlanoCatalogo | null;
+  plano_proximo?: PlanoCatalogo | null;
+  status: 'TESTE' | 'ATIVA' | 'ATRASADA' | 'CANCELADA' | string;
+  status_efetivo: 'TESTE' | 'ATIVA' | 'ATRASADA' | 'CANCELADA' | string;
+  ciclo: CicloAssinatura;
+  valor_atual: number;
+  inicio?: string | null;
+  fim?: string | null;
+  dias_restantes?: number | null;
+  teste_expirado: boolean;
+  aviso_inadimplencia: boolean;
+  cancelamento_agendado: boolean;
+  motivo_cancelamento?: string | null;
+  detalhes_cancelamento?: Record<string, unknown> | null;
+  cancelado_em?: string | null;
+  gateway_provedor?: string | null;
+  gateway_subscription_id?: string | null;
+  limites_override?: Record<string, unknown>;
+  limites_efetivos: {
+    max_funcionarios?: number | null;
+    max_notas_mes?: number | null;
+    max_os_mes?: number | null;
+    recursos: Record<string, boolean>;
+  };
+  consumo: {
+    funcionarios_ativos: number;
+    max_funcionarios?: number | null;
+    max_notas_mes?: number | null;
+  };
+}
+
+export interface AssinaturaPagamento {
+  id: string;
+  competencia: string;
+  valor: number;
+  status: 'PENDENTE' | 'PAGO' | 'FALHOU' | 'ESTORNADO' | string;
+  forma_pagamento?: string | null;
+  ciclo?: string | null;
+  checkout_url?: string | null;
+  pago_em?: string | null;
+  created_at: string;
+}
+
+export interface AssinaturaDetalhadaResponse {
+  assinatura: AssinaturaResumo;
+  planos_disponiveis: PlanoCatalogo[];
+  pagamentos: AssinaturaPagamento[];
+}
+
+export interface ConfirmarSessaoCheckoutResponse {
+  status: 'PAGO' | 'AGUARDANDO_BOLETO' | 'AGUARDANDO_PIX' | 'REQUER_ACAO_3DS' | 'PENDENTE';
+  ja_confirmado?: boolean;
+  plano_nome: string;
+  ciclo: CicloAssinatura;
+  valor: number;
+  forma_pagamento: string;
+  fim?: string | null;
+  redirect_url?: string | null;
+  boleto?: {
+    linha_digitavel?: string | null;
+    pdf_url?: string | null;
+    hosted_url?: string | null;
+    expira_em?: number | null;
+  } | null;
+  pix?: {
+    copia_cola?: string | null;
+    qr_code_url?: string | null;
+    hosted_url?: string | null;
+    expira_em?: number | null;
+  } | null;
+  detalhes: AssinaturaDetalhadaResponse;
+}
+
+export interface CancelarAssinaturaPayload {
+  motivo_principal: string;
+  submotivo?: string;
+  o_que_faltou?: string;
+  comentario?: string;
+  aceita_contato: boolean;
+}
+
+export interface AssinaturaAdminItem {
+  empresa: {
+    id: string;
+    nome_fantasia: string;
+    cnpj?: string | null;
+    email?: string | null;
+    telefone?: string | null;
+    ativo: boolean;
+  };
+  assinatura: AssinaturaResumo;
 }

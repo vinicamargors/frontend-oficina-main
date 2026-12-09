@@ -108,6 +108,7 @@ export function ClientesVeiculos({
   const [clienteEmEdicao, setClienteEmEdicao] = useState<Cliente | null>(null);
   const [cliNome, setCliNome] = useState('');
   const [cliTelefone, setCliTelefone] = useState('');
+  const [cliEmail, setCliEmail] = useState('');
   const [cliCpfCnpj, setCliCpfCnpj] = useState('');
   const [cliEndereco, setCliEndereco] = useState('');
   const [novosVeiculosRascunho, setNovosVeiculosRascunho] = useState<NovoVeiculoRascunho[]>([]);
@@ -288,6 +289,7 @@ export function ClientesVeiculos({
     setClienteEmEdicao(null);
     setCliNome('');
     setCliTelefone('');
+    setCliEmail('');
     setCliCpfCnpj('');
     setCliEndereco('');
     setNovosVeiculosRascunho([criarRascunhoVeiculoVazio()]);
@@ -301,6 +303,7 @@ export function ClientesVeiculos({
     setClienteEmEdicao(cliente);
     setCliNome(cliente.nome || '');
     setCliTelefone(cliente.telefone || '');
+    setCliEmail(cliente.email || '');
     setCliCpfCnpj(cliente.cpf_cnpj || '');
     setCliEndereco(cliente.endereco || '');
     setNovosVeiculosRascunho(comNovoVeiculo ? [criarRascunhoVeiculoVazio()] : []);
@@ -386,6 +389,7 @@ export function ClientesVeiculos({
         clienteSalvo = await api.atualizarCliente(empresaId, clienteEmEdicao.id, {
           nome: cliNome.trim(),
           telefone: cliTelefone.trim(),
+          email: cliEmail.trim() || null,
           cpf_cnpj: cliCpfCnpj.trim() || null,
           endereco: cliEndereco.trim() || null,
         });
@@ -393,6 +397,7 @@ export function ClientesVeiculos({
         clienteSalvo = await api.criarCliente({
           nome: cliNome.trim(),
           telefone: cliTelefone.trim(),
+          email: cliEmail.trim() || null,
           cpf_cnpj: cliCpfCnpj.trim() || null,
           endereco: cliEndereco.trim() || null,
           empresa_id: empresaId,
@@ -576,6 +581,7 @@ export function ClientesVeiculos({
   const fichaSuja =
     cliNome !== (clienteEmEdicao?.nome || '') ||
     cliTelefone !== (clienteEmEdicao?.telefone || '') ||
+    cliEmail !== (clienteEmEdicao?.email || '') ||
     cliCpfCnpj !== (clienteEmEdicao?.cpf_cnpj || '') ||
     cliEndereco !== (clienteEmEdicao?.endereco || '') ||
     novosVeiculosRascunho.some((r) => r.placa || r.modelo || r.marca || r.cor || r.ano || r.km_atual || r.chassi);
@@ -912,6 +918,19 @@ export function ClientesVeiculos({
                   value={cliTelefone}
                   onChange={(e) => setCliTelefone(e.target.value)}
                   placeholder="(11) 99999-9999"
+                  className={CLASSE_CAMPO}
+                />
+              </Field>
+              <Field rotulo="E-mail (opcional)">
+                <input
+                  id="cli-email"
+                  name="email"
+                  type="email"
+                  maxLength={255}
+                  autoComplete="email"
+                  value={cliEmail}
+                  onChange={(e) => setCliEmail(e.target.value)}
+                  placeholder="cliente@email.com"
                   className={CLASSE_CAMPO}
                 />
               </Field>

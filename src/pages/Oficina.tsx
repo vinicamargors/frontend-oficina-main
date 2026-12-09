@@ -1,15 +1,45 @@
 import React, { useState, useEffect, useCallback, useId, useRef, type ReactNode } from 'react';
 import { api, COR_PRIMARIA_PADRAO, COR_SECUNDARIA_PADRAO } from '../api/client';
-import { AlertTriangle, CheckCircle2, ExternalLink, FileSearch, RefreshCw } from 'lucide-react';
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  CreditCard,
+  ExternalLink,
+  FileSearch,
+  MapPin,
+  Percent,
+  RefreshCw,
+} from 'lucide-react';
 import { useTourDaPagina } from '../tour/useTourDaPagina';
 import { TOUR_OFICINA } from '../tour/passos/oficina';
-import { Button, Field, PageHeader, Panel } from '../components/ui';
+import { Button, Field, PageHeader, Panel, Tabs, type TabItem } from '../components/ui';
 import { FolhaAuditoria } from '../components/FolhaAuditoria';
+import { PlanoAssinaturaSecao } from '../components/PlanoAssinaturaSecao';
+import { AssinaturaDetalhadaResponse, CicloAssinatura } from '../types';
 
 interface OficinaProps {
   empresaId: string;
   /** Avisa o app quando o formulário tem alterações não salvas (para perguntar antes de trocar de tela ou de oficina). */
   onSujoChange?: (sujo: boolean) => void;
+  somentePlano?: boolean;
+  onAtualizarAssinatura?: (dados: AssinaturaDetalhadaResponse) => void;
+  onAbrirCheckout?: (planoSlug: string, ciclo: CicloAssinatura) => void;
+}
+
+type AbaOficina = 'cadastro' | 'operacao' | 'folha' | 'plano';
+
+const ABAS_OFICINA: TabItem[] = [
+  { id: 'cadastro', rotulo: 'Cadastro', icone: Building2 },
+  { id: 'operacao', rotulo: 'Operação e PIX', icone: MapPin },
+  { id: 'folha', rotulo: 'Folha e comissões', icone: Percent },
+  { id: 'plano', rotulo: 'Plano e assinatura', icone: CreditCard },
+];
+
+function lerAbaInicial(): AbaOficina {
+  const s = new URLSearchParams(window.location.search).get('secao');
+  if (s === 'cadastro' || s === 'operacao' || s === 'folha' || s === 'plano') return s;
+  return 'cadastro';
 }
 
 // Cada seção: título e uma linha de apoio à esquerda, campos à direita (empilhados no celular).
@@ -51,7 +81,13 @@ function Secao({
   );
 }
 
-export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
+export function Oficina({
+  empresaId,
+  onSujoChange,
+  somentePlano = false,
+  onAtualizarAssinatura,
+  onAbrirCheckout,
+}: OficinaProps) {
   const [carregando, setCarregando] = useState(true);
   // De qual oficina são os dados no formulário: trocar de oficina (master) volta ao esqueleto/erro, nunca mostra os de outra
   const [empresaDosDados, setEmpresaDosDados] = useState<string | null>(null);
@@ -65,11 +101,13 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
   const jaCarregou = empresaDosDados === empresaId;
   // Só a carga mais recente pode preencher o formulário (uma resposta atrasada de outra oficina é ignorada)
   const cargaAtual = useRef(0);
+  const cnpjRef = useRef<HTMLInputElement>(null);
   const cepRef = useRef<HTMLInputElement>(null);
   const enderecoRef = useRef<HTMLInputElement>(null);
   const [salvando, setSalvando] = useState(false);
   const [cepAutocompleteMsg, setCepAutocompleteMsg] = useState<string | null>(null);
   const [auditoriaAberta, setAuditoriaAberta] = useState(false);
+  const [abaAtiva, setAbaAtiva] = useState<AbaOficina>(lerAbaInicial);
   const [sucessoMsg, setSucessoMsg] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   // Erro de carga guardado com a oficina a que se refere (o de uma oficina não aparece na outra)
@@ -338,10 +376,23 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
   const handleSalvar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!jaCarregou) return;
+    if (!nomeFantasia.trim()) {
+      setErro('Informe o nome fantasia da oficina.');
+      setAbaAtiva('cadastro');
+      return;
+    }
+    const docDigitos = cnpj.replace(/\D/g, '');
+    if (docDigitos.length !== 11 && docDigitos.length !== 14) {
+      setErro('Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para emissão de cobrança.');
+      setAbaAtiva('cadastro');
+      setTimeout(() => cnpjRef.current?.focus(), 0);
+      return;
+    }
     const cepDigitos = cep.replace(/\D/g, '');
     if (cepDigitos.length !== 8) {
       setErro('Informe o CEP da oficina com 8 dígitos (obrigatório para identificar a cidade no PIX e o ponto por GPS).');
-      cepRef.current?.focus();
+      setAbaAtiva('cadastro');
+      setTimeout(() => cepRef.current?.focus(), 0);
       return;
     }
 
@@ -438,14 +489,40 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
 
   const barraFlutuante = sujo || Boolean(saidaPendente) || Boolean(erro) || Boolean(sucessoMsg);
 
+  if (somentePlano) {
+    return (
+      <div className="mx-auto max-w-4xl">
+        <PageHeader titulo="Plano e assinatura" />
+        <PlanoAssinaturaSecao
+          empresaId={empresaId}
+          nomeOficina={nomeFantasia}
+          cnpjAtual={cnpj}
+          aoAtualizarResumo={onAtualizarAssinatura}
+          aoAbrirCheckout={onAbrirCheckout}
+        />
+      </div>
+    );
+  }
+
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-4xl space-y-6">
       <FolhaAuditoria
         aberto={auditoriaAberta}
         empresaId={empresaId}
         aoFechar={() => setAuditoriaAberta(false)}
       />
       <PageHeader titulo="Dados da oficina" acoes={acoesCabecalho} />
+
+      <div className="max-w-full">
+        <Tabs
+          itens={ABAS_OFICINA}
+          ativo={abaAtiva}
+          aoMudar={(id) => setAbaAtiva(id as AbaOficina)}
+          rotuloGrupo="Seções da oficina"
+          idPainel="painel-oficina"
+          quebrar
+        />
+      </div>
 
       {erroCarga && (
         <p role="alert" className="mb-4 flex items-start gap-2 rounded-xl bg-danger/15 px-4 py-3 text-sm font-medium text-danger">
@@ -454,8 +531,10 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
         </p>
       )}
 
-      <form onSubmit={handleSalvar} className="space-y-4">
-        <Secao tour="oficina-identificacao" titulo="Identificação" apoio="Nome, documentos e contatos da oficina." carregando={mostrarEsqueleto} campos={8}>
+      <div id="painel-oficina" role="tabpanel" aria-labelledby={`aba-${abaAtiva}`} className="space-y-6">
+        <form noValidate onSubmit={handleSalvar} className="space-y-4">
+          <div className={abaAtiva === 'cadastro' ? 'space-y-4' : 'hidden'}>
+            <Secao tour="oficina-identificacao" titulo="Identificação" apoio="Nome, documentos e contatos da oficina." carregando={mostrarEsqueleto} campos={8}>
           <div className="sm:col-span-2">
             <Field rotulo="Nome fantasia *">
               <input type="text" required maxLength={150} value={nomeFantasia} onChange={(e) => setNomeFantasia(e.target.value)} />
@@ -464,8 +543,23 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
           <Field rotulo="Razão social">
             <input type="text" maxLength={150} value={razaoSocial} onChange={(e) => setRazaoSocial(e.target.value)} />
           </Field>
-          <Field rotulo="CNPJ">
-            <input type="text" maxLength={20} value={cnpj} onChange={(e) => setCnpj(e.target.value)} placeholder="00.000.000/0001-00" />
+          <Field rotulo="CPF ou CNPJ *">
+            <input
+              ref={cnpjRef}
+              type="text"
+              required
+              maxLength={20}
+              value={cnpj}
+              onChange={(e) => {
+                e.currentTarget.setCustomValidity('');
+                setErro(null);
+                setCnpj(e.target.value);
+              }}
+              onInvalid={(e) =>
+                e.currentTarget.setCustomValidity('Informe o CPF ou CNPJ da oficina.')
+              }
+              placeholder="000.000.000-00 ou 00.000.000/0001-00"
+            />
           </Field>
           <Field rotulo="Inscrição estadual">
             <input type="text" maxLength={50} value={inscricaoEstadual} onChange={(e) => setInscricaoEstadual(e.target.value)} />
@@ -546,7 +640,10 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
           </div>
         </Secao>
 
-        <Secao tour="oficina-pix" titulo="Pagamento (PIX)" apoio="Como o cliente paga a ordem de serviço." carregando={mostrarEsqueleto} campos={1}>
+          </div>
+
+          <div className={abaAtiva === 'operacao' ? 'space-y-4' : 'hidden'}>
+            <Secao tour="oficina-pix" titulo="Pagamento (PIX)" apoio="Como o cliente paga a ordem de serviço." carregando={mostrarEsqueleto} campos={1}>
           <div className="sm:col-span-2">
             <Field rotulo="Chave PIX" dica="Aparece nas ordens de serviço impressas. Pode ser CNPJ, e-mail, celular ou chave aleatória.">
               <input type="text" maxLength={100} value={chavePix} onChange={(e) => setChavePix(e.target.value)} placeholder="CNPJ, e-mail, celular ou chave aleatória" />
@@ -633,7 +730,10 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
           </div>
         </Secao>
 
-        <Secao tour="oficina-folha" titulo="Folha e comissões" apoio="Regras padrão, usadas quando o colaborador não tem uma taxa própria." carregando={mostrarEsqueleto} campos={6}>
+          </div>
+
+          <div className={abaAtiva === 'folha' ? 'space-y-4' : 'hidden'}>
+            <Secao tour="oficina-folha" titulo="Folha e comissões" apoio="Regras padrão, usadas quando o colaborador não tem uma taxa própria." carregando={mostrarEsqueleto} campos={6}>
           <Field rotulo="Dia de pagamento da folha" dica="Ex.: dia 5 do mês seguinte">
             <input
               type="number"
@@ -697,8 +797,10 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
           </label>
         </Secao>
 
-        {/* BARRA DE SALVAR: flutua sobre o conteúdo quando há alterações pendentes/feedback; fica discreta no fim quando limpo */}
-        {!mostrarEsqueleto && (
+          </div>
+
+          {/* BARRA DE SALVAR: visível nas abas de edição ou quando houver alterações pendentes */}
+          {!mostrarEsqueleto && (abaAtiva !== 'plano' || barraFlutuante) && (
           <div
             className={
               barraFlutuante
@@ -757,7 +859,18 @@ export function Oficina({ empresaId, onSujoChange }: OficinaProps) {
             )}
           </div>
         )}
-      </form>
+        </form>
+
+        {abaAtiva === 'plano' && (
+          <PlanoAssinaturaSecao
+            empresaId={empresaId}
+            nomeOficina={nomeFantasia}
+            cnpjAtual={cnpj}
+            aoAtualizarResumo={onAtualizarAssinatura}
+            aoAbrirCheckout={onAbrirCheckout}
+          />
+        )}
+      </div>
     </div>
   );
 }

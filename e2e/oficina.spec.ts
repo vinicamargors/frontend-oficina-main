@@ -36,18 +36,32 @@ async function abrirComHistorico(page: Page, tema: 'claro' | 'escuro') {
 
 const sobraLateral = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 const campo = (page: Page, rotulo: string | RegExp) => page.getByLabel(rotulo, { exact: typeof rotulo === 'string' });
-const SECOES = ['Identificação', 'Endereço', 'Pagamento (PIX)', 'Ponto (GPS)', 'Folha e comissões'];
+const ABAS = ['Cadastro', 'Operação e PIX', 'Folha e comissões', 'Plano e assinatura'];
+const SECOES_CADASTRO = ['Identificação', 'Endereço'];
 const barraMobile = (page: Page) => page.getByRole('navigation', { name: 'Navegação rápida mobile' });
+const abrirAba = (page: Page, rotulo: string) => page.getByRole('tab', { name: rotulo }).click();
 
 test.describe('dados da oficina', () => {
-  test('título, cinco seções com h2 em ordem, um só botão primário e sem rolagem lateral', async ({ page }, info) => {
+  test('título, abas distintas em ordem, um só botão primário e sem rolagem lateral', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
     const erros = coletarErros(page);
     await abrir(page, tema);
 
     await expect(page.getByRole('heading', { level: 1, name: 'Dados da oficina' })).toBeVisible();
-    await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(SECOES);
+    await expect(page.getByRole('tab')).toHaveText(ABAS);
+    await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(SECOES_CADASTRO);
     await expect(page.getByRole('button', { name: 'Salvar alterações' })).toHaveCount(1);
+
+    await abrirAba(page, 'Operação e PIX');
+    await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(['Pagamento (PIX)', 'Ponto (GPS)']);
+
+    await abrirAba(page, 'Folha e comissões');
+    await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(['Folha e comissões']);
+
+    await abrirAba(page, 'Plano e assinatura');
+    await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(['Plano e assinatura']);
+    await expect(page.getByRole('button', { name: 'Salvar alterações' })).toHaveCount(0);
+
     expect(await sobraLateral(page)).toBeLessThanOrEqual(0);
     exigirRedeCompleta(page);
     expect(erros).toEqual([]);
@@ -58,7 +72,7 @@ test.describe('dados da oficina', () => {
     await abrir(page, tema);
     await expect(campo(page, /^Nome fantasia/)).toHaveValue(empresa.nome_fantasia);
     await expect(campo(page, 'Razão social')).toHaveValue(empresa.razao_social!);
-    await expect(campo(page, 'CNPJ')).toHaveValue(empresa.cnpj!);
+    await expect(campo(page, /^CPF ou CNPJ/)).toHaveValue(empresa.cnpj!);
     await expect(campo(page, 'Inscrição estadual')).toHaveValue(configuracoesEmpresa.inscricao_estadual);
     await expect(campo(page, 'E-mail')).toHaveValue(empresa.email!);
     await expect(campo(page, 'Telefone fixo')).toHaveValue(empresa.telefone!);
@@ -66,12 +80,16 @@ test.describe('dados da oficina', () => {
     await expect(campo(page, 'Observações fixas na OS')).toHaveValue(empresa.observacoes_os!);
     await expect(campo(page, /^CEP/)).toHaveValue('01001-000');
     await expect(campo(page, 'Endereço completo')).toHaveValue(empresa.endereco!);
+
+    await abrirAba(page, 'Operação e PIX');
     await expect(campo(page, 'Chave PIX')).toHaveValue(configuracoesEmpresa.chave_pix);
     await expect(page.getByText(/aparece nas ordens de serviço/i)).toBeVisible();
     await expect(campo(page, /^Raio de tolerância/)).toHaveValue('150');
     await expect(page.getByText(/Pátio localizado/)).toBeVisible();
     await expect(page.getByRole('link', { name: /Ver no Google Maps/ })).toHaveAttribute('href', /-23\.55052,-46\.633308/);
     await expect(page.getByTitle('Pátio da oficina')).toBeVisible();
+
+    await abrirAba(page, 'Folha e comissões');
     await expect(campo(page, 'Dia de pagamento da folha')).toHaveValue('5');
     await expect(campo(page, /^Dia do vale/)).toHaveValue('20');
     await expect(campo(page, /^Comissão de mão de obra/)).toHaveValue('15');
@@ -90,7 +108,7 @@ test.describe('dados da oficina', () => {
     });
     await page.goto('/?tab=oficina');
     await expect(page.getByRole('heading', { level: 1, name: 'Dados da oficina' })).toBeVisible();
-    await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(SECOES);
+    await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(SECOES_CADASTRO);
     await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Carregando' }).first()).toBeVisible();
     await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0);
     expect(await sobraLateral(page)).toBeLessThanOrEqual(0);
@@ -124,8 +142,10 @@ test.describe('dados da oficina', () => {
     await abrir(page, tema);
     const escritas = registrarEscritas(page);
     await campo(page, /^Nome fantasia/).fill('  Oficina Nova  ');
+    await abrirAba(page, 'Operação e PIX');
     await campo(page, 'Chave PIX').fill('pix@oficina.example.com');
     await campo(page, /^Raio de tolerância/).fill('200');
+    await abrirAba(page, 'Folha e comissões');
     await campo(page, /^Comissão de peças/).fill('7.5');
     await page.getByRole('checkbox', { name: 'Pagar hora extra por padrão' }).uncheck();
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
@@ -227,6 +247,7 @@ test.describe('dados da oficina', () => {
       });
     });
     await abrirTela(page, 'oficina');
+    await abrirAba(page, 'Operação e PIX');
     await expect(page.getByText(/Preencha o CEP ou o endereço/)).toBeVisible();
     await expect(page.getByTitle('Pátio da oficina')).toHaveCount(0);
     await expect(page.getByRole('link', { name: /Ver no Google Maps/ })).toHaveCount(0);
@@ -239,6 +260,7 @@ test.describe('dados da oficina', () => {
       if (r.request().method() !== 'PUT') return r.fallback();
       await r.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ detail: 'Falha no servidor' }) });
     });
+    await abrirAba(page, 'Operação e PIX');
     await campo(page, 'Chave PIX').fill('nova-chave');
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
     await expect(page.getByRole('alert')).toBeVisible();
@@ -251,6 +273,7 @@ test.describe('dados da oficina', () => {
     const { tema } = contextoDoProjeto(info);
     await abrirComHistorico(page, tema);
     await expect(page.getByText('Alterações não salvas')).toHaveCount(0);
+    await abrirAba(page, 'Operação e PIX');
     await campo(page, 'Chave PIX').fill('pix-digitado');
     await expect(page.getByText('Alterações não salvas')).toBeVisible();
 
@@ -302,34 +325,29 @@ test.describe('dados da oficina', () => {
     expect(sem).toEqual([]);
   });
 
-  test('celular: tudo em um fluxo vertical, alvos de 44px, barra de salvar acima da navegação inferior', async ({ page }, info) => {
+  test('celular: abas acessíveis, alvos de 44px e barra de salvar acima da navegação inferior', async ({ page }, info) => {
     const { tema, largura } = contextoDoProjeto(info);
     test.skip(largura >= 1024, 'só celular');
     await abrir(page, tema);
-    await expect(page.getByRole('tablist')).toHaveCount(0);
+    await expect(page.getByRole('tablist', { name: 'Seções da oficina' })).toBeVisible();
     expect(await sobraLateral(page)).toBeLessThanOrEqual(0);
 
-    // seções empilhadas (cada uma abaixo da anterior) e sem coluna lateral
-    const topos: number[] = [];
-    const larguras: number[] = [];
-    for (const nome of SECOES) {
-      const h = page.getByRole('heading', { level: 2, name: nome });
-      const b = (await h.boundingBox())!;
-      topos.push(b.y + (await page.evaluate(() => window.scrollY)));
-      larguras.push(b.x);
+    for (const nome of SECOES_CADASTRO) {
+      await expect(page.getByRole('heading', { level: 2, name: nome })).toBeVisible();
     }
-    expect([...topos].sort((a, b) => a - b)).toEqual(topos);
-    expect(Math.max(...larguras) - Math.min(...larguras)).toBeLessThanOrEqual(1);
 
     for (const alvo of await page.getByRole('main').locator('input:not([type=checkbox]), button, a[href]').all()) {
       if (!(await alvo.isVisible())) continue;
       expect((await alvo.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
     }
+
+    await abrirAba(page, 'Folha e comissões');
     const checkbox = page.getByRole('checkbox', { name: 'Pagar hora extra por padrão' });
     const linhaCheckbox = (await checkbox.locator('xpath=ancestor::label[1]').boundingBox())!;
     expect(linhaCheckbox.height).toBeGreaterThanOrEqual(43.5);
 
     // barra de salvar: visível no topo da página e sem tocar a navegação fixa
+    await abrirAba(page, 'Operação e PIX');
     await campo(page, 'Chave PIX').fill('abc');
     const salvar = page.getByRole('button', { name: 'Salvar alterações' });
     await expect(salvar).toBeVisible();
@@ -396,7 +414,10 @@ async function abrirComoMaster(page: Page, tema: 'claro' | 'escuro', b: { atraso
     return r.fulfill(jsonOk(cfgB));
   });
   await abrirTela(page, 'oficina');
+  await expect(page.getByLabel(/^Nome fantasia/)).toHaveValue(empresa.nome_fantasia);
+  await abrirAba(page, 'Operação e PIX');
   await expect(page.getByLabel('Chave PIX')).toHaveValue(configuracoesEmpresa.chave_pix);
+  await abrirAba(page, 'Cadastro');
 }
 
 /** Troca a oficina pelo seletor do master (no celular ele fica na folha "Mais"). */
@@ -422,10 +443,12 @@ test.describe('master trocando de oficina', () => {
     await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0);
     // volta para A antes de B responder: A recarrega e a resposta atrasada de B é ignorada
     await trocarOficina(page, largura, EMPRESA_ID);
-    await expect(page.getByLabel('Chave PIX')).toHaveValue(configuracoesEmpresa.chave_pix);
-    await page.waitForTimeout(2000);
-    await expect(page.getByLabel('Chave PIX')).toHaveValue(configuracoesEmpresa.chave_pix);
     await expect(page.getByLabel(/^Nome fantasia/)).toHaveValue(empresa.nome_fantasia);
+    await page.waitForTimeout(2000);
+    await expect(page.getByLabel(/^Nome fantasia/)).toHaveValue(empresa.nome_fantasia);
+    if (largura < 1024) await page.keyboard.press('Escape');
+    await abrirAba(page, 'Operação e PIX');
+    await expect(page.getByLabel('Chave PIX')).toHaveValue(configuracoesEmpresa.chave_pix);
   });
 
   test('falha ao carregar a nova oficina: painel de erro com "Tentar novamente", sem formulário da oficina anterior', async ({ page }, info) => {
@@ -440,8 +463,9 @@ test.describe('master trocando de oficina', () => {
     if (largura < 1024) await page.keyboard.press('Escape'); // fecha a folha "Mais"
     falhar = false;
     await page.getByRole('button', { name: 'Tentar novamente' }).click();
-    await expect(page.getByLabel('Chave PIX')).toHaveValue(cfgB.chave_pix);
     await expect(page.getByLabel(/^Nome fantasia/)).toHaveValue(empresaB.nome_fantasia);
+    await abrirAba(page, 'Operação e PIX');
+    await expect(page.getByLabel('Chave PIX')).toHaveValue(cfgB.chave_pix);
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'atualizados com sucesso' })).toBeVisible();
     expect(escritas.map((e) => e.caminho)).toEqual([`/empresas/${EMPRESA_B}`, `/empresas/${EMPRESA_B}/configuracoes`, `/empresas/${EMPRESA_B}/configuracoes`]);
@@ -451,6 +475,7 @@ test.describe('master trocando de oficina', () => {
   test('formulário sujo: trocar de oficina pergunta antes; continuar mantém, descartar carrega a outra', async ({ page }, info) => {
     const { tema, largura } = contextoDoProjeto(info);
     await abrirComoMaster(page, tema);
+    await abrirAba(page, 'Operação e PIX');
     await page.getByLabel('Chave PIX').fill('digitado-em-a');
     await trocarOficina(page, largura, EMPRESA_B);
     const folha = folhaDescartar(page);
@@ -476,6 +501,7 @@ test.describe('master trocando de oficina', () => {
       return r.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ detail: 'Servidor fora do ar' }) });
     });
     const escritas = registrarEscritas(page);
+    await abrirAba(page, 'Operação e PIX');
     await page.getByLabel('Chave PIX').fill('digitado-em-a');
     await trocarOficina(page, largura, EMPRESA_B);
     await folhaDescartar(page).getByRole('button', { name: 'Descartar' }).click();
@@ -495,7 +521,7 @@ test.describe('master trocando de oficina', () => {
     aLentaEFalhando = true;
     await trocarOficina(page, largura, EMPRESA_ID);
     // A recarregando: esqueleto (sem campos)
-    await expect(page.getByRole('main').getByRole('heading', { level: 2, name: 'Identificação' })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('heading', { level: 2, name: 'Pagamento (PIX)' })).toBeVisible();
     await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0);
     // A falhou: painel de erro, sem formulário que poderia salvar o descartado
     await expect(page.getByRole('main').getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
@@ -523,6 +549,7 @@ test.describe('trocar de tela com o formulário da oficina sujo', () => {
   test('pergunta antes; continuar mantém o formulário; descartar navega e o voltar não fica dobrado', async ({ page }, info) => {
     const { tema, largura } = contextoDoProjeto(info);
     await abrirComHistorico(page, tema);
+    await abrirAba(page, 'Operação e PIX');
     await campo(page, 'Chave PIX').fill('pix-digitado');
     await clicarNaNavegacao(page, largura, 'Ordens de serviço', 'Ordens');
     const folha = folhaDescartar(page);
@@ -540,6 +567,7 @@ test.describe('trocar de tela com o formulário da oficina sujo', () => {
     // voltar: uma vez para a oficina (limpa), outra para o radar
     await page.goBack();
     await expect(page).toHaveURL(/tab=oficina/);
+    await abrirAba(page, 'Operação e PIX');
     await expect(campo(page, 'Chave PIX')).toHaveValue(configuracoesEmpresa.chave_pix);
     await page.goBack();
     await expect(page).not.toHaveURL(/tab=oficina/);
@@ -558,6 +586,7 @@ test.describe('trocar de tela com o formulário da oficina sujo', () => {
       }
     };
     const entrar = page.getByRole('button', { name: 'Entrar no Mecanify' });
+    await abrirAba(page, 'Operação e PIX');
     await campo(page, 'Chave PIX').fill('pix-digitado');
     await clicarSair();
     const folha = folhaDescartar(page);
@@ -602,6 +631,7 @@ test.describe('trocar de tela com o formulário da oficina sujo', () => {
   test('formulário volta a ficar limpo com a pergunta do "voltar" aberta: a pergunta some e o voltar seguinte sai uma vez só', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
     await abrirComHistorico(page, tema);
+    await abrirAba(page, 'Operação e PIX');
     await campo(page, 'Chave PIX').fill('pix-novo');
     await page.evaluate(() => {
       (window as unknown as { __indiceInicial?: number }).__indiceInicial = (window as unknown as { navigation: { currentEntry: { index: number } } }).navigation.currentEntry.index;

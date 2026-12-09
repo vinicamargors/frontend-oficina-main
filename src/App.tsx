@@ -10,13 +10,18 @@ import { Estoque } from './pages/Estoque';
 import { Financeiro } from './pages/Financeiro';
 import { Equipe } from './pages/Equipe';
 import { Oficina } from './pages/Oficina';
+import { AssinaturasAdmin } from './pages/AssinaturasAdmin';
+import { CheckoutAssinatura } from './pages/CheckoutAssinatura';
 import { AvaliacaoPublicaOS } from './pages/AvaliacaoPublicaOS';
 import { api } from './api/client';
-import { Empresa, StatusOS } from './types';
+import { AssinaturaResumo, CicloAssinatura, Empresa, RegistroPonto, StatusOS } from './types';
 import { Button, Logo, ThemeToggle } from './components/ui';
 import { Folha } from './components/Folha';
 import { FolhaPonto } from './components/FolhaPonto';
+import { LembretePontoToast, usuarioBatePonto } from './components/LembretePontoToast';
 import {
+  AlertTriangle,
+  CreditCard,
   Ellipsis,
   LayoutDashboard,
   ClipboardList,
@@ -39,6 +44,8 @@ type NavTab =
   | 'financeiro'
   | 'equipe'
   | 'oficina'
+  | 'assinaturas'
+  | 'checkout'
   | 'ajuda';
 
 const ROTULO_CARGO: Record<string, string> = {
@@ -54,6 +61,7 @@ function AppShell() {
 
   const [activeTab, setActiveTab] = useState<NavTab>(() => {
     const params = new URLSearchParams(window.location.search);
+    if (params.get('checkout') === 'sucesso' && params.get('session_id')) return 'checkout';
     const t = params.get('tab') as NavTab;
     return t || 'patio';
   });
@@ -73,8 +81,19 @@ function AppShell() {
     return params.get('critico') === '1';
   });
 
+  const [checkoutPlano, setCheckoutPlano] = useState<string>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('plano') || 'pro';
+  });
+
+  const [checkoutCiclo, setCheckoutCiclo] = useState<CicloAssinatura>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('ciclo') === 'MENSAL' ? 'MENSAL' : 'ANUAL';
+  });
+
   const [maisAberto, setMaisAberto] = useState(false);
   const [pontoAberto, setPontoAberto] = useState(false);
+  const [tipoPontoInicial, setTipoPontoInicial] = useState<RegistroPonto['tipo']>('ENTRADA');
   const [barra, setBarra] = useState<HTMLElement | null>(null);
   const folhaRef = useRef<HTMLDivElement>(null);
   const maisBtnRef = useRef<HTMLButtonElement>(null);
@@ -122,6 +141,8 @@ function AppShell() {
   const effectiveEmpresaId = isMaster
     ? selectedEmpresaId || user?.empresa_id || ''
     : user?.empresa_id || '';
+  const canSeePlano = canSeeFinanceiro;
+  const [resumoAssinatura, setResumoAssinatura] = useState<AssinaturaResumo | null>(null);
 
   // Depende do id, não do objeto: o refresh de token troca `user` por outro igual e refaria tudo
   const userId = user?.id;
@@ -157,7 +178,12 @@ function AppShell() {
     if (!isAuthenticated || !userId) return;
 
     // Trava de segurança: redireciona para pátio se o cargo não puder acessar a aba atual
-    if ((activeTab === 'equipe' || activeTab === 'oficina') && !canSeeConfig) {
+    if (activeTab === 'equipe' && !canSeeConfig) {
+      setActiveTab('patio');
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'patio');
+      window.history.replaceState({}, '', url.toString());
+    } else if (activeTab === 'oficina' && !canSeeConfig && !canSeePlano) {
       setActiveTab('patio');
       const url = new URL(window.location.href);
       url.searchParams.set('tab', 'patio');
@@ -167,8 +193,31 @@ function AppShell() {
       const url = new URL(window.location.href);
       url.searchParams.set('tab', 'patio');
       window.history.replaceState({}, '', url.toString());
+    } else if (activeTab === 'assinaturas' && !isMaster) {
+      setActiveTab('patio');
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'patio');
+      window.history.replaceState({}, '', url.toString());
+    } else if (activeTab === 'checkout' && !canSeePlano && !isMaster) {
+      setActiveTab('patio');
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'patio');
+      url.searchParams.delete('plano');
+      url.searchParams.delete('ciclo');
+      window.history.replaceState({}, '', url.toString());
     }
-  }, [isAuthenticated, userId, activeTab, canSeeConfig, canSeeFinanceiro]);
+  }, [isAuthenticated, userId, activeTab, canSeeConfig, canSeePlano, canSeeFinanceiro, isMaster]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !effectiveEmpresaId || !canSeePlano || isMaster) {
+      setResumoAssinatura(null);
+      return;
+    }
+    api
+      .obterAssinatura(effectiveEmpresaId)
+      .then((res) => setResumoAssinatura(res.assinatura))
+      .catch(() => {});
+  }, [isAuthenticated, effectiveEmpresaId, canSeePlano, isMaster]);
 
   // Dados da Oficina com alterações não salvas: trocar de tela ou de oficina pergunta antes de descartar
   const oficinaSuja = useRef(false);
@@ -202,10 +251,19 @@ function AppShell() {
     let nextTab = (tab as NavTab) || 'patio';
 
     // Impede navegação indevida por perfil
-    if ((nextTab === 'equipe' || nextTab === 'oficina') && !canSeeConfig) {
+    if (nextTab === 'equipe' && !canSeeConfig) {
+      nextTab = 'patio';
+    }
+    if (nextTab === 'oficina' && !canSeeConfig && !canSeePlano) {
       nextTab = 'patio';
     }
     if (nextTab === 'financeiro' && !canSeeFinanceiro) {
+      nextTab = 'patio';
+    }
+    if (nextTab === 'assinaturas' && !isMaster) {
+      nextTab = 'patio';
+    }
+    if (nextTab === 'checkout' && !canSeePlano && !isMaster) {
       nextTab = 'patio';
     }
 
@@ -217,6 +275,17 @@ function AppShell() {
     const url = new URL(window.location.href);
     url.searchParams.delete('modo');
     url.searchParams.delete('guia');
+    if (nextTab !== 'checkout') {
+      url.searchParams.delete('plano');
+      url.searchParams.delete('ciclo');
+      url.searchParams.delete('checkout');
+      url.searchParams.delete('session_id');
+    }
+    if (guia && nextTab === 'oficina') {
+      url.searchParams.set('secao', guia);
+    } else {
+      url.searchParams.delete('secao');
+    }
     if (guia && nextTab === 'ajuda') url.searchParams.set('guia', guia);
     url.searchParams.set('tab', nextTab);
     if (status) {
@@ -248,6 +317,8 @@ function AppShell() {
       setStatusFilter((params.get('status') as StatusOS) || undefined);
       setSelectedOsId(params.get('osId') || undefined);
       setEstoqueCriticoInicial(params.get('critico') === '1');
+      setCheckoutPlano(params.get('plano') || 'pro');
+      setCheckoutCiclo(params.get('ciclo') === 'MENSAL' ? 'MENSAL' : 'ANUAL');
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -336,10 +407,17 @@ function AppShell() {
     },
     {
       id: 'oficina',
-      label: 'Dados da oficina',
-      shortLabel: 'Oficina',
+      label: user.cargo === 'FINANCEIRO' ? 'Plano e assinatura' : 'Dados da oficina',
+      shortLabel: user.cargo === 'FINANCEIRO' ? 'Plano' : 'Oficina',
       icon: Building2,
-      visible: canSeeConfig,
+      visible: canSeeConfig || canSeePlano,
+    },
+    {
+      id: 'assinaturas',
+      label: 'Assinaturas',
+      shortLabel: 'Planos',
+      icon: CreditCard,
+      visible: isMaster,
     },
     {
       id: 'ajuda',
@@ -403,6 +481,39 @@ function AppShell() {
       </div>
     ) : null;
 
+  const irParaCheckout = (planoSlug: string, ciclo: CicloAssinatura) => {
+    protegerSaida(() => {
+      setCheckoutPlano(planoSlug);
+      setCheckoutCiclo(ciclo);
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'checkout');
+      url.searchParams.set('plano', planoSlug);
+      url.searchParams.set('ciclo', ciclo);
+      url.searchParams.delete('status');
+      url.searchParams.delete('osId');
+      url.searchParams.delete('critico');
+      url.searchParams.delete('guia');
+      url.searchParams.delete('secao');
+      if (oficinaSuja.current) window.history.replaceState({}, '', url.toString());
+      else window.history.pushState({}, '', url.toString());
+      setActiveTab('checkout');
+    });
+  };
+
+  if (activeTab === 'checkout' && (canSeePlano || isMaster) && effectiveEmpresaId) {
+    return (
+      <CheckoutAssinatura
+        empresaId={effectiveEmpresaId}
+        empresa={empresaAtual || null}
+        planoInicial={checkoutPlano}
+        cicloInicial={checkoutCiclo}
+        aoVoltar={() => handleNavigateTab('oficina', undefined, undefined, false, 'plano')}
+        aoIrPainel={() => handleNavigateTab('patio')}
+        aoAtualizarAssinatura={(res) => setResumoAssinatura(res.assinatura)}
+      />
+    );
+  }
+
   return (
     <div
       className="min-h-dvh w-full bg-canvas text-ink flex flex-col lg:flex-row print:bg-white print:text-black"
@@ -449,12 +560,15 @@ function AppShell() {
         </div>
 
         <div className="pt-4 mt-4 border-t border-line space-y-2">
-          {effectiveEmpresaId && (
+          {effectiveEmpresaId && usuarioBatePonto(user) && (
             <Button
               variante="secundario"
               tamanho="sm"
               icone={Clock}
-              onClick={() => setPontoAberto(true)}
+              onClick={() => {
+                setTipoPontoInicial('ENTRADA');
+                setPontoAberto(true);
+              }}
               className="w-full !justify-start"
             >
               Bater ponto
@@ -478,12 +592,15 @@ function AppShell() {
         <header className="print:hidden lg:hidden bg-canvas px-4 h-14 flex items-center gap-3 sticky top-0 z-30">
           <Logo tamanho={26} />
           <span className="text-xs text-ink-muted truncate flex-1">{empresaAtual?.nome_fantasia}</span>
-          {effectiveEmpresaId && (
+          {effectiveEmpresaId && usuarioBatePonto(user) && (
             <Button
               variante="secundario"
               tamanho="sm"
               icone={Clock}
-              onClick={() => setPontoAberto(true)}
+              onClick={() => {
+                setTipoPontoInicial('ENTRADA');
+                setPontoAberto(true);
+              }}
               className="shrink-0"
             >
               Ponto
@@ -492,8 +609,26 @@ function AppShell() {
         </header>
 
         <main id="conteudo-principal" className="flex-1 w-full p-4 md:p-8 print:p-0">
+          {!isMaster && canSeePlano && resumoAssinatura?.aviso_inadimplencia && activeTab !== 'oficina' && (
+            <div
+              role="status"
+              className="print:hidden mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/15 px-4 py-3 text-sm text-ink"
+            >
+              <span className="flex items-center gap-2 font-medium">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+                {resumoAssinatura.teste_expirado
+                  ? 'Seu período de teste de 30 dias encerrou. Assine um plano para manter sua oficina regularizada.'
+                  : 'Sua assinatura está com pagamento pendente. Regularize em 1 clique para evitar restrições futuras.'}
+              </span>
+              <Button tamanho="sm" onClick={() => irPara('oficina')}>
+                Assinar / Regularizar
+              </Button>
+            </div>
+          )}
           {activeTab === 'ajuda' ? (
             <AjudaPage cargo={user.cargo} />
+          ) : activeTab === 'assinaturas' && isMaster ? (
+            <AssinaturasAdmin />
           ) : !effectiveEmpresaId ? (
             <div className="bg-surface rounded-2xl p-8 space-y-2">
               <h2 className="text-xl font-semibold text-ink text-balance">Selecione uma oficina para ver o pátio</h2>
@@ -519,8 +654,14 @@ function AppShell() {
             <Financeiro empresaId={effectiveEmpresaId} />
           ) : activeTab === 'equipe' && canSeeConfig ? (
             <Equipe empresaId={effectiveEmpresaId} />
-          ) : activeTab === 'oficina' && canSeeConfig ? (
-            <Oficina empresaId={effectiveEmpresaId} onSujoChange={aoMudarSujoOficina} />
+          ) : activeTab === 'oficina' && (canSeeConfig || canSeePlano) ? (
+            <Oficina
+              empresaId={effectiveEmpresaId}
+              onSujoChange={aoMudarSujoOficina}
+              somentePlano={!canSeeConfig && canSeePlano}
+              onAtualizarAssinatura={(res) => setResumoAssinatura(res.assinatura)}
+              onAbrirCheckout={irParaCheckout}
+            />
           ) : (
             <DashboardOperacional empresaId={effectiveEmpresaId} onNavigateTab={handleNavigateTab} />
           )}
@@ -568,11 +709,12 @@ function AppShell() {
                 })}
               </ul>
             )}
-            {effectiveEmpresaId && (
+            {effectiveEmpresaId && usuarioBatePonto(user) && (
               <button
                 type="button"
                 onClick={() => {
                   setMaisAberto(false);
+                  setTipoPontoInicial('ENTRADA');
                   setPontoAberto(true);
                 }}
                 className="w-full min-h-12 px-3 rounded-lg text-sm font-medium flex items-center gap-3 text-left cursor-pointer text-ink-muted hover:bg-muted/60 hover:text-ink transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
@@ -600,7 +742,17 @@ function AppShell() {
         aberto={pontoAberto}
         empresaId={effectiveEmpresaId}
         nomeUsuario={user.nome}
+        tipoInicial={tipoPontoInicial}
         aoFechar={() => setPontoAberto(false)}
+      />
+
+      <LembretePontoToast
+        user={user}
+        empresaId={effectiveEmpresaId}
+        onBaterPonto={(tipo) => {
+          setTipoPontoInicial(tipo);
+          setPontoAberto(true);
+        }}
       />
 
       <Folha aberto={saidaPendente !== null} titulo="Descartar alterações?" aoCancelar={() => setSaidaPendente(null)}>

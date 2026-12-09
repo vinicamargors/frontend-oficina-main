@@ -36,6 +36,13 @@ import {
   EscalaFolga,
   FolhaPrevia,
   LogAuditoria,
+  PlanoCatalogo,
+  CicloAssinatura,
+  FormaCheckoutAssinatura,
+  AssinaturaDetalhadaResponse,
+  ConfirmarSessaoCheckoutResponse,
+  CancelarAssinaturaPayload,
+  AssinaturaAdminItem,
   Veiculo,
   VeiculoCreateInput,
   VeiculoUpdateInput,
@@ -445,15 +452,40 @@ export const api = {
       `/equipe/pontos/${empresaId}${dataFiltro ? `?data=${encodeURIComponent(dataFiltro)}` : ''}`
     ),
 
-  // Avaliações de Clientes (NPS & 5 Estrelas). A média do mecânico é atualizada pelo banco (trigger).
+  listarMeusPontosHoje: (empresaId: string) =>
+    request<RegistroPonto[]>(`/equipe/pontos/${empresaId}/meus-hoje`),
+
+  // Avaliações de Clientes (NPS & 5 Estrelas em 3 categorias). A média do mecânico é atualizada pelo banco (trigger).
   // Rotas públicas (sem login): o token assinado do link aponta para a OS; o servidor deriva todo o resto.
   obterAvaliacaoPublica: (token: string) =>
-    request<{ veiculo_modelo: string; veiculo_placa: string; ja_avaliada: boolean }>(`/equipe/avaliar/${encodeURIComponent(token)}`),
-  salvarAvaliacaoOS: (dados: { token: string; nota: number; comentario: string | null }) =>
-    post<AvaliacaoOS>('/equipe/avaliar', dados),
-  // Link para o atendente mandar ao cliente (só OS finalizada ou paga). `caminho` é relativo à origem do app.
+    request<{
+      cliente_nome: string;
+      veiculo_modelo: string;
+      veiculo_placa: string;
+      mecanico_nome?: string | null;
+      ja_avaliada: boolean;
+      expirada?: boolean;
+      expira_em?: string | null;
+    }>(`/equipe/avaliar/${encodeURIComponent(token)}`),
+  salvarAvaliacaoOS: (dados: {
+    token: string;
+    nota_servico: number;
+    nota_atendimento: number;
+    nota_prazo: number;
+    comentario: string | null;
+  }) => post<AvaliacaoOS>('/equipe/avaliar', dados),
+  // Link para o atendente/mecânico mandar ao cliente (só OS finalizada ou paga). `caminho` é relativo à origem do app.
   gerarLinkAvaliacao: (empresaId: string, osId: string) =>
-    request<{ token: string; caminho: string }>(`/equipe/avaliacoes/${empresaId}/link/${osId}`),
+    request<{ token: string; caminho: string; expira_em?: string | null }>(`/equipe/avaliacoes/${empresaId}/link/${osId}`),
+  enviarAvaliacaoOS: (
+    empresaId: string,
+    osId: string,
+    dados: { canal: 'WHATSAPP' | 'EMAIL'; email_destino?: string | null }
+  ) =>
+    post<{ sucesso: boolean; canal: string; caminho: string; expira_em: string; mensagem: string }>(
+      `/equipe/avaliacoes/${empresaId}/enviar/${osId}`,
+      dados
+    ),
 
   listarAvaliacoesOS: (empresaId: string) =>
     request<AvaliacaoOS[]>(`/equipe/avaliacoes/${empresaId}`),
@@ -696,6 +728,79 @@ export const api = {
     }
 
     throw new Error('Não foi possível encontrar o endereço ou as coordenadas para o CEP informado.');
+  },
+
+  obterPlanos: async (): Promise<PlanoCatalogo[]> => {
+    return request<PlanoCatalogo[]>('/planos');
+  },
+
+  obterAssinatura: async (empresaId: string): Promise<AssinaturaDetalhadaResponse> => {
+    return request<AssinaturaDetalhadaResponse>(`/assinaturas/${empresaId}`);
+  },
+
+  iniciarCheckoutAssinatura: async (
+    empresaId: string,
+    payload: { plano_slug: string; ciclo: CicloAssinatura; forma_pagamento: FormaCheckoutAssinatura }
+  ): Promise<{ checkout_url?: string | null; client_secret?: string | null; payment_id?: string | null; subscription_id?: string | null }> => {
+    return post(`/assinaturas/${empresaId}/checkout`, payload);
+  },
+
+  confirmarSessaoCheckout: async (
+    empresaId: string,
+    sessionId: string
+  ): Promise<ConfirmarSessaoCheckoutResponse> => {
+    return post(`/assinaturas/${empresaId}/confirmar-sessao`, { session_id: sessionId });
+  },
+
+  confirmarPagamentoCheckout: async (
+    empresaId: string,
+    payload: { payment_id: string; confirmation_token: string }
+  ): Promise<ConfirmarSessaoCheckoutResponse> => {
+    return post(`/assinaturas/${empresaId}/confirmar-pagamento`, payload);
+  },
+
+  trocarPlanoAssinatura: async (
+    empresaId: string,
+    payload: { plano_slug: string; ciclo: CicloAssinatura }
+  ): Promise<{ tipo_troca: string; mensagem: string; detalhes: AssinaturaDetalhadaResponse }> => {
+    return post(`/assinaturas/${empresaId}/trocar-plano`, payload);
+  },
+
+  cancelarAssinatura: async (
+    empresaId: string,
+    payload: CancelarAssinaturaPayload
+  ): Promise<{ alerta_enviado: boolean; detalhes: AssinaturaDetalhadaResponse }> => {
+    return post(`/assinaturas/${empresaId}/cancelar`, payload);
+  },
+
+  adminListarAssinaturas: async (): Promise<{
+    itens: AssinaturaAdminItem[];
+    planos: PlanoCatalogo[];
+  }> => {
+    return request('/admin/assinaturas');
+  },
+
+  adminAtualizarAssinatura: async (
+    empresaId: string,
+    payload: {
+      plano_slug?: string;
+      ciclo?: CicloAssinatura;
+      status?: string;
+      dias_cortesia?: number;
+      limites_override?: Record<string, unknown>;
+    }
+  ): Promise<AssinaturaDetalhadaResponse> => {
+    return request(`/admin/assinaturas/${empresaId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  adminGerarLinkCobranca: async (
+    empresaId: string,
+    payload: { valor: number; descricao: string; forma_pagamento: FormaCheckoutAssinatura }
+  ): Promise<{ checkout_url?: string | null; client_secret?: string | null; payment_id: string }> => {
+    return post(`/admin/assinaturas/${empresaId}/link-cobranca`, payload);
   },
 };
 

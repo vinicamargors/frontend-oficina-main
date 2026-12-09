@@ -5,6 +5,7 @@ import {
   OS_FINALIZADA_ID,
   TOKEN_AVALIACAO,
   avaliacoes,
+  assinaturaDetalhada,
   configuracoesEmpresa,
   dashboard,
   dossie,
@@ -20,6 +21,7 @@ import {
   listaUsuarios,
   listaVeiculos,
   perfilDoCargo,
+  planosCatalogo,
   pontos,
   usuarioPorId,
   usuarios,
@@ -140,10 +142,11 @@ const GET: Array<[RegExp, Handler]> = [
   [/^\/financeiro\/inteligencia\/[^/]+$/, ({ cenario }) => inteligencia(cenario)],
   [/^\/financeiro\/[^/]+$/, ({ cenario }) => financeiro(cenario)],
   [/^\/equipe\/escalas\/[^/]+$/, ({ cenario }) => escalas(cenario)],
+  [/^\/equipe\/pontos\/[^/]+\/meus-hoje$/, () => []],
   [/^\/equipe\/pontos\/[^/]+$/, ({ cenario }) => pontos(cenario)],
   [/^\/equipe\/avaliacoes\/[^/]+$/, ({ cenario }) => avaliacoes(cenario)],
   [/^\/equipe\/avaliacoes\/[^/]+\/link\/[^/]+$/, () => ({ token: TOKEN_AVALIACAO, caminho: `/?modo=avaliar&token=${TOKEN_AVALIACAO}` })],
-  [/^\/equipe\/avaliar\/[^/]+$/, () => ({ veiculo_modelo: 'Fiat Argo 1.3', veiculo_placa: 'ABC1D23', ja_avaliada: false })],
+  [/^\/equipe\/avaliar\/[^/]+$/, () => ({ cliente_nome: '', veiculo_modelo: 'Fiat Argo 1.3', veiculo_placa: 'ABC1D23', mecanico_nome: null, ja_avaliada: false, expirada: false })],
   [/^\/equipe\/folha\/[^/]+\/previa$/, ({ q }) => {
     const ativos = usuarios.filter((u) => u.ativo !== false);
     const colaboradores = ativos.map((u) => {
@@ -215,6 +218,12 @@ const GET: Array<[RegExp, Handler]> = [
     const op = q.get('operacao');
     return base.filter((l) => (!tab || l.tabela === tab) && (!op || l.operacao === op));
   }],
+  [/^\/planos$/, () => planosCatalogo],
+  [/^\/assinaturas\/[^/]+$/, ({ cenario }) => assinaturaDetalhada(cenario)],
+  [/^\/admin\/assinaturas$/, ({ cenario }) => ({
+    itens: [{ empresa, assinatura: assinaturaDetalhada(cenario).assinatura }],
+    planos: planosCatalogo,
+  })],
 ];
 
 const hosts = (url: string) => {
@@ -329,6 +338,16 @@ export async function simularBackend(page: Page, cenario: Cenario): Promise<void
       }
       const registro = { metodo, url, caminho, corpo };
       await page.evaluate((r) => ((window as unknown as { __ultimaEscrita: unknown }).__ultimaEscrita = r), registro).catch(() => {});
+      if (metodo === 'POST' && /^\/equipe\/avaliacoes\/[^/]+\/enviar\/[^/]+$/.test(caminho)) {
+        const c = (corpo ?? {}) as { canal?: string };
+        return json(route, {
+          sucesso: true,
+          canal: c.canal || 'WHATSAPP',
+          caminho: `/?modo=avaliar&token=${TOKEN_AVALIACAO}`,
+          expira_em: new Date(Date.now() + 7 * 86400_000).toISOString(),
+          mensagem: 'Convite enviado.',
+        });
+      }
       // ponto: o servidor decide usuário, data, hora e raio (aqui: dentro do raio, 08:15 de hoje)
       if (metodo === 'POST' && /^\/equipe\/pontos\/[^/]+$/.test(caminho)) {
         const c = (corpo ?? {}) as { tipo?: string; latitude?: number; longitude?: number };
@@ -346,6 +365,67 @@ export async function simularBackend(page: Page, cenario: Cenario): Promise<void
         const ativos = usuarios.filter((u) => u.ativo);
         const total = ativos.reduce((s, u) => s + (u.salario_base ?? 0) + (u.vale_transporte ?? 0) + (u.vale_refeicao ?? 0), 0);
         return json(route, { sucesso: true, total_funcionarios: ativos.length, valor_total_folha: total, transacao_id: 'folha-0000', mensagem: 'ok' });
+      }
+      if (metodo === 'POST' && /^\/assinaturas\/[^/]+\/checkout$/.test(caminho)) {
+        return json(route, { client_secret: 'pi_test_mock_secret_123', checkout_url: null, payment_id: 'pi_test_mock', subscription_id: '' });
+      }
+      if (metodo === 'POST' && /^\/assinaturas\/[^/]+\/confirmar-pagamento$/.test(caminho)) {
+        const base = assinaturaDetalhada(cenario);
+        return json(route, {
+          status: 'PAGO',
+          ja_confirmado: false,
+          plano_nome: 'PRO',
+          ciclo: 'MENSAL',
+          valor: 129.99,
+          forma_pagamento: 'CARTAO',
+          fim: '2027-01-07',
+          detalhes: { ...base, assinatura: { ...base.assinatura, status: 'ATIVA', status_efetivo: 'ATIVA' } },
+        });
+      }
+      if (metodo === 'POST' && /^\/assinaturas\/[^/]+\/confirmar-sessao$/.test(caminho)) {
+        const sid = String((corpo as { session_id?: string } | null)?.session_id ?? '');
+        const base = assinaturaDetalhada(cenario);
+        if (sid.includes('boleto')) {
+          return json(route, {
+            status: 'AGUARDANDO_BOLETO',
+            plano_nome: 'PRO',
+            ciclo: 'MENSAL',
+            valor: 129.99,
+            forma_pagamento: 'BOLETO',
+            boleto: {
+              linha_digitavel: '23793.38128 60000.000003 00000.000400 1 84340000012999',
+              pdf_url: 'https://payments.stripe.com/boleto/mock.pdf',
+              hosted_url: 'https://payments.stripe.com/boleto/mock',
+            },
+            detalhes: base,
+          });
+        }
+        return json(route, {
+          status: 'PAGO',
+          ja_confirmado: false,
+          plano_nome: 'PRO',
+          ciclo: 'MENSAL',
+          valor: 129.99,
+          forma_pagamento: 'CARTAO',
+          fim: '2027-01-07',
+          detalhes: { ...base, assinatura: { ...base.assinatura, status: 'ATIVA', status_efetivo: 'ATIVA' } },
+        });
+      }
+      if (metodo === 'POST' && /^\/assinaturas\/[^/]+\/trocar-plano$/.test(caminho)) {
+        return json(route, { tipo_troca: 'UPGRADE', mensagem: 'Upgrade liberado!', detalhes: assinaturaDetalhada(cenario) });
+      }
+      if (metodo === 'POST' && /^\/assinaturas\/[^/]+\/cancelar$/.test(caminho)) {
+        const base = assinaturaDetalhada(cenario);
+        return json(route, {
+          alerta_enviado: true,
+          detalhes: { ...base, assinatura: { ...base.assinatura, cancelamento_agendado: true, status_efetivo: 'CANCELADA' } },
+        });
+      }
+      if (/^\/admin\/assinaturas\/[^/]+$/.test(caminho) && metodo === 'PATCH') {
+        return json(route, assinaturaDetalhada(cenario));
+      }
+      if (metodo === 'POST' && /^\/admin\/assinaturas\/[^/]+\/link-cobranca$/.test(caminho)) {
+        return json(route, { checkout_url: 'https://sandbox.asaas.com/i/avulso-teste', payment_id: 'pay_avulso' });
       }
       const eco = corpo && typeof corpo === 'object' && !Array.isArray(corpo) ? { id: 'novo-id-0000', ...(corpo as object) } : (corpo ?? { status: 'ok', detail: 'ok' });
       return json(route, eco);

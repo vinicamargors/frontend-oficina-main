@@ -59,14 +59,16 @@ export function FolhaPonto({
   aberto,
   empresaId,
   nomeUsuario,
+  tipoInicial = 'ENTRADA',
   aoFechar,
 }: {
   aberto: boolean;
   empresaId: string;
   nomeUsuario: string;
+  tipoInicial?: RegistroPonto['tipo'];
   aoFechar: () => void;
 }) {
-  const [tipo, setTipo] = useState<RegistroPonto['tipo']>('ENTRADA');
+  const [tipo, setTipo] = useState<RegistroPonto['tipo']>(tipoInicial);
   const [raioMetros, setRaioMetros] = useState<number>(100);
   const [registrando, setRegistrando] = useState(false);
   const [feedback, setFeedback] = useState<{ sucesso: boolean; msg: string } | null>(null);
@@ -77,6 +79,7 @@ export function FolhaPonto({
       setFeedback(null);
       return;
     }
+    setTipo(tipoInicial);
     if (!empresaId) return;
     let ativo = true;
     api
@@ -88,7 +91,7 @@ export function FolhaPonto({
     return () => {
       ativo = false;
     };
-  }, [aberto, empresaId]);
+  }, [aberto, empresaId, tipoInicial]);
 
   const baterPonto = () => {
     if (!empresaId || registrando) return;

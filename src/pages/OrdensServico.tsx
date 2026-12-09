@@ -1183,16 +1183,16 @@ export function OrdensServico({
     );
 
     const texto = [
-      `🔧 *${nomeOficina.toUpperCase()} — ORÇAMENTO / OS*`,
+      `*${nomeOficina.toUpperCase()} — ORÇAMENTO / OS*`,
       `Olá, *${nomeCli}*! Segue o detalhamento do veículo *${modelo} (${placa})*:`,
       d.ordem.descricao_problema
-        ? `\n📋 *Relato/Diagnóstico:* ${d.ordem.descricao_problema}`
+        ? `\n*Relato/Diagnóstico:* ${d.ordem.descricao_problema}`
         : '',
       linhasItens.length > 0
-        ? `\n🔩 *Peças e Serviços:*\n${linhasItens.join('\n')}`
+        ? `\n*Peças e Serviços:*\n${linhasItens.join('\n')}`
         : '\n_Itens em levantamento técnico._',
-      `\n💰 *VALOR TOTAL: ${formatBRL(d.ordem.total_geral)}*`,
-      pixMsg ? `💳 *Chave PIX:* ${pixMsg}` : '',
+      `\n*VALOR TOTAL: ${formatBRL(d.ordem.total_geral)}*`,
+      pixMsg ? `*Chave PIX:* ${pixMsg}` : '',
       `\nPodemos prosseguir com o serviço?`,
     ]
       .filter(Boolean)
@@ -2307,6 +2307,7 @@ export function OrdensServico({
                   status={statusAtual}
                   nomeCliente={os.clientes?.nome || 'Cliente'}
                   telefone={os.clientes?.telefone || ''}
+                  emailCliente={os.clientes?.email || ''}
                   nomeOficina={dossie.empresa?.nome_fantasia || 'Mecanify'}
                   className="hidden lg:inline-flex"
                 />
