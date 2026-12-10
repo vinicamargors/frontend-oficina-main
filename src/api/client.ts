@@ -946,6 +946,9 @@ export const api = {
   cancelarNotaFiscal: (empresaId: string, notaId: string, motivo: string): Promise<NotaFiscalItem> =>
     post(`/notas-fiscais/${empresaId}/${notaId}/cancelar`, { motivo }),
 
+  sincronizarNotaFiscal: (empresaId: string, notaId: string): Promise<NotaFiscalItem> =>
+    post(`/notas-fiscais/${empresaId}/${notaId}/sincronizar`, {}),
+
   baixarNotaFiscalBlob: (empresaId: string, notaId: string, formato: 'pdf' | 'xml'): Promise<Blob> =>
     requestBlob(`/notas-fiscais/${empresaId}/${notaId}/${formato}`),
 

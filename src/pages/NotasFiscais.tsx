@@ -6,6 +6,7 @@ import {
   FileText,
   Plus,
   Receipt,
+  RefreshCw,
   Search,
   XCircle,
 } from 'lucide-react';
@@ -237,6 +238,16 @@ export function NotasFiscais({
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  {n.status === 'PROCESSANDO' && (
+                    <Button
+                      variante="secundario"
+                      tamanho="sm"
+                      icone={RefreshCw}
+                      onClick={() => void api.sincronizarNotaFiscal(empresaId, n.id).then(() => carregar())}
+                    >
+                      Atualizar
+                    </Button>
+                  )}
                   {n.tem_pdf && (
                     <Button variante="secundario" tamanho="sm" icone={FileText} onClick={() => void abrirOuBaixarBlobNota(empresaId, n, 'pdf')}>
                       PDF

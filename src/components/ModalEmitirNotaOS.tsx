@@ -7,6 +7,7 @@ import {
   FileText,
   Loader2,
   Receipt,
+  RefreshCw,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -178,6 +179,29 @@ export function ModalEmitirNotaOS({
     }
   };
 
+  const sincronizarNotaEmitida = useCallback(
+    async (notaId: string) => {
+      try {
+        const atualizada = await api.sincronizarNotaFiscal(empresaId, notaId);
+        setEmitidas((prev) => (prev ? prev.map((x) => (x.id === atualizada.id ? atualizada : x)) : prev));
+      } catch {
+        // segue silencioso no poll
+      }
+    },
+    [empresaId]
+  );
+
+  useEffect(() => {
+    if (!aberto || !emitidas || !emitidas.some((n) => n.status === 'PROCESSANDO')) return;
+    let tentativas = 0;
+    const timer = window.setInterval(() => {
+      tentativas += 1;
+      emitidas.filter((n) => n.status === 'PROCESSANDO').forEach((n) => void sincronizarNotaEmitida(n.id));
+      if (tentativas >= 6) window.clearInterval(timer);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [aberto, emitidas, sincronizarNotaEmitida]);
+
   const bloqueioNfe =
     emitirNfe &&
     pre &&
@@ -208,10 +232,19 @@ export function ModalEmitirNotaOS({
                     {n.tipo === 'NFE' ? 'NF-e (Peças)' : 'NFS-e (Serviços)'} · nº {n.numero || '—'}
                   </p>
                   <p className="text-xs text-ink-muted tabular-nums">
-                    {formatBRL(n.valor_total)} · <Badge tom={n.status === 'AUTORIZADA' ? 'sucesso' : 'alerta'}>{n.status}</Badge>
+                    {formatBRL(n.valor_total)} ·{' '}
+                    <Badge tom={n.status === 'AUTORIZADA' ? 'sucesso' : n.status === 'REJEITADA' ? 'perigo' : 'alerta'}>
+                      {n.status}
+                    </Badge>
+                    {n.motivo_rejeicao ? ` · ${n.motivo_rejeicao}` : ''}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {n.status === 'PROCESSANDO' && (
+                    <Button variante="secundario" tamanho="sm" icone={RefreshCw} onClick={() => void sincronizarNotaEmitida(n.id)}>
+                      Atualizar
+                    </Button>
+                  )}
                   {n.tem_pdf && (
                     <Button variante="secundario" tamanho="sm" icone={FileText} onClick={() => void abrirOuBaixarBlobNota(empresaId, n, 'pdf')}>
                       Abrir PDF
