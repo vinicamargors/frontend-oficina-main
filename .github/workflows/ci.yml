@@ -12,10 +12,36 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run build   # tsc -b + vite build: erro de tipo reprova
+      - run: npx vitest run
+
+  smoke_docker:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build e validação do container Caddy + dist
+        run: |
+          docker build \
+            --build-arg VITE_API_URL=/api/v1 \
+            --build-arg VITE_SUPABASE_URL="${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL || 'https://placeholder.supabase.co' }}" \
+            --build-arg VITE_SUPABASE_ANON_KEY="${{ vars.VITE_SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY || 'anon' }}" \
+            -t mecanify-web-smoke .
+          docker run -d --name web-smoke -p 127.0.0.1:8080:8080 mecanify-web-smoke
+          trap 'docker logs web-smoke || true; docker rm -f web-smoke || true' EXIT
+          docker exec web-smoke caddy validate --config /etc/caddy/Caddyfile
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:8080/ | grep -qi "mecanify\|<!doctype html"; then
+              echo "Container WEB saudavel na tentativa $i"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "FALHA: container Caddy nao respondeu em /"
+          exit 1
 
   imagem:
-    needs: build
-    if: github.event_name == 'push'
+    needs: [build, smoke_docker]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions: { contents: read, packages: write }
     steps:
