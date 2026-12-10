@@ -14,6 +14,7 @@ import { useAuth } from '../context/AuthContext';
 import { digitosCep, extrairCepDeTexto, formatarCep, useBuscaCepAutomatica } from '../lib/cep';
 import { formatBRL } from '../lib/format';
 import type { NotaFiscalItem, PrecheckEmissaoOS } from '../types';
+import { CampoContribuinteIcms } from './CampoContribuinteIcms';
 import { Badge, Button, CLASSE_CAMPO, Field, Skeleton } from './ui';
 import { Folha } from './Folha';
 
@@ -64,6 +65,8 @@ export function ModalEmitirNotaOS({
 
   // Passo rápido inline para completar dados fiscais do cliente
   const [cliCpfCnpj, setCliCpfCnpj] = useState('');
+  const [cliIndicadorIe, setCliIndicadorIe] = useState<1 | 9>(9);
+  const [cliIe, setCliIe] = useState('');
   const [cliCep, setCliCep] = useState('');
   const [cliLogradouro, setCliLogradouro] = useState('');
   const [cliNumero, setCliNumero] = useState('');
@@ -102,6 +105,8 @@ export function ModalEmitirNotaOS({
       setEmitirNfse(res.tem_servicos);
       const cepFmt = formatarCep(res.cliente?.cep || extrairCepDeTexto(res.cliente?.endereco));
       setCliCpfCnpj(res.cliente?.cpf_cnpj || '');
+      setCliIndicadorIe(res.cliente?.indicador_ie === 1 ? 1 : 9);
+      setCliIe(res.cliente?.inscricao_estadual || '');
       setCliCep(cepFmt);
       setCliLogradouro(res.cliente?.logradouro || '');
       setCliNumero(res.cliente?.numero_endereco || '');
@@ -142,9 +147,13 @@ export function ModalEmitirNotaOS({
     if (!pre?.cliente?.id) return;
     setSalvandoCli(true);
     setErro(null);
+    const ehCnpj = cliCpfCnpj.replace(/\D/g, '').length === 14;
+    const indIe = ehCnpj ? cliIndicadorIe : 9;
     try {
       await api.atualizarCliente(empresaId, pre.cliente.id, {
         cpf_cnpj: cliCpfCnpj.trim(),
+        indicador_ie: indIe,
+        inscricao_estadual: indIe === 1 ? cliIe.trim() : null,
         cep: cliCep.replace(/\D/g, ''),
         logradouro: cliLogradouro.trim(),
         numero_endereco: cliNumero.trim(),
@@ -306,7 +315,20 @@ export function ModalEmitirNotaOS({
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field rotulo="CPF ou CNPJ *">
-                  <input type="text" required value={cliCpfCnpj} onChange={(e) => setCliCpfCnpj(e.target.value)} placeholder="000.000.000-00" className={CLASSE_CAMPO} />
+                  <input
+                    type="text"
+                    required
+                    value={cliCpfCnpj}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setCliCpfCnpj(v);
+                      if (v.replace(/\D/g, '').length !== 14) {
+                        setCliIndicadorIe(9);
+                      }
+                    }}
+                    placeholder="000.000.000-00"
+                    className={CLASSE_CAMPO}
+                  />
                 </Field>
                 <Field rotulo="CEP *" dica={buscandoCep ? 'Consultando CEP…' : 'Busca automática ao completar 8 dígitos.'}>
                   <div className="relative">
@@ -329,6 +351,14 @@ export function ModalEmitirNotaOS({
                     )}
                   </div>
                 </Field>
+                <CampoContribuinteIcms
+                  cpfCnpj={cliCpfCnpj}
+                  indicadorIe={cliIndicadorIe}
+                  onChangeIndicadorIe={setCliIndicadorIe}
+                  inscricaoEstadual={cliIe}
+                  onChangeInscricaoEstadual={setCliIe}
+                  ieObrigatoria
+                />
                 {(digitosCep(cliCep).length === 8 || Boolean(cliLogradouro.trim() || cliBairro.trim() || cliUf.trim() || cliNumero.trim())) && (
                   <>
                     <Field rotulo="Logradouro *">

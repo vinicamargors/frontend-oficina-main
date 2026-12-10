@@ -57,6 +57,7 @@ export interface Cliente {
   cidade_ibge?: string | null;
   uf?: string | null;
   indicador_ie?: number | null;
+  inscricao_estadual?: string | null;
   empresa_id: string;
 }
 
@@ -74,6 +75,7 @@ export interface ClienteCreateInput {
   cidade_ibge?: string | null;
   uf?: string | null;
   indicador_ie?: number | null;
+  inscricao_estadual?: string | null;
   empresa_id: string;
 }
 
@@ -91,6 +93,7 @@ export interface ClienteUpdateInput {
   cidade_ibge?: string | null;
   uf?: string | null;
   indicador_ie?: number | null;
+  inscricao_estadual?: string | null;
 }
 
 export interface Veiculo {

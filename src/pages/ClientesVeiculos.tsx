@@ -32,6 +32,7 @@ import {
   Tabs,
 } from '../components/ui';
 import { Folha } from '../components/Folha';
+import { CampoContribuinteIcms } from '../components/CampoContribuinteIcms';
 import { LinhaCliente } from './clientes/LinhaCliente';
 import { rotuloCargo } from './equipe/auxiliares';
 import { useTourDaPagina } from '../tour/useTourDaPagina';
@@ -112,6 +113,8 @@ export function ClientesVeiculos({
   const [cliTelefone, setCliTelefone] = useState('');
   const [cliEmail, setCliEmail] = useState('');
   const [cliCpfCnpj, setCliCpfCnpj] = useState('');
+  const [cliIndicadorIe, setCliIndicadorIe] = useState<1 | 9>(9);
+  const [cliIe, setCliIe] = useState('');
   const [cliCep, setCliCep] = useState('');
   const [cliLogradouro, setCliLogradouro] = useState('');
   const [cliNumero, setCliNumero] = useState('');
@@ -302,6 +305,8 @@ export function ClientesVeiculos({
     setCliTelefone('');
     setCliEmail('');
     setCliCpfCnpj('');
+    setCliIndicadorIe(9);
+    setCliIe('');
     setCliCep('');
     setCliLogradouro('');
     setCliNumero('');
@@ -325,6 +330,8 @@ export function ClientesVeiculos({
     setCliTelefone(cliente.telefone || '');
     setCliEmail(cliente.email || '');
     setCliCpfCnpj(cliente.cpf_cnpj || '');
+    setCliIndicadorIe(cliente.indicador_ie === 1 ? 1 : 9);
+    setCliIe(cliente.inscricao_estadual || '');
     setCliCep(cepFmt);
     setCliLogradouro(cliente.logradouro || '');
     setCliNumero(cliente.numero_endereco || '');
@@ -444,6 +451,7 @@ export function ClientesVeiculos({
     setSalvandoFicha(true);
     setErro('');
     try {
+      const ehCnpjCli = cliCpfCnpj.replace(/\D/g, '').length === 14;
       const dadosEnderecoFiscais = {
         ...(digitosCep(cliCep) ? { cep: digitosCep(cliCep) } : {}),
         ...(cliLogradouro.trim() ? { logradouro: cliLogradouro.trim() } : {}),
@@ -451,6 +459,12 @@ export function ClientesVeiculos({
         ...(cliBairro.trim() ? { bairro: cliBairro.trim() } : {}),
         ...(cliCidadeIbge.trim() ? { cidade_ibge: cliCidadeIbge.trim() } : {}),
         ...(cliUf.trim() ? { uf: cliUf.trim().toUpperCase() } : {}),
+        ...(ehCnpjCli
+          ? {
+              indicador_ie: cliIndicadorIe,
+              inscricao_estadual: cliIndicadorIe === 1 ? cliIe.trim() || null : null,
+            }
+          : { indicador_ie: 9, inscricao_estadual: null }),
       };
       let clienteSalvo: Cliente;
       if (clienteEmEdicao) {
@@ -1015,11 +1029,30 @@ export function ClientesVeiculos({
                   autoCapitalize="off"
                   spellCheck={false}
                   value={cliCpfCnpj}
-                  onChange={(e) => setCliCpfCnpj(e.target.value)}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setCliCpfCnpj(v);
+                    if (v.replace(/\D/g, '').length !== 14) {
+                      setCliIndicadorIe(9);
+                    }
+                  }}
                   placeholder="000.000.000-00"
                   className={CLASSE_CAMPO}
                 />
               </Field>
+              <CampoContribuinteIcms
+                cpfCnpj={cliCpfCnpj}
+                indicadorIe={cliIndicadorIe}
+                onChangeIndicadorIe={(v) => {
+                  setCliIndicadorIe(v);
+                  setFichaFiscalTocado(true);
+                }}
+                inscricaoEstadual={cliIe}
+                onChangeInscricaoEstadual={(v) => {
+                  setCliIe(v);
+                  setFichaFiscalTocado(true);
+                }}
+              />
               <Field rotulo="CEP (opcional)" dica={buscandoCepCli ? 'Consultando CEP…' : 'Preenche o endereço automaticamente no 8º dígito.'}>
                 <div className="relative">
                   <input

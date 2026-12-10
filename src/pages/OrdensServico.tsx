@@ -46,6 +46,7 @@ import { ConfirmarEtapa } from '../components/ConfirmarEtapa';
 import { QrCodePix } from '../components/QrCodePix';
 import { ModalImportarXml } from '../components/ModalImportarXml';
 import { ModalEmitirNotaOS } from '../components/ModalEmitirNotaOS';
+import { CampoContribuinteIcms } from '../components/CampoContribuinteIcms';
 import { extrairCidadeDoEndereco, gerarPayloadPix } from '../lib/pix';
 import { FORMAS_PAGAMENTO, useFormasPagamento } from './ordens/formasPagamento';
 import { ETAPAS_OS, mensagemEtapa } from './ordens/etapas';
@@ -253,6 +254,8 @@ export function OrdensServico({
   const [novoClienteNome, setNovoClienteNome] = useState('');
   const [novoClienteTelefone, setNovoClienteTelefone] = useState('');
   const [novoClienteCpf, setNovoClienteCpf] = useState('');
+  const [novoClienteIndicadorIe, setNovoClienteIndicadorIe] = useState<1 | 9>(9);
+  const [novoClienteIe, setNovoClienteIe] = useState('');
   const [novaPlaca, setNovaPlaca] = useState('');
   const [buscandoPlaca, setBuscandoPlaca] = useState(false);
   const [avisoPlaca, setAvisoPlaca] = useState<string | null>(null);
@@ -663,10 +666,13 @@ export function OrdensServico({
         if (!novoClienteNome.trim() || !novoClienteTelefone.trim()) {
           throw new Error('Informe o nome e o telefone/WhatsApp do novo cliente.');
         }
+        const ehCnpjNovo = novoClienteCpf.replace(/\D/g, '').length === 14;
         const novoCli = await api.criarCliente({
           nome: novoClienteNome.trim(),
           telefone: novoClienteTelefone.trim(),
           cpf_cnpj: novoClienteCpf.trim() || null,
+          indicador_ie: ehCnpjNovo ? novoClienteIndicadorIe : 9,
+          inscricao_estadual: ehCnpjNovo && novoClienteIndicadorIe === 1 ? novoClienteIe.trim() || null : null,
           empresa_id: empresaId,
         });
         clienteIdFinal = novoCli.id;
@@ -1526,11 +1532,26 @@ export function OrdensServico({
                     autoCorrect="off"
                     maxLength={20}
                     value={novoClienteCpf}
-                    onChange={(e) => setNovoClienteCpf(e.target.value)}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setNovoClienteCpf(v);
+                      if (v.replace(/\D/g, '').length !== 14) {
+                        setNovoClienteIndicadorIe(9);
+                      }
+                    }}
                     placeholder="000.000.000-00…"
                     className={`${CLASSE_CAMPO} font-mono tabular-nums`}
                   />
                 </Field>
+                <div className="md:col-span-3">
+                  <CampoContribuinteIcms
+                    cpfCnpj={novoClienteCpf}
+                    indicadorIe={novoClienteIndicadorIe}
+                    onChangeIndicadorIe={setNovoClienteIndicadorIe}
+                    inscricaoEstadual={novoClienteIe}
+                    onChangeInscricaoEstadual={setNovoClienteIe}
+                  />
+                </div>
               </div>
             )}
           </Panel>
