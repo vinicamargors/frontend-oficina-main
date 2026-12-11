@@ -18,3 +18,11 @@ export const formatData = (iso?: string | null): string => {
   const [y, m, d] = iso.slice(0, 10).split('-');
   return `${d}/${m}/${y}`;
 };
+
+/** Neutraliza células CSV contra formula injection (=, +, -, @, tab, CR) e escapa aspas. */
+export function sanitizarCelulaCsv(valor: unknown): string {
+  const s = String(valor ?? '');
+  const semPrefixoCtrl = s.replace(/^[\s\x00-\x1f]+/, '');
+  const seguro = /^[=+\-@\t\r]/.test(s) || /^[=+\-@\t\r]/.test(semPrefixoCtrl) ? `'${s}` : s;
+  return `"${seguro.replace(/"/g, '""')}"`;
+}

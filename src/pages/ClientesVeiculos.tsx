@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useDebouncedValue } from '../lib/useDebouncedValue';
+import { digitosCep, extrairCepDeTexto, formatarCep, useBuscaCepAutomatica } from '../lib/cep';
 import { api } from '../api/client';
 import { Cliente, StatusOS, UltimaOS, Usuario, Veiculo } from '../types';
 import {
@@ -9,6 +10,7 @@ import {
   ChevronRight,
   Car,
   ExternalLink,
+  Loader2,
   Plus,
   Search,
   Sparkles,
@@ -30,6 +32,7 @@ import {
   Tabs,
 } from '../components/ui';
 import { Folha } from '../components/Folha';
+import { CampoContribuinteIcms } from '../components/CampoContribuinteIcms';
 import { LinhaCliente } from './clientes/LinhaCliente';
 import { rotuloCargo } from './equipe/auxiliares';
 import { useTourDaPagina } from '../tour/useTourDaPagina';
@@ -110,9 +113,20 @@ export function ClientesVeiculos({
   const [cliTelefone, setCliTelefone] = useState('');
   const [cliEmail, setCliEmail] = useState('');
   const [cliCpfCnpj, setCliCpfCnpj] = useState('');
+  const [cliIndicadorIe, setCliIndicadorIe] = useState<1 | 9>(9);
+  const [cliIe, setCliIe] = useState('');
+  const [cliCep, setCliCep] = useState('');
+  const [cliLogradouro, setCliLogradouro] = useState('');
+  const [cliNumero, setCliNumero] = useState('');
+  const [cliBairro, setCliBairro] = useState('');
+  const [cliCidadeIbge, setCliCidadeIbge] = useState('');
+  const [cliUf, setCliUf] = useState('');
   const [cliEndereco, setCliEndereco] = useState('');
+  const [fichaFiscalTocado, setFichaFiscalTocado] = useState(false);
   const [novosVeiculosRascunho, setNovosVeiculosRascunho] = useState<NovoVeiculoRascunho[]>([]);
   const [salvandoFicha, setSalvandoFicha] = useState(false);
+  const { buscandoCep: buscandoCepCli, buscarSeCompleto: buscarCepCli, marcarCepResolvido: marcarCepCliResolvido } =
+    useBuscaCepAutomatica();
 
   // Edição inline de veículo já existente (dentro da ficha do cliente ou modal rápido de veículo)
   const [veiculoEmEdicao, setVeiculoEmEdicao] = useState<Veiculo | null>(null);
@@ -291,7 +305,17 @@ export function ClientesVeiculos({
     setCliTelefone('');
     setCliEmail('');
     setCliCpfCnpj('');
+    setCliIndicadorIe(9);
+    setCliIe('');
+    setCliCep('');
+    setCliLogradouro('');
+    setCliNumero('');
+    setCliBairro('');
+    setCliCidadeIbge('');
+    setCliUf('');
     setCliEndereco('');
+    setFichaFiscalTocado(false);
+    marcarCepCliResolvido('');
     setNovosVeiculosRascunho([criarRascunhoVeiculoVazio()]);
     setErro('');
     setFichaAberta(true);
@@ -300,15 +324,58 @@ export function ClientesVeiculos({
   // Abertura da Ficha de Edição do Cliente (+ opção de já adicionar veículo)
   const abrirFichaEditarCliente = (cliente: Cliente, comNovoVeiculo = false) => {
     if (!carrosPorCliente[cliente.id]) void carregarCarros(cliente.id);
+    const cepFmt = formatarCep(cliente.cep || extrairCepDeTexto(cliente.endereco));
     setClienteEmEdicao(cliente);
     setCliNome(cliente.nome || '');
     setCliTelefone(cliente.telefone || '');
     setCliEmail(cliente.email || '');
     setCliCpfCnpj(cliente.cpf_cnpj || '');
+    setCliIndicadorIe(cliente.indicador_ie === 1 ? 1 : 9);
+    setCliIe(cliente.inscricao_estadual || '');
+    setCliCep(cepFmt);
+    setCliLogradouro(cliente.logradouro || '');
+    setCliNumero(cliente.numero_endereco || '');
+    setCliBairro(cliente.bairro || '');
+    setCliCidadeIbge(cliente.cidade_ibge || '');
+    setCliUf(cliente.uf || '');
     setCliEndereco(cliente.endereco || '');
+    setFichaFiscalTocado(false);
     setNovosVeiculosRascunho(comNovoVeiculo ? [criarRascunhoVeiculoVazio()] : []);
     setErro('');
     setFichaAberta(true);
+
+    if (
+      digitosCep(cepFmt).length === 8 &&
+      (!cliente.logradouro || !cliente.bairro || !cliente.cidade_ibge || !cliente.uf)
+    ) {
+      void buscarCepCli(cepFmt, (d) => {
+        setCliLogradouro((prev) => d.logradouro || prev);
+        setCliBairro((prev) => d.bairro || prev);
+        setCliUf((d.uf || '').toUpperCase());
+        setCliCidadeIbge(d.ibge || '');
+      });
+    } else {
+      marcarCepCliResolvido(cepFmt);
+    }
+  };
+
+  const handleCepClienteFicha = (valor: string) => {
+    const formatado = formatarCep(valor);
+    setCliCep(formatado);
+    setFichaFiscalTocado(true);
+    if (digitosCep(formatado).length === 8) {
+      void buscarCepCli(formatado, (d) => {
+        setCliLogradouro((prev) => d.logradouro || prev);
+        setCliBairro((prev) => d.bairro || prev);
+        setCliUf((d.uf || '').toUpperCase());
+        setCliCidadeIbge(d.ibge || '');
+        setCliEndereco((prev) => {
+          if (prev.trim()) return prev;
+          const partes = [d.logradouro, d.bairro, d.localidade && d.uf ? `${d.localidade} - ${d.uf}` : ''].filter(Boolean);
+          return partes.join(', ');
+        });
+      });
+    }
   };
 
   const atualizarRascunhoVeiculo = (
@@ -384,6 +451,21 @@ export function ClientesVeiculos({
     setSalvandoFicha(true);
     setErro('');
     try {
+      const ehCnpjCli = cliCpfCnpj.replace(/\D/g, '').length === 14;
+      const dadosEnderecoFiscais = {
+        ...(digitosCep(cliCep) ? { cep: digitosCep(cliCep) } : {}),
+        ...(cliLogradouro.trim() ? { logradouro: cliLogradouro.trim() } : {}),
+        ...(cliNumero.trim() ? { numero_endereco: cliNumero.trim() } : {}),
+        ...(cliBairro.trim() ? { bairro: cliBairro.trim() } : {}),
+        ...(cliCidadeIbge.trim() ? { cidade_ibge: cliCidadeIbge.trim() } : {}),
+        ...(cliUf.trim() ? { uf: cliUf.trim().toUpperCase() } : {}),
+        ...(ehCnpjCli
+          ? {
+              indicador_ie: cliIndicadorIe,
+              inscricao_estadual: cliIndicadorIe === 1 ? cliIe.trim() || null : null,
+            }
+          : { indicador_ie: 9, inscricao_estadual: null }),
+      };
       let clienteSalvo: Cliente;
       if (clienteEmEdicao) {
         clienteSalvo = await api.atualizarCliente(empresaId, clienteEmEdicao.id, {
@@ -392,6 +474,7 @@ export function ClientesVeiculos({
           email: cliEmail.trim() || null,
           cpf_cnpj: cliCpfCnpj.trim() || null,
           endereco: cliEndereco.trim() || null,
+          ...dadosEnderecoFiscais,
         });
       } else {
         clienteSalvo = await api.criarCliente({
@@ -401,6 +484,7 @@ export function ClientesVeiculos({
           cpf_cnpj: cliCpfCnpj.trim() || null,
           endereco: cliEndereco.trim() || null,
           empresa_id: empresaId,
+          ...dadosEnderecoFiscais,
         });
       }
 
@@ -584,6 +668,7 @@ export function ClientesVeiculos({
     cliEmail !== (clienteEmEdicao?.email || '') ||
     cliCpfCnpj !== (clienteEmEdicao?.cpf_cnpj || '') ||
     cliEndereco !== (clienteEmEdicao?.endereco || '') ||
+    fichaFiscalTocado ||
     novosVeiculosRascunho.some((r) => r.placa || r.modelo || r.marca || r.cor || r.ano || r.km_atual || r.chassi);
   const veiculoSujo =
     veiculoEmEdicao !== null &&
@@ -944,24 +1029,118 @@ export function ClientesVeiculos({
                   autoCapitalize="off"
                   spellCheck={false}
                   value={cliCpfCnpj}
-                  onChange={(e) => setCliCpfCnpj(e.target.value)}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setCliCpfCnpj(v);
+                    if (v.replace(/\D/g, '').length !== 14) {
+                      setCliIndicadorIe(9);
+                    }
+                  }}
                   placeholder="000.000.000-00"
                   className={CLASSE_CAMPO}
                 />
               </Field>
-              <Field rotulo="Endereço (opcional)">
-                <input
-                  id="cli-endereco"
-                  name="endereco"
-                  type="text"
-                  maxLength={300}
-                  autoComplete="street-address"
-                  value={cliEndereco}
-                  onChange={(e) => setCliEndereco(e.target.value)}
-                  placeholder="Rua, número, bairro, cidade"
-                  className={CLASSE_CAMPO}
-                />
+              <CampoContribuinteIcms
+                cpfCnpj={cliCpfCnpj}
+                indicadorIe={cliIndicadorIe}
+                onChangeIndicadorIe={(v) => {
+                  setCliIndicadorIe(v);
+                  setFichaFiscalTocado(true);
+                }}
+                inscricaoEstadual={cliIe}
+                onChangeInscricaoEstadual={(v) => {
+                  setCliIe(v);
+                  setFichaFiscalTocado(true);
+                }}
+              />
+              <Field rotulo="CEP (opcional)" dica={buscandoCepCli ? 'Consultando CEP…' : 'Preenche o endereço automaticamente no 8º dígito.'}>
+                <div className="relative">
+                  <input
+                    id="cli-cep"
+                    name="cep"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={9}
+                    value={cliCep}
+                    onChange={(e) => handleCepClienteFicha(e.target.value)}
+                    placeholder="00000-000"
+                    className={CLASSE_CAMPO}
+                  />
+                  {buscandoCepCli && (
+                    <Loader2
+                      size={16}
+                      className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-ink-muted"
+                      aria-hidden="true"
+                    />
+                  )}
+                </div>
               </Field>
+              {(digitosCep(cliCep).length === 8 || Boolean(cliLogradouro.trim() || cliBairro.trim() || cliUf.trim() || cliNumero.trim())) && (
+                <>
+                  <Field rotulo="Logradouro">
+                    <input
+                      type="text"
+                      value={cliLogradouro}
+                      onChange={(e) => {
+                        setCliLogradouro(e.target.value);
+                        setFichaFiscalTocado(true);
+                      }}
+                      className={CLASSE_CAMPO}
+                    />
+                  </Field>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field rotulo="Número">
+                      <input
+                        type="text"
+                        value={cliNumero}
+                        onChange={(e) => {
+                          setCliNumero(e.target.value);
+                          setFichaFiscalTocado(true);
+                        }}
+                        className={CLASSE_CAMPO}
+                      />
+                    </Field>
+                    <Field rotulo="UF">
+                      <input
+                        type="text"
+                        maxLength={2}
+                        value={cliUf}
+                        onChange={(e) => {
+                          setCliUf(e.target.value.toUpperCase());
+                          setFichaFiscalTocado(true);
+                        }}
+                        className={CLASSE_CAMPO}
+                      />
+                    </Field>
+                  </div>
+                  <Field rotulo="Bairro">
+                    <input
+                      type="text"
+                      value={cliBairro}
+                      onChange={(e) => {
+                        setCliBairro(e.target.value);
+                        setFichaFiscalTocado(true);
+                      }}
+                      className={CLASSE_CAMPO}
+                    />
+                  </Field>
+                </>
+              )}
+              <div className="sm:col-span-2">
+                <Field rotulo="Endereço (opcional)">
+                  <input
+                    id="cli-endereco"
+                    name="endereco"
+                    type="text"
+                    maxLength={300}
+                    autoComplete="street-address"
+                    value={cliEndereco}
+                    onChange={(e) => setCliEndereco(e.target.value)}
+                    placeholder="Rua, número, bairro, cidade"
+                    className={CLASSE_CAMPO}
+                  />
+                </Field>
+              </div>
             </div>
           </fieldset>
 

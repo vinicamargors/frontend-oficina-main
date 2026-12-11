@@ -54,9 +54,11 @@ export function rotulosDasCategorias(categorias: string[]): Record<string, strin
 export const categoriaEquivalente = (categorias: string[], nome: string): string | undefined =>
   categorias.find((c) => chaveCategoria(c) === chaveCategoria(nome));
 
-/** Abaixo ou no mínimo de alerta (mesma regra dos indicadores e do filtro "Crítico"). */
-export const estaCritico = (quantidade?: number | null, minimo?: number | null): boolean =>
-  (quantidade ?? 0) <= (minimo ?? 5);
+/** Abaixo ou no mínimo de alerta (`minimo === 0` desliga o alerta, ex.: peças compradas sob demanda na OS). */
+export const estaCritico = (quantidade?: number | null, minimo?: number | null): boolean => {
+  const min = minimo ?? 5;
+  return min > 0 && (quantidade ?? 0) <= min;
+};
 
 /** Margem sobre o preço de venda, em %; sem custo informado vale 100 (regra original da tela). */
 export function margemPercentual(custo: number, venda: number): number {

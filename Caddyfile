@@ -17,6 +17,9 @@
 	}
 
 	handle /api/* {
+		request_body {
+			max_size 10MB
+		}
 		reverse_proxy api:8000 {
 			health_uri /api/v1/health
 			health_interval 10s

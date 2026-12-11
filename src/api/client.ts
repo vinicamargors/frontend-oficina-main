@@ -46,6 +46,15 @@ import {
   Veiculo,
   VeiculoCreateInput,
   VeiculoUpdateInput,
+  OSHistoricoItem,
+  EstoqueMovimentacao,
+  XmlPreviewResponse,
+  XmlPreviewItem,
+  FiscalConfig,
+  FiscalConfigUpdateInput,
+  NotaFiscalItem,
+  NotasFiscaisListResponse,
+  PrecheckEmissaoOS,
 } from '../types';
 
 const API_BASE_URL = (
@@ -93,7 +102,9 @@ async function enviar<T>(path: string, init?: RequestInit): Promise<T> {
     } = await supabase.auth.getSession();
 
     const headers = new Headers(init?.headers);
-    headers.set('Content-Type', 'application/json');
+    if (!(init?.body instanceof FormData)) {
+      headers.set('Content-Type', 'application/json');
+    }
     if (session?.access_token) {
       headers.set('Authorization', `Bearer ${session.access_token}`);
     }
@@ -153,6 +164,28 @@ const post = <T>(path: string, corpo: unknown) =>
   request<T>(path, { method: 'POST', body: JSON.stringify(corpo) });
 const put = <T>(path: string, corpo: unknown) =>
   request<T>(path, { method: 'PUT', body: JSON.stringify(corpo) });
+
+async function requestBlob(path: string): Promise<Blob> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const headers = new Headers();
+  if (session?.access_token) {
+    headers.set('Authorization', `Bearer ${session.access_token}`);
+  }
+  const resp = await fetch(`${API_BASE_URL}${path}`, { headers });
+  if (!resp.ok) {
+    let detail = `Erro ${resp.status} ao baixar arquivo.`;
+    try {
+      const err = await resp.json();
+      if (err?.detail) detail = String(err.detail);
+    } catch {
+      // sem json
+    }
+    throw new ApiError(detail, resp.status);
+  }
+  return resp.blob();
+}
 
 export const ITENS_POR_PAGINA_LISTA = 50;
 export interface ParamsPagina {
@@ -249,8 +282,16 @@ export const api = {
   listarVeiculosPaginado: (empresaId: string, p: ParamsPagina & { clienteId?: string } = {}) =>
     request<Paginado<Veiculo>>(`/veiculos/${empresaId}/paginado?${paramsPagina(p, { cliente_id: p.clienteId })}`),
 
-  listarEstoquePaginado: (empresaId: string, p: ParamsPagina & { categoria?: string } = {}) =>
-    request<Paginado<EstoqueItem>>(`/estoque/${empresaId}/paginado?${paramsPagina(p, { categoria: p.categoria })}`),
+  listarEstoquePaginado: (
+    empresaId: string,
+    p: ParamsPagina & { categoria?: string; filtroSaldo?: 'todos' | 'em_estoque' | 'zerados' } = {}
+  ) =>
+    request<Paginado<EstoqueItem>>(
+      `/estoque/${empresaId}/paginado?${paramsPagina(p, {
+        categoria: p.categoria,
+        filtro_saldo: p.filtroSaldo,
+      })}`
+    ),
 
   obterResumoEstoque: (empresaId: string, categoria?: string) =>
     request<EstoqueResumo>(`/estoque/${empresaId}/resumo${categoria ? `?categoria=${encodeURIComponent(categoria)}` : ''}`),
@@ -801,6 +842,134 @@ export const api = {
     payload: { valor: number; descricao: string; forma_pagamento: FormaCheckoutAssinatura }
   ): Promise<{ checkout_url?: string | null; client_secret?: string | null; payment_id: string }> => {
     return post(`/admin/assinaturas/${empresaId}/link-cobranca`, payload);
+  },
+
+  // ------------------------------------------------------------------ Histórico OS, Kardex XML & Módulo Fiscal
+  listarEventosOS: (empresaId: string, osId: string): Promise<OSHistoricoItem[]> =>
+    request<OSHistoricoItem[]>(`/os/${empresaId}/${osId}/historico`),
+
+  previewXmlEstoque: (empresaId: string, arquivo: File): Promise<XmlPreviewResponse> => {
+    const fd = new FormData();
+    fd.append('arquivo', arquivo);
+    return request<XmlPreviewResponse>(`/estoque/${empresaId}/xml/preview`, { method: 'POST', body: fd });
+  },
+
+  importarXmlEstoque: (
+    empresaId: string,
+    payload: {
+      chave_acesso: string;
+      numero: string;
+      serie: string;
+      fornecedor_cnpj: string;
+      fornecedor_nome: string;
+      data_emissao: string;
+      valor_total: number;
+      xml_conteudo?: string;
+      itens: XmlPreviewItem[];
+    }
+  ): Promise<{ sucesso: boolean; nota_entrada_id: string; itens_processados: number }> =>
+    post(`/estoque/${empresaId}/xml/importar`, payload),
+
+  importarXmlNaOS: (
+    empresaId: string,
+    osId: string,
+    payload: {
+      chave_acesso: string;
+      numero: string;
+      serie: string;
+      fornecedor_cnpj: string;
+      fornecedor_nome: string;
+      data_emissao: string;
+      valor_total: number;
+      xml_conteudo?: string;
+      itens: XmlPreviewItem[];
+    }
+  ): Promise<{ sucesso: boolean; nota_entrada_id: string; itens_processados: number; itens_os: OSItem[] }> =>
+    post(`/os/${empresaId}/${osId}/xml/importar`, payload),
+
+  listarKardexItem: (empresaId: string, itemId: string): Promise<EstoqueMovimentacao[]> =>
+    request<EstoqueMovimentacao[]>(`/estoque/${empresaId}/${itemId}/kardex`),
+
+  obterConfigFiscal: (empresaId: string): Promise<FiscalConfig> =>
+    request<FiscalConfig>(`/fiscal-config/${empresaId}`),
+
+  atualizarConfigFiscal: (empresaId: string, payload: FiscalConfigUpdateInput): Promise<FiscalConfig> =>
+    put<FiscalConfig>(`/fiscal-config/${empresaId}`, payload),
+
+  enviarCertificadoA1: (
+    empresaId: string,
+    arquivo: File,
+    senha: string
+  ): Promise<{ sucesso: boolean; titular: string; validade?: string | null; mensagem: string }> => {
+    const fd = new FormData();
+    fd.append('arquivo', arquivo);
+    fd.append('senha', senha);
+    return request(`/fiscal-config/${empresaId}/certificado`, { method: 'POST', body: fd });
+  },
+
+  gerarLinkContador: (empresaId: string): Promise<{ token: string; caminho: string; url: string }> =>
+    post(`/fiscal-config/${empresaId}/link-contador`, {}),
+
+  obterContadorPublico: (token: string): Promise<FiscalConfig> =>
+    request<FiscalConfig>(`/fiscal-config/contador/${encodeURIComponent(token)}`),
+
+  salvarContadorPublico: (
+    token: string,
+    payload: FiscalConfigUpdateInput & { certificado_pfx_base64?: string | null; certificado_senha?: string | null }
+  ): Promise<{ sucesso: boolean; config: FiscalConfig; mensagem: string }> =>
+    post(`/fiscal-config/contador/${encodeURIComponent(token)}`, payload),
+
+  listarNotasFiscais: (
+    empresaId: string,
+    p: { tipo?: string; status?: string; mes?: string; busca?: string; skip?: number; limit?: number } = {}
+  ): Promise<NotasFiscaisListResponse> => {
+    const q = new URLSearchParams();
+    if (p.tipo) q.set('tipo', p.tipo);
+    if (p.status) q.set('status', p.status);
+    if (p.mes) q.set('mes', p.mes);
+    if (p.busca?.trim()) q.set('busca', p.busca.trim());
+    q.set('skip', String(p.skip ?? 0));
+    q.set('limit', String(p.limit ?? 30));
+    return request<NotasFiscaisListResponse>(`/notas-fiscais/${empresaId}?${q.toString()}`);
+  },
+
+  precheckEmissaoOS: (empresaId: string, osId: string): Promise<PrecheckEmissaoOS> =>
+    request<PrecheckEmissaoOS>(`/notas-fiscais/${empresaId}/os/${osId}`),
+
+  emitirNotasOS: (
+    empresaId: string,
+    osId: string,
+    payload: { emitir_nfe: boolean; emitir_nfse: boolean; confirmar_sem_lastro: boolean }
+  ): Promise<{ sucesso: boolean; notas: NotaFiscalItem[] }> =>
+    post(`/notas-fiscais/${empresaId}/emitir-os/${osId}`, payload),
+
+  cancelarNotaFiscal: (empresaId: string, notaId: string, motivo: string): Promise<NotaFiscalItem> =>
+    post(`/notas-fiscais/${empresaId}/${notaId}/cancelar`, { motivo }),
+
+  sincronizarNotaFiscal: (empresaId: string, notaId: string): Promise<NotaFiscalItem> =>
+    post(`/notas-fiscais/${empresaId}/${notaId}/sincronizar`, {}),
+
+  baixarNotaFiscalBlob: (empresaId: string, notaId: string, formato: 'pdf' | 'xml'): Promise<Blob> =>
+    requestBlob(`/notas-fiscais/${empresaId}/${notaId}/${formato}`),
+
+  exportarZipNotas: (empresaId: string, mes: string): Promise<Blob> =>
+    requestBlob(`/notas-fiscais/${empresaId}/exportar-zip?mes=${encodeURIComponent(mes)}`),
+
+  buscarViaCep: async (cep: string): Promise<{
+    cep: string;
+    logradouro: string;
+    bairro: string;
+    localidade: string;
+    uf: string;
+    ibge: string;
+  }> => {
+    const limpo = cep.replace(/\D/g, '');
+    if (limpo.length !== 8) throw new Error('Informe um CEP com 8 dígitos.');
+    const r = await fetch(`https://viacep.com.br/ws/${limpo}/json/`);
+    if (!r.ok) throw new Error('Não foi possível consultar o CEP agora.');
+    const d = await r.json();
+    if (d.erro) throw new Error('CEP não encontrado.');
+    return d;
   },
 };
 
