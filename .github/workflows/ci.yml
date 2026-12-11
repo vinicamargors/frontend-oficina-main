@@ -16,6 +16,9 @@ jobs:
       - run: npm ci
       - run: npm run build   # tsc -b + vite build: erro de tipo reprova
       - run: npx vitest run
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL || 'https://placeholder.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY || 'anon' }}
 
   smoke_docker:
     needs: build
