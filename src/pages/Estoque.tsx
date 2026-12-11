@@ -1,4 +1,4 @@
-import { formatBRL } from '../lib/format';
+import { formatBRL, sanitizarCelulaCsv } from '../lib/format';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { api, ITENS_POR_PAGINA_LISTA } from '../api/client';
 import { useDebouncedValue } from '../lib/useDebouncedValue';
@@ -513,9 +513,9 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
         ];
 
     const linhas = itensFiltrados.map((item) => {
-      const sku = (item.codigo || '').replace(/"/g, '""');
-      const nome = item.nome.replace(/"/g, '""');
-      const cat = (item.categoria || 'PECAS').replace(/"/g, '""');
+      const sku = sanitizarCelulaCsv(item.codigo || '');
+      const nome = sanitizarCelulaCsv(item.nome);
+      const cat = sanitizarCelulaCsv(item.categoria || 'PECAS');
       const qtd = item.quantidade ?? 0;
       const min = item.minimo_alerta ?? 5;
       const venda = Number(item.venda || 0).toFixed(2).replace('.', ',');
@@ -528,10 +528,10 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
           .toFixed(2)
           .replace('.', ',');
 
-        return `"${sku}";"${nome}";"${cat}";${qtd};${min};${custo};${venda};${totalCusto};${totalVenda};${lucro}`;
+        return `${sku};${nome};${cat};${qtd};${min};${custo};${venda};${totalCusto};${totalVenda};${lucro}`;
       }
 
-      return `"${sku}";"${nome}";"${cat}";${qtd};${min};${venda}`;
+      return `${sku};${nome};${cat};${qtd};${min};${venda}`;
     });
 
     const csvContent = '\uFEFF' + [cabecalho.join(';'), ...linhas].join('\r\n');

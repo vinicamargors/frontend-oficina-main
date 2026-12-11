@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { api } from '../api/client';
+import { sanitizarCelulaCsv } from '../lib/format';
 import { hojeLocalISO } from '../lib/data';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -519,7 +520,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
         '\uFEFF' +
         linhas
           .map((row) =>
-            row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(';')
+            row.map((cell) => sanitizarCelulaCsv(cell)).join(';')
           )
           .join('\r\n');
     } else if (tipoRelatorio === 'CONTAS') {
@@ -551,7 +552,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
         '\uFEFF' +
         [cabecalho, ...linhas]
           .map((row) =>
-            row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(';')
+            row.map((cell) => sanitizarCelulaCsv(cell)).join(';')
           )
           .join('\r\n');
     } else if (tipoRelatorio === 'BALANCO') {
@@ -574,7 +575,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
         '\uFEFF' +
         linhas
           .map((row) =>
-            row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(';')
+            row.map((cell) => sanitizarCelulaCsv(cell)).join(';')
           )
           .join('\r\n');
     } else if (tipoRelatorio === 'BI') {
@@ -614,7 +615,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
         '\uFEFF' +
         linhas
           .map((row) =>
-            row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(';')
+            row.map((cell) => sanitizarCelulaCsv(cell)).join(';')
           )
           .join('\r\n');
     }

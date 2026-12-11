@@ -133,6 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await syncUserProfile(session.user);
         } catch (err) {
           console.error('Falha ao sincronizar perfil:', err);
+          setUser(null);
         } finally {
           if (mounted) setLoading(false);
         }
