@@ -42,7 +42,7 @@ export function AbaBalanco({
           </h2>
           <p className="text-xs text-ink-muted text-pretty">Bens e direitos</p>
           <dl className="mt-1 divide-y divide-line">
-            <Linha rotulo="Caixa e bancos" dica="Estimativa: OS pagas + receitas avulsas recebidas" valor={<span className="text-ink">{formatBRL(caixaTotal)}</span>} />
+            <Linha rotulo="Entradas do período" dica="OS pagas, receitas avulsas e aportes recebidos" valor={<span className="text-ink">{formatBRL(caixaTotal)}</span>} />
             <Linha rotulo="Contas a receber" dica="OS em aberto + entradas pendentes" valor={<span className="text-ink">{formatBRL(totalAReceber)}</span>} />
             <Linha rotulo="Patrimônio em estoque" dica="Peças no almoxarifado, pelo custo" valor={<span className="text-ink">{formatBRL(patrimonioEstoque)}</span>} />
             <Linha rotulo="Total do ativo" forte valor={<span className="text-ink">{formatBRL(totalAtivo)}</span>} />

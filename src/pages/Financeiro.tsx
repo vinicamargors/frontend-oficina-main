@@ -208,6 +208,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
     let despesasPagas = 0;
     let despesasPendentes = 0;
     let receitasAvulsasRecebidas = 0;
+    let aportesRecebidos = 0;
     let receitasAvulsasPendentes = 0;
 
     const despesasPorCategoria: Record<string, number> = {};
@@ -224,7 +225,11 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
         }
       } else if (t.tipo === 'RECEITA') {
         if (t.status === 'LIQUIDADO') {
-          receitasAvulsasRecebidas += val;
+          if (t.categoria === 'APORTE') {
+            aportesRecebidos += val;
+          } else {
+            receitasAvulsasRecebidas += val;
+          }
         } else if (t.status === 'PENDENTE' || t.status === 'ATRASADO') {
           receitasAvulsasPendentes += val;
         }
@@ -241,7 +246,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
       receitaBrutaTotal > 0 ? (lucroLiquidoReal / receitaBrutaTotal) * 100 : 0;
 
     // Balanço Patrimonial
-    const caixaTotal = faturamentoOS + receitasAvulsasRecebidas;
+    const caixaTotal = faturamentoOS + receitasAvulsasRecebidas + aportesRecebidos;
     const totalAReceber = aReceberOS + receitasAvulsasPendentes;
     const totalAtivo = caixaTotal + totalAReceber + patrimonioEstoque;
     const totalPassivo = despesasPendentes;
@@ -307,7 +312,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
     const campos = {
       tipo,
       descricao: '',
-      categoria: tipo === 'DESPESA' ? 'ALUGUEL' : 'APORTE',
+      categoria: tipo === 'DESPESA' ? 'ALUGUEL' : 'OUTROS',
       valor: '',
       vencimento: hojeLocalISO(),
       forma: 'PIX',
@@ -358,7 +363,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
   // Troca de tipo no cadastro: mesma categoria padrão de quando o formulário abre com o tipo
   const trocarTipoFormulario = (tipo: TipoTransacao) => {
     setFormTipo(tipo);
-    setFormCategoria(tipo === 'DESPESA' ? 'ALUGUEL' : 'APORTE');
+    setFormCategoria(tipo === 'DESPESA' ? 'ALUGUEL' : 'OUTROS');
   };
 
   const formularioSujo =
@@ -502,7 +507,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
         ['CONTA GERENCIAL', 'VALOR (R$)', '% SOBRE RECEITA'],
         ['1. RECEITA BRUTA TOTAL', resumoFinanceiro.receitaBrutaTotal.toFixed(2), '100.0%'],
         ['  (+) Faturamento Ordens de Serviço', resumoFinanceiro.faturamentoOS.toFixed(2), ''],
-        ['  (+) Receitas Avulsas / Aportes', resumoFinanceiro.receitasAvulsasRecebidas.toFixed(2), ''],
+        ['  (+) Receitas Avulsas', resumoFinanceiro.receitasAvulsasRecebidas.toFixed(2), ''],
         ['2. (-) CUSTOS VARIÁVEIS DIRETOS (CMV PEÇAS)', `-${resumoFinanceiro.custoPecasOS.toFixed(2)}`, ''],
         ['  Vendas com custo não informado (fora do lucro)', resumoFinanceiro.vendasSemCusto.toFixed(2), ''],
         ['3. (=) LUCRO BRUTO OPERACIONAL', resumoFinanceiro.lucroBrutoOperacional.toFixed(2), `${resumoFinanceiro.margemBruta.toFixed(1)}%`],
@@ -514,7 +519,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
       }
 
       linhas.push([
-        '5. (=) LUCRO LÍQUIDO REAL DO PERÍODO',
+        resumoFinanceiro.vendasSemCusto > 0 ? '5. (=) LUCRO LÍQUIDO PARCIAL' : '5. (=) LUCRO LÍQUIDO DO PERÍODO',
         resumoFinanceiro.lucroLiquidoReal.toFixed(2),
         `${resumoFinanceiro.margemLiquida.toFixed(1)}%`,
       ]);
@@ -755,6 +760,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
       {erro && !modalTransacaoAberto && <div className="mb-4">{alertaErro(erro)}</div>}
 
       <ResumoPeriodo
+        lucroParcial={resumoFinanceiro.vendasSemCusto > 0}
         periodo={periodoTexto}
         carregando={carregando && !dadosFinanceiros}
         lucroLiquido={resumoFinanceiro.lucroLiquidoReal}

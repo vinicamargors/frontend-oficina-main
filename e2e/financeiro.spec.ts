@@ -135,7 +135,7 @@ test.describe('abas', () => {
     const painel = page.getByRole('tabpanel');
     await expect(painel.getByRole('note')).toContainText('Valores estimados');
     await expect(painel).toContainText('Ativo circulante');
-    await expect(painel).toContainText('Caixa e bancos');
+    await expect(painel).toContainText('Entradas do período');
     await expect(painel).toContainText('Contas a receber');
     await expect(painel).toContainText('Patrimônio em estoque');
     await expect(painel).toContainText('Passivo circulante');
@@ -593,7 +593,7 @@ test.describe('formulário de lançamento', () => {
     await expect(d.getByRole('radio', { name: 'Despesa (a pagar)' })).toBeChecked();
     await expect(d.getByLabel('Categoria *')).toHaveValue('ALUGUEL');
     await d.getByRole('radio', { name: 'Receita (a receber)' }).check();
-    await expect(d.getByLabel('Categoria *')).toHaveValue('APORTE');
+    await expect(d.getByLabel('Categoria *')).toHaveValue('OUTROS');
     await d.getByRole('radio', { name: 'Despesa (a pagar)' }).check();
 
     await d.getByLabel('Descrição *').fill('Conta de água');
