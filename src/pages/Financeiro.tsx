@@ -202,7 +202,8 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
     const faturamentoOS = dadosFinanceiros?.faturamento_pago || 0;
     const aReceberOS = dadosFinanceiros?.faturamento_projetado || 0;
     const lucroOS = dadosFinanceiros?.lucro_realizado || 0;
-    const custoPecasOS = Math.max(0, faturamentoOS - lucroOS);
+    const custoPecasOS = dadosFinanceiros?.custo_informado ?? 0;
+    const vendasSemCusto = dadosFinanceiros?.vendas_sem_custo ?? 0;
 
     let despesasPagas = 0;
     let despesasPendentes = 0;
@@ -231,7 +232,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
     }
 
     const receitaBrutaTotal = faturamentoOS + receitasAvulsasRecebidas;
-    const lucroBrutoOperacional = receitaBrutaTotal - custoPecasOS;
+    const lucroBrutoOperacional = lucroOS + receitasAvulsasRecebidas;
     const margemBruta =
       receitaBrutaTotal > 0 ? (lucroBrutoOperacional / receitaBrutaTotal) * 100 : 0;
 
@@ -252,6 +253,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
       receitasAvulsasPendentes,
       receitaBrutaTotal,
       custoPecasOS,
+      vendasSemCusto,
       lucroBrutoOperacional,
       margemBruta,
       despesasPagas,
@@ -502,6 +504,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
         ['  (+) Faturamento Ordens de Serviço', resumoFinanceiro.faturamentoOS.toFixed(2), ''],
         ['  (+) Receitas Avulsas / Aportes', resumoFinanceiro.receitasAvulsasRecebidas.toFixed(2), ''],
         ['2. (-) CUSTOS VARIÁVEIS DIRETOS (CMV PEÇAS)', `-${resumoFinanceiro.custoPecasOS.toFixed(2)}`, ''],
+        ['  Vendas com custo não informado (fora do lucro)', resumoFinanceiro.vendasSemCusto.toFixed(2), ''],
         ['3. (=) LUCRO BRUTO OPERACIONAL', resumoFinanceiro.lucroBrutoOperacional.toFixed(2), `${resumoFinanceiro.margemBruta.toFixed(1)}%`],
         ['4. (-) DESPESAS OPERACIONAIS TOTAIS', `-${resumoFinanceiro.despesasPagas.toFixed(2)}`, ''],
       ];
@@ -791,6 +794,7 @@ export function Financeiro({ empresaId }: FinanceiroProps) {
             faturamentoOS={resumoFinanceiro.faturamentoOS}
             receitasAvulsasRecebidas={resumoFinanceiro.receitasAvulsasRecebidas}
             custoPecasOS={resumoFinanceiro.custoPecasOS}
+            vendasSemCusto={resumoFinanceiro.vendasSemCusto}
             lucroBrutoOperacional={resumoFinanceiro.lucroBrutoOperacional}
             margemBruta={resumoFinanceiro.margemBruta}
             despesasPagas={resumoFinanceiro.despesasPagas}

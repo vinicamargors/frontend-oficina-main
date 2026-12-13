@@ -47,6 +47,7 @@ export function AbaDre({
   faturamentoOS,
   receitasAvulsasRecebidas,
   custoPecasOS,
+  vendasSemCusto,
   lucroBrutoOperacional,
   margemBruta,
   despesasPagas,
@@ -59,6 +60,7 @@ export function AbaDre({
   faturamentoOS: number;
   receitasAvulsasRecebidas: number;
   custoPecasOS: number;
+  vendasSemCusto: number;
   lucroBrutoOperacional: number;
   margemBruta: number;
   despesasPagas: number;
@@ -92,9 +94,12 @@ export function AbaDre({
             />
           )}
           <Linha nivel="grupo" rotulo="(−) Custos variáveis diretos" apoio="CMV: peças das OS" valor={`− ${formatBRL(custoPecasOS)}`} tom="danger" />
+          {vendasSemCusto > 0 && (
+            <Linha nivel="item" rotulo="Vendas com custo não informado" apoio="Fora do cálculo de lucro" valor={formatBRL(vendasSemCusto)} />
+          )}
           <Linha
             nivel="grupo"
-            rotulo="(=) Lucro bruto operacional"
+            rotulo={vendasSemCusto > 0 ? '(=) Lucro bruto parcial' : '(=) Lucro bruto operacional'}
             apoio={`Margem bruta ${formatPct(margemBruta)}`}
             valor={lucroComSinal(lucroBrutoOperacional)}
           />
@@ -112,7 +117,7 @@ export function AbaDre({
           )}
           <Linha
             nivel="resultado"
-            rotulo="(=) Lucro líquido do período"
+            rotulo={vendasSemCusto > 0 ? '(=) Lucro líquido parcial' : '(=) Lucro líquido do período'}
             apoio={`Margem líquida ${formatPct(margemLiquida)} · o que sobrou após peças e contas pagas`}
             valor={lucroComSinal(lucroLiquidoReal)}
             tom={lucroLiquidoReal < 0 ? 'danger' : 'ink'}

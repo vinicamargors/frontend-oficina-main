@@ -479,6 +479,8 @@ export function financeiro(cenario: Cenario): FinanceiroResponse {
       faturamento_pago: 0,
       faturamento_projetado: 0,
       lucro_realizado: 0,
+      custo_informado: 0,
+      vendas_sem_custo: 0,
       ticket_medio: 0,
       historico_6_meses: meses.map((mes_ano) => ({ mes_ano, faturamento: 0, lucro: 0 })),
     };
@@ -487,6 +489,8 @@ export function financeiro(cenario: Cenario): FinanceiroResponse {
     faturamento_pago: 28450.9,
     faturamento_projetado: 41200,
     lucro_realizado: 11230.4,
+    custo_informado: 17220.5,
+    vendas_sem_custo: 0,
     ticket_medio: 1184.2,
     historico_6_meses: meses.map((mes_ano, i) => ({
       mes_ano,

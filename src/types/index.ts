@@ -424,6 +424,8 @@ export interface FinanceiroResponse {
   faturamento_pago: number;
   faturamento_projetado: number;
   lucro_realizado: number;
+  custo_informado: number;
+  vendas_sem_custo: number;
   ticket_medio: number;
   historico_6_meses: SerieTemporalMes[];
 }

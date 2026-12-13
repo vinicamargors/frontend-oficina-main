@@ -9,7 +9,7 @@ const PORTA = 5179;
 function executavelDeFallback(): string | undefined {
   if (existsSync(chromium.executablePath())) return undefined;
   const raiz = process.env.PLAYWRIGHT_BROWSERS_PATH || '/opt/pw-browsers';
-  const candidatos = [join(raiz, 'chromium', 'chrome-linux64', 'chrome')];
+  const candidatos = [join(raiz, 'chromium', 'chrome-linux64', 'chrome'), 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'];
   if (existsSync(raiz)) {
     for (const d of readdirSync(raiz).filter((n) => /^chromium-\d+$/.test(n))) {
       candidatos.push(join(raiz, d, 'chrome-linux64', 'chrome'));
