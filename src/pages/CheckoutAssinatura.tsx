@@ -1,3 +1,4 @@
+import { carregarStripeJs } from '../lib/stripeJs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -315,39 +316,33 @@ export function CheckoutAssinatura({
       return;
     }
 
-    const stripeFn = (window as StripeWindow).Stripe;
-    if (!stripeFn) {
-      setErro('Stripe.js não foi carregado. Verifique sua conexão e recarregue a página.');
-      return;
-    }
-
     let cancelado = false;
     let instancia: StripePaymentElement | null = null;
     containerRef.current.innerHTML = '';
     setElementoPronto(false);
 
-    try {
-      const stripe = stripeFn(publishableKey);
-      const elements = stripe.elements({
-        clientSecret,
-        appearance: obterStripeAppearance(tema),
-      });
-      const paymentElement = elements.create('payment', { layout: 'tabs' });
-      instancia = paymentElement;
-      stripeRef.current = stripe;
-      elementsRef.current = elements;
-
-      if (!cancelado && containerRef.current) {
+    carregarStripeJs()
+      .then(() => {
+        if (cancelado || !containerRef.current) return;
+        const stripeFn = (window as StripeWindow).Stripe;
+        if (!stripeFn) throw new Error('Stripe.js não foi carregado. Verifique sua conexão e recarregue a página.');
+        const stripe = stripeFn(publishableKey);
+        const elements = stripe.elements({
+          clientSecret,
+          appearance: obterStripeAppearance(tema),
+        });
+        const paymentElement = elements.create('payment', { layout: 'tabs' });
+        instancia = paymentElement;
+        stripeRef.current = stripe;
+        elementsRef.current = elements;
         paymentElement.on('ready', () => {
           if (!cancelado) setElementoPronto(true);
         });
         paymentElement.mount('#checkout-form');
-      }
-    } catch (err) {
-      if (!cancelado) {
-        setErro((err as Error).message || 'Erro ao inicializar formulário Stripe.');
-      }
-    }
+      })
+      .catch((err) => {
+        if (!cancelado) setErro((err as Error).message || 'Erro ao inicializar formulário Stripe.');
+      });
 
     return () => {
       cancelado = true;
