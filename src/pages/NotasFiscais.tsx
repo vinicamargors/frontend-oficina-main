@@ -248,13 +248,13 @@ export function NotasFiscais({
                       Atualizar
                     </Button>
                   )}
-                  {n.tem_pdf && (
-                    <Button variante="secundario" tamanho="sm" icone={FileText} onClick={() => void abrirOuBaixarBlobNota(empresaId, n, 'pdf')}>
+                  {(n.tem_pdf || n.status === 'AUTORIZADA') && (
+                    <Button variante="secundario" tamanho="sm" icone={FileText} onClick={() => void abrirOuBaixarBlobNota(empresaId, n, 'pdf').catch((e) => setErro((e as Error).message || 'Não foi possível baixar o arquivo da nota.'))}>
                       PDF
                     </Button>
                   )}
-                  {n.tem_xml && (
-                    <Button variante="secundario" tamanho="sm" icone={Download} onClick={() => void abrirOuBaixarBlobNota(empresaId, n, 'xml')}>
+                  {(n.tem_xml || n.status === 'AUTORIZADA') && (
+                    <Button variante="secundario" tamanho="sm" icone={Download} onClick={() => void abrirOuBaixarBlobNota(empresaId, n, 'xml').catch((e) => setErro((e as Error).message || 'Não foi possível baixar o arquivo da nota.'))}>
                       XML
                     </Button>
                   )}
