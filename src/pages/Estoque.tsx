@@ -24,6 +24,20 @@ import { TOUR_ESTOQUE } from '../tour/passos/estoque';
 import { Button, CLASSE_CAMPO, Field, PageHeader, Panel, Skeleton } from '../components/ui';
 import { Folha } from '../components/Folha';
 import { ModalImportarXml } from '../components/ModalImportarXml';
+import { ModalEstoqueLote } from '../components/ModalEstoqueLote';
+import {
+  CamposFiscaisPeca,
+  CamposNotaCompra,
+  FISCAL_VAZIO,
+  NOTA_VAZIA,
+  camposFiscaisEstoque,
+  ncmValido,
+  notaIniciada,
+  payloadNotaCompra,
+  problemaNota,
+  type FiscalPeca,
+  type NotaCompra,
+} from '../components/DadosFiscaisPeca';
 import { LinhaItem, COLUNAS_ITEM } from './estoque/LinhaItem';
 import { ChipsCategoria } from './estoque/ChipsCategoria';
 import { categoriaEquivalente, estaCritico, rotuloCategoria, rotulosDasCategorias, saldoApos } from './estoque/auxiliares';
@@ -161,6 +175,10 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
   const [formCusto, setFormCusto] = useState('0.00');
   const [formVenda, setFormVenda] = useState('0.00');
   const [formMinimo, setFormMinimo] = useState('5');
+  const [mostrarFiscal, setMostrarFiscal] = useState(false);
+  const [formFiscal, setFormFiscal] = useState<FiscalPeca>(FISCAL_VAZIO);
+  const [formNota, setFormNota] = useState<NotaCompra>(NOTA_VAZIA);
+  const [modalLoteAberto, setModalLoteAberto] = useState(false);
 
   // Modal de Ajuste Rápido (Entrada / Saída)
   const [modalAjusteAberto, setModalAjusteAberto] = useState(false);
@@ -343,6 +361,9 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
     setFormCusto('0.00');
     setFormVenda('0.00');
     setFormMinimo('5');
+    setMostrarFiscal(false);
+    setFormFiscal(FISCAL_VAZIO);
+    setFormNota(NOTA_VAZIA);
     setModalItemAberto(true);
   };
 
@@ -392,6 +413,25 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
         setItens((prev) => prev.map((i) => (i.id === atualizado.id ? atualizado : i)));
         void carregarResumo();
         dispararFeedback(`Item "${atualizado.nome}" atualizado com sucesso!`);
+      } else if (mostrarFiscal && canSeeFinanceiro && notaIniciada(formNota)) {
+        // Nota de compra digitada: mesmo caminho da importação do XML, gera a entrada com lastro no Kardex.
+        const problema =
+          problemaNota(formNota) ||
+          (qtd < 1 ? 'Com nota de compra, a quantidade precisa ser pelo menos 1.' : null) ||
+          (custo <= 0 ? 'Com nota de compra, informe o custo unitário da nota.' : null) ||
+          (!ncmValido(formFiscal.ncm) ? 'Informe o NCM da peça (8 números, está na nota).' : null);
+        if (problema) {
+          setErro(problema);
+          return;
+        }
+        await api.importarXmlEstoque(
+          empresaId,
+          payloadNotaCompra(formNota, [
+            { nome: formNome, categoria: formCategoria.toUpperCase().trim(), codigo: formCodigo, quantidade: qtd, custo, venda, minimo: minimo, fiscal: formFiscal },
+          ])
+        );
+        void recarregar();
+        dispararFeedback(`"${formNome.trim()}" cadastrado com a nota de compra nº ${formNota.numero.trim()}.`);
       } else {
         const payload: EstoqueCreateInput = {
           nome: formNome.trim(),
@@ -402,6 +442,7 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
           venda,
           minimo_alerta: minimo,
           empresa_id: empresaId,
+          ...(mostrarFiscal ? camposFiscaisEstoque(formFiscal) : {}),
         };
         const criado = await api.criarItemEstoque(payload);
         void recarregar();
@@ -666,6 +707,9 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
           <>
             <Button icone={Plus} data-tour="estoque-nova" onClick={abrirModalCadastro}>
               Nova peça
+            </Button>
+            <Button variante="secundario" icone={Plus} onClick={() => setModalLoteAberto(true)}>
+              Cadastrar em lote
             </Button>
             <Button variante="secundario" icone={Upload} onClick={() => setModalXmlAberto(true)}>
               Importar XML
@@ -1000,6 +1044,32 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
             </Field>
           </div>
 
+          {!itemEmEdicao && (
+            <div className="space-y-4">
+              <button
+                type="button"
+                onClick={() => setMostrarFiscal((v) => !v)}
+                aria-expanded={mostrarFiscal}
+                className="text-xs font-medium text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+              >
+                {mostrarFiscal ? 'Ocultar dados fiscais' : 'Informar dados fiscais'}
+              </button>
+              {mostrarFiscal && (
+                <div className="space-y-4 rounded-xl border border-line-strong p-4">
+                  <CamposFiscaisPeca valor={formFiscal} aoMudar={setFormFiscal} />
+                  {canSeeFinanceiro ? (
+                    <CamposNotaCompra valor={formNota} aoMudar={setFormNota} />
+                  ) : (
+                    <p className="text-xs text-ink-muted">A nota de compra (lastro fiscal) é lançada por quem vê custos.</p>
+                  )}
+                  {canSeeFinanceiro && !notaIniciada(formNota) && formFiscal.ncm.trim() && (
+                    <p className="text-xs text-ink-muted">Sem a nota de compra, a peça entra sem lastro fiscal.</p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variante="secundario" onClick={sairDoFormulario}>
               Cancelar
@@ -1274,6 +1344,19 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
         )}
       </Folha>
 
+      <ModalEstoqueLote
+        aberto={modalLoteAberto}
+        empresaId={empresaId}
+        categorias={categoriasCustom}
+        rotuloCategoria={rotuloDe}
+        mostrarCusto={canSeeFinanceiro}
+        aoFechar={() => setModalLoteAberto(false)}
+        aoConcluir={(msg) => {
+          setModalLoteAberto(false);
+          void recarregar();
+          dispararFeedback(msg);
+        }}
+      />
       <ModalImportarXml
         aberto={modalXmlAberto}
         empresaId={empresaId}
