@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from '@playwright/test';
-import { EMPRESA_ID, TELAS, abrirTela, clientes, entrarComo, exigirRedeCompleta, ordens, simularBackend, type Cenario } from './mocks';
+import { EMPRESA_ID, OS_BANCADA_ID, TELAS, dossie, abrirTela, clientes, entrarComo, exigirRedeCompleta, ordens, simularBackend, type Cenario } from './mocks';
 import { contextoDoProjeto } from './contexto';
 import { formatarPlaca } from '../src/components/ui/PlateChip';
 
@@ -83,6 +83,10 @@ test('print pagamento (folha aberta)', async ({ page }, info) => {
   mkdirSync(PASTA, { recursive: true });
 
   await simularBackend(page, 'cheio');
+  await page.route(`**/os/*/${OS_BANCADA_ID}/imprimir`, async (route) => {
+    const base = dossie('cheio', OS_BANCADA_ID);
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ...base, ordem: { ...base.ordem, status: 'FINALIZADO' } }) });
+  }); // Pago só vem depois de Finalizado (matriz de transições)
   await entrarComo(page, 'DONO', tema);
   await abrirTela(page, 'bancada');
   await page.getByRole('list', { name: 'Etapas da ordem de serviço' }).getByRole('button', { name: 'Pago / entregue', exact: true }).click();

@@ -35,6 +35,7 @@ import {
   X,
   SlidersHorizontal,
   Lock,
+  ThumbsDown,
   FileCode2,
   History,
   Receipt,
@@ -49,7 +50,10 @@ import { ModalEmitirNotaOS } from '../components/ModalEmitirNotaOS';
 import { CampoContribuinteIcms } from '../components/CampoContribuinteIcms';
 import { extrairCidadeDoEndereco, gerarPayloadPix } from '../lib/pix';
 import { FORMAS_PAGAMENTO, useFormasPagamento } from './ordens/formasPagamento';
-import { ETAPAS_OS, mensagemEtapa } from './ordens/etapas';
+import { ETAPAS_OS, mensagemEtapa, podeIr } from './ordens/etapas';
+
+/** Chips da lista: as 5 etapas do serviço e os orçamentos recusados (que não aparecem no Radar). */
+const FILTROS_ETAPA: StatusOS[] = [...ETAPAS_OS, 'ORCAMENTO_RECUSADO'];
 import { LinhaOrdem } from './ordens/LinhaOrdem';
 import { PedirAvaliacao } from './ordens/PedirAvaliacao';
 import { rotuloCargo } from './equipe/auxiliares';
@@ -324,7 +328,7 @@ export function OrdensServico({
     const minha = ++seqContagens.current;
     const vMin = valorMin.trim() ? Number(valorMin.replace(',', '.')) : null;
     const vMax = valorMax.trim() ? Number(valorMax.replace(',', '.')) : null;
-    const etapas: (StatusOS | 'TODAS')[] = ['TODAS', ...ETAPAS_OS];
+    const etapas: (StatusOS | 'TODAS')[] = ['TODAS', ...FILTROS_ETAPA];
     const resultados = await Promise.all(
       etapas.map((st) =>
         api
@@ -1863,6 +1867,8 @@ export function OrdensServico({
     const os = dossie.ordem;
     const statusAtual = (os.status as StatusOS) || 'ORCAMENTO';
     const osPaga = statusAtual === 'PAGO';
+    const osRecusada = statusAtual === 'ORCAMENTO_RECUSADO';
+    const osTravada = osPaga || osRecusada;
 
     const pecasImp = dossie.itens.filter((i) => i.tipo === 'PECA');
     const servicosImp = dossie.itens.filter((i) => i.tipo === 'MAO_OBRA');
@@ -2446,6 +2452,16 @@ export function OrdensServico({
               </span>
             </div>
 
+            {osRecusada ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3">
+                <p className="text-sm text-ink-muted">
+                  <strong className="font-medium text-ink">Orçamento recusado.</strong> Itens e valores ficam guardados. Se o cliente voltar, reabra o orçamento.
+                </p>
+                <Button variante="secundario" onClick={() => setEtapaPendente({ osId: os.id, status: 'ORCAMENTO' })}>
+                  Reabrir orçamento
+                </Button>
+              </div>
+            ) : (
             <ol aria-label="Etapas da ordem de serviço" className="grid grid-cols-3 gap-2 sm:grid-cols-5">
               {ETAPAS_OS.map((st, i) => {
                 const { rotulo, icone: Icone, classe } = STATUS_OS[st];
@@ -2456,13 +2472,15 @@ export function OrdensServico({
                     <button
                       type="button"
                       aria-current={ativo ? 'step' : undefined}
+                      disabled={!ativo && !podeIr(statusAtual, st)}
+                      title={!ativo && !podeIr(statusAtual, st) ? 'Esta mudança de etapa não é permitida' : undefined}
                       onClick={() => {
                         // A etapa atual já é esta: nada a confirmar nem gravar
                         if (st === statusAtual) return;
                         if (st !== 'PAGO' && celular) setEtapaPendente({ osId: os.id, status: st });
                         else pedirMudancaStatus(os.id, st, os.total_geral);
                       }}
-                      className={`flex h-full min-h-11 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-center text-[0.8125rem] font-medium leading-tight sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3 sm:py-1.5 sm:text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                      className={`flex h-full min-h-11 w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-center text-[0.8125rem] font-medium leading-tight sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3 sm:py-1.5 sm:text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                         ativo
                           ? classe
                           : feita
@@ -2481,6 +2499,15 @@ export function OrdensServico({
                 );
               })}
             </ol>
+            )}
+
+            {statusAtual === 'ORCAMENTO' && (
+              <div>
+                <Button variante="fantasma" icone={ThumbsDown} onClick={() => setEtapaPendente({ osId: os.id, status: 'ORCAMENTO_RECUSADO' })}>
+                  Recusar orçamento
+                </Button>
+              </div>
+            )}
 
             {statusAtual === 'PAGO' && (
               <div className="flex flex-wrap items-center gap-2">
@@ -2515,11 +2542,13 @@ export function OrdensServico({
             <Panel as="section" aria-label="Itens da ordem de serviço" className="space-y-6 lg:col-span-8">
               <div className="space-y-4">
                 <h2 data-tour="os-lancar-item" className="text-base font-semibold text-ink text-balance">Lançar item</h2>
-                {osPaga ? (
+                {osTravada ? (
                   <div className="flex items-center gap-3 rounded-xl bg-muted px-4 py-3 text-sm text-ink-muted">
                     <Lock className="h-4 w-4 shrink-0 text-ink-subtle" aria-hidden="true" />
                     <span>
-                      Ordem paga e encerrada. Para incluir, editar ou remover peças e serviços, volte a etapa acima para <strong className="font-medium text-ink">Finalizado</strong>.
+                      {osRecusada
+                        ? 'Orçamento recusado. Para incluir, editar ou remover peças e serviços, reabra o orçamento.'
+                        : 'Ordem paga e encerrada. Não é possível incluir, editar ou remover peças e serviços.'}
                     </span>
                   </div>
                 ) : (
@@ -3035,7 +3064,7 @@ export function OrdensServico({
                               </div>
                             </div>
 
-                            {osPaga ? (
+                            {osTravada ? (
                               <span className="rounded-lg bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-ink-muted">
                                 {item.quantidade} un.
                               </span>
@@ -3072,7 +3101,7 @@ export function OrdensServico({
                               {formatBRL(item.quantidade * item.venda_unitario)}
                             </span>
 
-                            {!osPaga && (
+                            {!osTravada && (
                               <span className="flex items-center">
                                 <Button
                                   variante="fantasma"
@@ -3413,7 +3442,7 @@ export function OrdensServico({
           data-tour="ordens-etapas"
           className="-mx-4 flex snap-x scroll-px-4 gap-1 overflow-x-auto px-4 [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] [scrollbar-width:none] md:-mx-8 md:scroll-px-8 md:px-8 lg:mx-0 lg:flex-wrap lg:gap-2 lg:overflow-visible lg:px-0 lg:[mask-image:none] [&::-webkit-scrollbar]:hidden"
         >
-          {(['TODAS', ...ETAPAS_OS] as const).map((id) => {
+          {(['TODAS', ...FILTROS_ETAPA] as const).map((id) => {
             const ativo = statusFiltro === id;
             const rotulo = id === 'TODAS' ? 'Todas' : STATUS_OS[id].rotulo;
             const qtd = contagens[id];

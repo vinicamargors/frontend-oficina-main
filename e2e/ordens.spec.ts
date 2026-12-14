@@ -13,10 +13,30 @@ const ultimaEscrita = (page: Page) =>
 // Total da OS da bancada no cenário cheio: peças 169,90 + 2×289 + mão de obra 320 + terceirizado 150.
 const TOTAL_BANCADA = /R\$\s1\.217,90/;
 
-async function abrirBancada(page: Page, tema: 'claro' | 'escuro') {
+/** A OS da bancada do cenário "cheio" está em execução; `status` a abre em outra etapa (as regras de transição valem na tela). */
+async function abrirBancada(page: Page, tema: 'claro' | 'escuro', status?: string) {
   await simularBackend(page, 'cheio');
+  if (status) {
+    await page.route(`**/os/*/${OS_BANCADA_ID}/imprimir`, async (route) => {
+      const base = dossie('cheio', OS_BANCADA_ID);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({ ...base, ordem: { ...base.ordem, status } }),
+      });
+    });
+  }
   await entrarComo(page, 'DONO', tema);
   await abrirTela(page, 'bancada');
+}
+
+async function irParaOS(page: Page, osId: string) {
+  await page.evaluate((id) => {
+    window.history.pushState({}, '', `/?tab=os&osId=${id}`);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, osId);
+  await expect(page.getByText(`OS #0${ordens.find((o) => o.id === osId)!.numero}`)).toBeVisible();
 }
 
 const etapas = (page: Page) => page.getByRole('list', { name: 'Etapas da ordem de serviço' });
@@ -34,7 +54,7 @@ test.describe('bancada: confirmação do Pago', () => {
 
   test('folha de pagamento: o foco inicial é o título e nenhuma forma vem marcada', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
-    await abrirBancada(page, tema);
+    await abrirBancada(page, tema, 'FINALIZADO');
     await etapas(page).getByRole('button', { name: 'Pago / entregue', exact: true }).click();
     const dialogo = folha(page);
     await expect(dialogo.getByRole('heading', { name: 'Confirmar pagamento' })).toBeFocused();
@@ -44,7 +64,7 @@ test.describe('bancada: confirmação do Pago', () => {
   test('clicar em Pago abre a folha com o total; confirmar envia a forma escolhida', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
     const erros = coletarErros(page);
-    await abrirBancada(page, tema);
+    await abrirBancada(page, tema, 'FINALIZADO');
 
     await etapas(page).getByRole('button', { name: 'Pago / entregue', exact: true }).click();
     const dialogo = folha(page);
@@ -87,7 +107,7 @@ test.describe('bancada: confirmação do Pago', () => {
 
   test('Cancelar, Escape e clique fora fecham sem escrever nada', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
-    await abrirBancada(page, tema);
+    await abrirBancada(page, tema, 'FINALIZADO');
     const pago = etapas(page).getByRole('button', { name: 'Pago / entregue', exact: true });
 
     await pago.click();
@@ -110,8 +130,8 @@ test.describe('bancada: confirmação do Pago', () => {
     await expect(folha(page)).toBeHidden();
     expect(await ultimaEscrita(page)).toBeUndefined();
 
-    // a etapa atual continua "Em execução"
-    await expect(etapas(page).locator('[aria-current="step"]')).toHaveAccessibleName('Em execução');
+    // a etapa atual continua "Finalizado"
+    await expect(etapas(page).locator('[aria-current="step"]')).toHaveAccessibleName('Finalizado');
   });
 
   test('OS que já tem forma de pagamento: a folha abre sem nenhuma opção marcada', async ({ page }, info) => {
@@ -234,7 +254,7 @@ test.describe('lista de ordens de serviço', () => {
     await expect(page.getByRole('button', { name: 'Nova ordem de serviço' })).toHaveCount(1);
 
     const chips = page.getByRole('group', { name: 'Filtrar por etapa' }).getByRole('button');
-    await expect(chips).toHaveCount(6);
+    await expect(chips).toHaveCount(7);
     await expect(chips.first()).toHaveAccessibleName(/Todas.*12/);
     await expect(chips.nth(1)).toHaveAccessibleName(/Orçamento.*3/);
     // no celular a faixa rola na horizontal (teste próprio abaixo); aqui só o desktop
@@ -355,8 +375,8 @@ test.describe('busca da lista: debounce e respostas fora de ordem', () => {
     await page.getByRole('searchbox', { name: /Buscar ordem de serviço/ }).pressSequentially('QWE4R', { delay: 40 });
     await expect(lista(page).getByRole('listitem')).toHaveCount(2);
     await page.waitForTimeout(800);
-    // 1 lista + 6 contagens, não 5 × 7
-    expect(leituras.length).toBeLessThanOrEqual(7);
+    // 1 lista + 7 contagens, não 5 × 8
+    expect(leituras.length).toBeLessThanOrEqual(8);
     expect(leituras.every((u) => new URL(u).searchParams.get('search') === 'QWE4R')).toBe(true);
   });
 
@@ -438,13 +458,13 @@ test.describe('celular: troca de etapa na bancada pede confirmação', () => {
     expect(await ultimaEscrita(page)).toBeUndefined();
     await expect(etapas(page).locator('[aria-current="step"]')).toHaveAccessibleName('Em execução');
 
-    await etapas(page).getByRole('button', { name: 'Orçamento', exact: true }).click();
-    const o = page.getByRole('dialog', { name: 'Mover para Orçamento?' });
+    await etapas(page).getByRole('button', { name: 'Aguardando peça', exact: true }).click();
+    const o = page.getByRole('dialog', { name: 'Mover para Aguardando peça?' });
     await o.getByRole('button', { name: 'Confirmar' }).click();
     await expect(o).toBeHidden();
     await expect.poll(() => ultimaEscrita(page)).toBeTruthy();
-    expect((await ultimaEscrita(page))!.corpo).toEqual({ status: 'ORCAMENTO' });
-    await expect(page.getByRole('status').filter({ hasText: 'Etapa atualizada para Orçamento' })).toBeVisible();
+    expect((await ultimaEscrita(page))!.corpo).toEqual({ status: 'AGUARDANDO_PECA' });
+    await expect(page.getByRole('status').filter({ hasText: 'Etapa atualizada para Aguardando peça' })).toBeVisible();
   });
 });
 
@@ -461,30 +481,25 @@ test.describe('bancada: etapa atual e confirmações pendentes', () => {
     expect(await ultimaEscrita(page)).toBeUndefined();
   });
 
-  test('trocar de OS com "Mover para…" ou "Confirmar pagamento" aberto: a confirmação não reaparece na outra OS', async ({ page }, info) => {
+  test('trocar de OS com "Mover para…" aberto (celular): a confirmação não reaparece na outra OS', async ({ page }, info) => {
     const { tema, largura } = contextoDoProjeto(info);
+    test.skip(largura >= 1024, 'no desktop a troca de etapa não pede confirmação');
     await abrirBancada(page, tema);
     const outra = ordens.find((o) => o.id !== OS_BANCADA_ID)!;
-    const irPara = async (osId: string) => {
-      await page.evaluate((id) => {
-        window.history.pushState({}, '', `/?tab=os&osId=${id}`);
-        window.dispatchEvent(new PopStateEvent('popstate'));
-      }, osId);
-      await expect(page.getByText(`OS #0${ordens.find((o) => o.id === osId)!.numero}`)).toBeVisible();
-    };
+    await etapas(page).getByRole('button', { name: 'Finalizado', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Mover para Finalizado?' })).toBeVisible();
+    await irParaOS(page, outra.id);
+    await expect(folhaEtapa(page)).toHaveCount(0);
+    expect(await ultimaEscrita(page)).toBeUndefined();
+  });
 
-    let destino = outra.id;
-    if (largura < 1024) {
-      await etapas(page).getByRole('button', { name: 'Finalizado', exact: true }).click();
-      await expect(page.getByRole('dialog', { name: 'Mover para Finalizado?' })).toBeVisible();
-      await irPara(outra.id);
-      await expect(folhaEtapa(page)).toHaveCount(0);
-      destino = OS_BANCADA_ID;
-    }
-
+  test('trocar de OS com "Confirmar pagamento" aberto: a confirmação não reaparece na outra OS', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    await abrirBancada(page, tema, 'FINALIZADO');
+    const outra = ordens.find((o) => o.id !== OS_BANCADA_ID)!;
     await etapas(page).getByRole('button', { name: 'Pago / entregue', exact: true }).click();
     await expect(folha(page)).toBeVisible();
-    await irPara(destino);
+    await irParaOS(page, outra.id);
     await expect(folha(page)).toHaveCount(0);
     expect(await ultimaEscrita(page)).toBeUndefined();
   });
@@ -640,5 +655,62 @@ test.describe('bancada: peça avulsa, custo e margem padrão (fase 10)', () => {
     await page.locator('#input-item-custo').fill('100');
     await expect(page.locator('#input-item-venda')).toHaveValue('150.00');
     await expect(page.getByText(/Não informar o custo unitário/)).toHaveCount(0);
+  });
+});
+
+test.describe('orçamento recusado e regras de transição', () => {
+  const comStatus = async (page: Page, tema: 'claro' | 'escuro', status: string) => {
+    await simularBackend(page, 'cheio');
+    await page.route(`**/os/*/${OS_BANCADA_ID}/imprimir`, async (route) => {
+      const base = dossie('cheio', OS_BANCADA_ID);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({ ...base, ordem: { ...base.ordem, status } }),
+      });
+    });
+    await entrarComo(page, 'DONO', tema);
+    await abrirTela(page, 'bancada');
+  };
+  const confirmar = (page: Page, titulo: RegExp) => page.getByRole('dialog', { name: titulo });
+
+  test('em execução: só Aguardando peça e Finalizado ficam habilitados; Orçamento e Pago, não', async ({ page }, info) => {
+    await abrirBancada(page, contextoDoProjeto(info).tema);
+    const botao = (nome: string) => etapas(page).getByRole('button', { name: nome, exact: true });
+    await expect(botao('Orçamento')).toBeDisabled();
+    await expect(botao('Pago / entregue')).toBeDisabled();
+    await expect(botao('Aguardando peça')).toBeEnabled();
+    await expect(botao('Finalizado')).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Recusar orçamento' })).toHaveCount(0);
+  });
+
+  test('orçamento: Recusar pede confirmação e grava ORCAMENTO_RECUSADO', async ({ page }, info) => {
+    await comStatus(page, contextoDoProjeto(info).tema, 'ORCAMENTO');
+    await page.getByRole('button', { name: 'Recusar orçamento' }).click();
+    const c = confirmar(page, /^Recusar este orçamento/);
+    await expect(c).toContainText('O que veio do estoque volta para o estoque');
+    await expect.poll(() => ultimaEscrita(page)).toBeFalsy();
+    await c.getByRole('button', { name: 'Confirmar' }).click();
+    await expect.poll(() => ultimaEscrita(page)).toBeTruthy();
+    expect((await ultimaEscrita(page))!.corpo).toEqual({ status: 'ORCAMENTO_RECUSADO' });
+  });
+
+  test('orçamento recusado: sem passo a passo, itens travados e Reabrir grava ORCAMENTO', async ({ page }, info) => {
+    await comStatus(page, contextoDoProjeto(info).tema, 'ORCAMENTO_RECUSADO');
+    await expect(etapas(page)).toHaveCount(0);
+    await expect(page.getByText('Orçamento recusado. Para incluir, editar ou remover')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Editar / })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Reabrir orçamento' }).click();
+    await confirmar(page, /^Reabrir este orçamento/).getByRole('button', { name: 'Confirmar' }).click();
+    await expect.poll(() => ultimaEscrita(page)).toBeTruthy();
+    expect((await ultimaEscrita(page))!.corpo).toEqual({ status: 'ORCAMENTO' });
+  });
+
+  test('a lista tem o chip "Orçamento recusado"', async ({ page }, info) => {
+    await simularBackend(page, 'cheio');
+    await entrarComo(page, 'DONO', contextoDoProjeto(info).tema);
+    await abrirTela(page, 'ordens');
+    await expect(page.getByRole('group', { name: 'Filtrar por etapa' }).getByRole('button', { name: /^Orçamento recusado/ })).toBeVisible();
   });
 });

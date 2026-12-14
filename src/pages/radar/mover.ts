@@ -1,6 +1,7 @@
 import type { StatusOS, UltimaOS } from '../../types';
 import { STATUS_OS } from '../../components/ui/status';
 import { formatarPlaca } from '../../components/ui/PlateChip';
+import { podeIr } from '../ordens/etapas';
 
 /** Etapas que viram coluna do quadro, na ordem do fluxo. "Pago / entregue" sai do pátio (marca-se na ordem). */
 export const ETAPAS_QUADRO: StatusOS[] = ['ORCAMENTO', 'AGUARDANDO_PECA', 'EXECUCAO', 'FINALIZADO'];
@@ -19,15 +20,15 @@ export function ehEtapaDoQuadro(status: string | null | undefined): status is St
   return !!status && (ETAPAS_QUADRO as string[]).includes(status);
 }
 
-/** Para onde a ordem pode ir pelo quadro: as outras colunas, para frente ou para trás (como no passo a passo da OS). */
+/** Para onde a ordem pode ir pelo quadro: as outras colunas que a matriz de transições permite. */
 export function destinosDe(origem: StatusOS): StatusOS[] {
   if (!ehEtapaDoQuadro(origem)) return [];
-  return ETAPAS_QUADRO.filter((st) => st !== origem);
+  return ETAPAS_QUADRO.filter((st) => podeIr(origem, st));
 }
 
 /** Soltar só vale numa coluna do quadro diferente da de origem. */
 export function podeSoltar(origem: StatusOS | null | undefined, destino: StatusOS | null | undefined): boolean {
-  return ehEtapaDoQuadro(origem) && ehEtapaDoQuadro(destino) && origem !== destino;
+  return ehEtapaDoQuadro(origem) && ehEtapaDoQuadro(destino) && podeIr(origem, destino);
 }
 
 // Mesma regra das etapas na tela da Ordem (OrdensServico): todos os cargos da oficina trocam a etapa.
