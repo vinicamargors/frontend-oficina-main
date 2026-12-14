@@ -1,3 +1,4 @@
+import { ChevronDown, ReceiptText } from 'lucide-react';
 import { CLASSE_CAMPO, Field } from './ui';
 
 /** Dados fiscais da peça, necessários para revender com NF-e. */
@@ -36,22 +37,23 @@ export const ncmValido = (ncm: string) => so(ncm).length === 8;
 
 export function CamposFiscaisPeca({ valor, aoMudar }: { valor: FiscalPeca; aoMudar: (v: FiscalPeca) => void }) {
   const set = (k: keyof FiscalPeca) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => aoMudar({ ...valor, [k]: e.target.value });
+  const ncm = so(valor.ncm);
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-      <Field rotulo="NCM *" dica="8 números, está na nota">
-        <input inputMode="numeric" maxLength={10} value={valor.ncm} onChange={set('ncm')} placeholder="87083090" className={`${CLASSE_CAMPO} font-mono`} />
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,1.4fr)_minmax(0,0.7fr)]">
+      <Field rotulo="NCM *" erro={ncm.length > 0 && ncm.length !== 8 ? 'São 8 números' : undefined}>
+        <input inputMode="numeric" maxLength={10} value={valor.ncm} onChange={set('ncm')} placeholder="8708 30 90" className={`${CLASSE_CAMPO} tabular-nums`} />
       </Field>
       <Field rotulo="CFOP">
-        <input inputMode="numeric" maxLength={4} value={valor.cfop} onChange={set('cfop')} className={`${CLASSE_CAMPO} font-mono`} />
+        <input inputMode="numeric" maxLength={4} value={valor.cfop} onChange={set('cfop')} className={`${CLASSE_CAMPO} tabular-nums`} />
       </Field>
       <Field rotulo="CSOSN">
-        <input inputMode="numeric" maxLength={4} value={valor.csosn} onChange={set('csosn')} className={`${CLASSE_CAMPO} font-mono`} />
+        <input inputMode="numeric" maxLength={4} value={valor.csosn} onChange={set('csosn')} className={`${CLASSE_CAMPO} tabular-nums`} />
       </Field>
       <Field rotulo="Origem">
         <select value={valor.origem} onChange={set('origem')} className={CLASSE_CAMPO}>
-          <option value="0">0 · Nacional</option>
-          <option value="1">1 · Importada direta</option>
-          <option value="2">2 · Importada no mercado interno</option>
+          <option value="0">Nacional</option>
+          <option value="1">Importada direta</option>
+          <option value="2">Importada (mercado interno)</option>
         </select>
       </Field>
       <Field rotulo="Unidade">
@@ -64,35 +66,81 @@ export function CamposFiscaisPeca({ valor, aoMudar }: { valor: FiscalPeca; aoMud
 export function CamposNotaCompra({ valor, aoMudar }: { valor: NotaCompra; aoMudar: (v: NotaCompra) => void }) {
   const set = (k: keyof NotaCompra) => (e: React.ChangeEvent<HTMLInputElement>) => aoMudar({ ...valor, [k]: e.target.value });
   const chave = so(valor.chave);
+  const chaveOk = chaveAcessoValida(chave);
   return (
-    <div className="space-y-3">
-      <p className="text-xs text-ink-muted">
-        Nota de compra em papel: digite os dados do DANFE. A peça entra no estoque com lastro fiscal, como na importação do XML.
-      </p>
+    <div className="space-y-4">
       <Field
-        rotulo="Chave de acesso (44 números) *"
-        erro={chave.length === 44 && !chaveAcessoValida(chave) ? 'Chave não confere: verifique os números.' : undefined}
+        rotulo="Chave de acesso"
+        dica={chaveOk ? 'Chave conferida.' : `${chave.length} de 44 números · fica embaixo do código de barras do DANFE`}
+        erro={chave.length === 44 && !chaveOk ? 'Algum número está errado: confira a chave impressa.' : undefined}
       >
-        <input inputMode="numeric" maxLength={60} value={valor.chave} onChange={set('chave')} placeholder="3524 1211 2223 …" className={`${CLASSE_CAMPO} font-mono`} />
+        <input
+          inputMode="numeric"
+          maxLength={60}
+          value={valor.chave}
+          onChange={set('chave')}
+          placeholder="0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000"
+          className={`${CLASSE_CAMPO} tabular-nums tracking-wide`}
+        />
       </Field>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Field rotulo="Número *">
-          <input inputMode="numeric" value={valor.numero} onChange={set('numero')} className={CLASSE_CAMPO} />
+      <div className="grid grid-cols-3 gap-3">
+        <Field rotulo="Número">
+          <input inputMode="numeric" value={valor.numero} onChange={set('numero')} className={`${CLASSE_CAMPO} tabular-nums`} />
         </Field>
         <Field rotulo="Série">
-          <input value={valor.serie} onChange={set('serie')} className={CLASSE_CAMPO} />
+          <input value={valor.serie} onChange={set('serie')} className={`${CLASSE_CAMPO} tabular-nums`} />
         </Field>
-        <Field rotulo="Data de emissão *">
+        <Field rotulo="Emissão">
           <input type="date" value={valor.data} onChange={set('data')} className={CLASSE_CAMPO} />
         </Field>
-        <Field rotulo="CNPJ do fornecedor *">
-          <input inputMode="numeric" maxLength={18} value={valor.cnpj} onChange={set('cnpj')} className={`${CLASSE_CAMPO} font-mono`} />
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+        <Field rotulo="CNPJ do fornecedor">
+          <input inputMode="numeric" maxLength={18} value={valor.cnpj} onChange={set('cnpj')} placeholder="00.000.000/0000-00" className={`${CLASSE_CAMPO} tabular-nums`} />
+        </Field>
+        <Field rotulo="Fornecedor">
+          <input maxLength={200} value={valor.fornecedor} onChange={set('fornecedor')} placeholder="Razão social" className={CLASSE_CAMPO} />
         </Field>
       </div>
-      <Field rotulo="Fornecedor *">
-        <input maxLength={200} value={valor.fornecedor} onChange={set('fornecedor')} placeholder="Razão social do fornecedor" className={CLASSE_CAMPO} />
-      </Field>
     </div>
+  );
+}
+
+/** Bloco recolhível "Tenho a nota de compra": mesmo visual no cadastro unitário e no lote. */
+export function BlocoNotaCompra({
+  aberto,
+  aoAlternar,
+  valor,
+  aoMudar,
+}: {
+  aberto: boolean;
+  aoAlternar: () => void;
+  valor: NotaCompra;
+  aoMudar: (v: NotaCompra) => void;
+}) {
+  return (
+    <section className="rounded-xl bg-sunken">
+      <button
+        type="button"
+        aria-expanded={aberto}
+        onClick={aoAlternar}
+        className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand/15 text-brand">
+          <ReceiptText size={18} aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-ink">Tenho a nota de compra em papel</span>
+          <span className="block text-xs text-ink-muted">Digite os dados do DANFE para a peça entrar com lastro e poder ser revendida com NF‑e.</span>
+        </span>
+        <ChevronDown size={18} aria-hidden="true" className={`shrink-0 text-ink-muted transition-transform duration-200 ${aberto ? 'rotate-180' : ''}`} />
+      </button>
+      {aberto && (
+        <div className="px-4 pb-4 pt-1">
+          <CamposNotaCompra valor={valor} aoMudar={aoMudar} />
+        </div>
+      )}
+    </section>
   );
 }
 

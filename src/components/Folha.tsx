@@ -21,7 +21,7 @@ export function Folha({
   aoCancelar: () => void;
   children: ReactNode;
   /** `lg`: formulários longos (rola dentro da folha; ≥640px, cartão de 40rem). */
-  tamanho?: 'sm' | 'lg';
+  tamanho?: 'sm' | 'lg' | 'xl';
   /** false: o clique no fundo não fecha (formulários, para um toque errado não descartar o que foi digitado). */
   fecharNoFundo?: boolean;
   /** `titulo` (padrão): confirmações e pagamento. `primeiro-campo`: formulários. */
@@ -109,7 +109,7 @@ export function Folha({
       onClose={aoFecharNativo}
       onClick={cliqueNoFundo}
       className={`m-0 mt-auto w-full max-w-full rounded-t-2xl bg-surface p-0 text-ink backdrop:bg-ink/40 dark:backdrop:bg-black/60 sm:m-auto sm:rounded-2xl ${
-        tamanho === 'lg' ? 'max-h-[92dvh] overflow-y-auto sm:w-[40rem]' : 'sm:w-[28rem]'
+        tamanho === 'xl' ? 'max-h-[92dvh] overflow-y-auto sm:w-[52rem]' : tamanho === 'lg' ? 'max-h-[92dvh] overflow-y-auto sm:w-[40rem]' : 'sm:w-[28rem]'
       }`}
     >
       {aberto && (
