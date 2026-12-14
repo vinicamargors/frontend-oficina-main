@@ -67,8 +67,8 @@ describe('chips de status (StatusBadge)', () => {
     ([, status, bg, alfa, fg]) => ({ status, bg, alfa: alfa ? Number(alfa) / 100 : 1, fg }),
   );
 
-  it('encontra os 5 status', () => {
-    expect(chips.map((c) => c.status)).toEqual(['ORCAMENTO', 'AGUARDANDO_PECA', 'EXECUCAO', 'FINALIZADO', 'PAGO']);
+  it('encontra os 6 status', () => {
+    expect(chips.map((c) => c.status)).toEqual(['ORCAMENTO', 'AGUARDANDO_PECA', 'EXECUCAO', 'FINALIZADO', 'PAGO', 'ORCAMENTO_RECUSADO']);
   });
 
   for (const [nome, ler] of Object.entries(temas)) {

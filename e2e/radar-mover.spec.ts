@@ -148,19 +148,19 @@ test.describe('radar: arrastar o card para mudar a etapa (desktop)', () => {
     const { escritas, leituras } = await preparar(page, tema);
     leituras.os = 0;
 
-    await cardDe(page, largura, 'ORCAMENTO').dragTo(coluna(page, largura, 'FINALIZADO'));
-    await folhaMover(page, 'FINALIZADO').getByRole('button', { name: 'Cancelar' }).click();
-    await expect(folhaMover(page, 'FINALIZADO')).toBeHidden();
-
     await cardDe(page, largura, 'ORCAMENTO').dragTo(coluna(page, largura, 'AGUARDANDO_PECA'));
-    await expect(folhaMover(page, 'AGUARDANDO_PECA')).toBeVisible();
-    await page.keyboard.press('Escape');
+    await folhaMover(page, 'AGUARDANDO_PECA').getByRole('button', { name: 'Cancelar' }).click();
     await expect(folhaMover(page, 'AGUARDANDO_PECA')).toBeHidden();
 
     await cardDe(page, largura, 'ORCAMENTO').dragTo(coluna(page, largura, 'EXECUCAO'));
     await expect(folhaMover(page, 'EXECUCAO')).toBeVisible();
-    await page.mouse.click(8, 8); // fundo do <dialog>
+    await page.keyboard.press('Escape');
     await expect(folhaMover(page, 'EXECUCAO')).toBeHidden();
+
+    await cardDe(page, largura, 'ORCAMENTO').dragTo(coluna(page, largura, 'AGUARDANDO_PECA'));
+    await expect(folhaMover(page, 'AGUARDANDO_PECA')).toBeVisible();
+    await page.mouse.click(8, 8); // fundo do <dialog>
+    await expect(folhaMover(page, 'AGUARDANDO_PECA')).toBeHidden();
 
     await page.waitForTimeout(300);
     expect(escritas).toEqual([]);
@@ -186,7 +186,9 @@ test.describe('radar: arrastar o card para mudar a etapa (desktop)', () => {
     await expect(coluna(page, largura, 'EXECUCAO')).toHaveAttribute('data-alvo', 'valido');
     await arrastarSemSoltar(page, OS.id, 'EXECUCAO');
     await expect(coluna(page, largura, 'EXECUCAO')).toHaveAttribute('data-alvo', 'sobre');
-    await expect(coluna(page, largura, 'FINALIZADO')).toHaveAttribute('data-alvo', 'valido');
+    await expect(coluna(page, largura, 'AGUARDANDO_PECA')).toHaveAttribute('data-alvo', 'valido');
+    // Finalizado não aceita o card do Orçamento (matriz de transições)
+    await expect(coluna(page, largura, 'FINALIZADO')).not.toHaveAttribute('data-alvo', /.+/);
     await expect(cardDe(page, largura, 'ORCAMENTO')).toHaveAttribute('data-arrastando', 'true');
     // fim do arrasto sem soltar: tudo volta ao normal
     await cardDe(page, largura, 'ORCAMENTO').dispatchEvent('dragend');
@@ -197,19 +199,20 @@ test.describe('radar: arrastar o card para mudar a etapa (desktop)', () => {
   test('coluna vazia tem área para soltar e recebe o card', async ({ page }, info) => {
     const { tema, largura } = contextoDoProjeto(info);
     const { escritas } = await preparar(page, tema);
-    // 7 dias: Finalizado tem só a ordem de 5 dias; ela vai para Orçamento e a coluna fica vazia
-    const fin = ordens[5];
-    await coluna(page, largura, 'FINALIZADO').locator(`[data-os-id="${fin.id}"]`).dragTo(coluna(page, largura, 'ORCAMENTO'));
-    await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
-    await esperarQuieto(page);
-    await expect(contagem(page, largura, 'FINALIZADO')).toHaveText('0');
-    const vazia = coluna(page, largura, 'FINALIZADO').getByTestId('area-soltar');
+    // Aguardando peça tem duas ordens: as duas vão para Execução e a coluna fica vazia
+    for (const o of [ordens[2], ordens[6]]) {
+      await coluna(page, largura, 'AGUARDANDO_PECA').locator(`[data-os-id="${o.id}"]`).dragTo(coluna(page, largura, 'EXECUCAO'));
+      await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
+      await esperarQuieto(page);
+    }
+    await expect(contagem(page, largura, 'AGUARDANDO_PECA')).toHaveText('0');
+    const vazia = coluna(page, largura, 'AGUARDANDO_PECA').getByTestId('area-soltar');
     expect((await vazia.boundingBox())!.height).toBeGreaterThanOrEqual(96);
 
     await cardDe(page, largura, 'ORCAMENTO').dragTo(vazia);
-    await folhaMover(page, 'FINALIZADO').getByRole('button', { name: 'Confirmar' }).click();
-    await expect(cardDe(page, largura, 'FINALIZADO')).toBeVisible();
-    expect(escritas.map((e) => e.corpo)).toEqual([{ status: 'ORCAMENTO' }, { status: 'FINALIZADO' }]);
+    await folhaMover(page, 'AGUARDANDO_PECA').getByRole('button', { name: 'Confirmar' }).click();
+    await expect(cardDe(page, largura, 'AGUARDANDO_PECA')).toBeVisible();
+    expect(escritas.map((e) => e.corpo)).toEqual([{ status: 'EXECUCAO' }, { status: 'EXECUCAO' }, { status: 'AGUARDANDO_PECA' }]);
   });
 
   test('falha ao gravar: o card volta para a coluna de origem e aparece um aviso amigável (role=alert)', async ({ page }, info) => {
@@ -302,7 +305,7 @@ test.describe('radar: menu "…" do card (todas as larguras)', () => {
     await page.keyboard.press('Enter');
     await expect(gatilho).toHaveAttribute('aria-expanded', 'true');
     const menu = page.getByRole('menu', { name: `Ações da ordem ${PLACA}` });
-    await expect(menu.getByRole('menuitem')).toHaveText(['Abrir ordem', 'Mover para Aguardando peça', 'Mover para Em execução', 'Mover para Finalizado']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Abrir ordem', 'Mover para Aguardando peça', 'Mover para Em execução']);
     await expect(menu.getByRole('menuitem', { name: 'Abrir ordem' })).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
@@ -373,17 +376,17 @@ test.describe('radar: menu "…" do card (todas as larguras)', () => {
     const { tema, largura } = contextoDoProjeto(info);
     const { escritas, liberar } = await preparar(page, tema, { segurar: true });
     await gatilhoMenu(page, largura, 'ORCAMENTO').click();
-    await page.getByRole('menuitem', { name: 'Mover para Finalizado' }).click();
-    const confirmar = folhaMover(page, 'FINALIZADO').getByRole('button', { name: 'Confirmar' });
+    await page.getByRole('menuitem', { name: 'Mover para Aguardando peça' }).click();
+    const confirmar = folhaMover(page, 'AGUARDANDO_PECA').getByRole('button', { name: 'Confirmar' });
     await confirmar.dblclick();
     await expect(confirmar).toBeDisabled();
     await page.waitForTimeout(200);
     expect(escritas).toHaveLength(1);
     liberar();
-    await expect(folhaMover(page, 'FINALIZADO')).toBeHidden();
+    await expect(folhaMover(page, 'AGUARDANDO_PECA')).toBeHidden();
     await esperarQuieto(page);
     expect(escritas).toHaveLength(1);
-    await expect(cardDe(page, largura, 'FINALIZADO')).toBeVisible();
+    await expect(cardDe(page, largura, 'AGUARDANDO_PECA')).toBeVisible();
   });
 });
 
@@ -471,8 +474,8 @@ test.describe('radar: mudança de etapa e recarregamento do quadro', () => {
     const { tema, largura } = contextoDoProjeto(info);
     const { escritas } = await preparar(page, tema);
     await gatilhoMenu(page, largura, 'ORCAMENTO').click();
-    await page.getByRole('menuitem', { name: 'Mover para Finalizado' }).click();
-    await expect(folhaMover(page, 'FINALIZADO')).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Mover para Aguardando peça' }).click();
+    await expect(folhaMover(page, 'AGUARDANDO_PECA')).toBeVisible();
     // a folha sai da frente sem passar pelo Cancelar e um recarregamento falha
     await page.evaluate(() => document.querySelector('dialog')?.close());
     const falhar = (route: Route) =>
@@ -516,7 +519,7 @@ test.describe('radar: quem pode mudar a etapa', () => {
     const { tema, largura } = contextoDoProjeto(info);
     await preparar(page, tema, { cargo: 'MECANICO' });
     await gatilhoMenu(page, largura, 'ORCAMENTO').click();
-    await expect(page.getByRole('menuitem', { name: /^Mover para / })).toHaveCount(3);
+    await expect(page.getByRole('menuitem', { name: /^Mover para / })).toHaveCount(2);
     if (largura >= 1024) await expect(cardDe(page, largura, 'ORCAMENTO')).toHaveAttribute('draggable', 'true');
   });
 

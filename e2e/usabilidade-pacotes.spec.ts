@@ -84,6 +84,10 @@ test.describe('Pacote 1 — OS, Bancada, PIX e travas financeiras', () => {
   test('excluir item exige confirmação; PIX na folha de pagamento exibe e copia a chave da oficina', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
     await simularBackend(page, 'cheio');
+  await page.route(`**/os/*/${OS_BANCADA_ID}/imprimir`, async (route) => {
+    const base = dossie('cheio', OS_BANCADA_ID);
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ...base, ordem: { ...base.ordem, status: 'FINALIZADO' } }) });
+  }); // Pago só vem depois de Finalizado (matriz de transições)
     await entrarComo(page, 'DONO', tema);
     await abrirTela(page, 'bancada');
 

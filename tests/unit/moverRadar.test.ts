@@ -26,6 +26,7 @@ const quadro = (): EtapasQuadro => ({
   EXECUCAO: { items: [os('e1', 'EXECUCAO')], total: 7 },
   FINALIZADO: { items: [], total: 0 },
   PAGO: { items: [], total: 0 },
+  ORCAMENTO_RECUSADO: { items: [], total: 0 },
 });
 
 describe('etapas do quadro', () => {
@@ -37,15 +38,15 @@ describe('etapas do quadro', () => {
     expect(ehEtapaDoQuadro(undefined)).toBe(false);
   });
 
-  it('destinos: as outras 3 colunas, para frente e para trás, sem Pago', () => {
-    expect(destinosDe('ORCAMENTO')).toEqual(['AGUARDANDO_PECA', 'EXECUCAO', 'FINALIZADO']);
-    expect(destinosDe('FINALIZADO')).toEqual(['ORCAMENTO', 'AGUARDANDO_PECA', 'EXECUCAO']);
+  it('destinos: só o que a matriz de transições permite, entre as colunas do quadro', () => {
+    expect(destinosDe('ORCAMENTO')).toEqual(['AGUARDANDO_PECA', 'EXECUCAO']);
+    expect(destinosDe('FINALIZADO')).toEqual([]);
     expect(destinosDe('PAGO')).toEqual([]);
   });
 
   it('soltar só vale em outra coluna do quadro', () => {
     expect(podeSoltar('ORCAMENTO', 'EXECUCAO')).toBe(true);
-    expect(podeSoltar('FINALIZADO', 'ORCAMENTO')).toBe(true);
+    expect(podeSoltar('FINALIZADO', 'ORCAMENTO')).toBe(false);
     expect(podeSoltar('ORCAMENTO', 'ORCAMENTO')).toBe(false);
     expect(podeSoltar('EXECUCAO', 'PAGO')).toBe(false);
     expect(podeSoltar('PAGO', 'EXECUCAO')).toBe(false);
@@ -81,15 +82,18 @@ describe('moverNoQuadro (movimento otimista)', () => {
   });
 
   it('coluna vazia recebe o card', () => {
-    const depois = moverNoQuadro(quadro(), 'a1', 'AGUARDANDO_PECA', 'FINALIZADO');
-    expect(depois.FINALIZADO).toEqual({ items: [expect.objectContaining({ id: 'a1', status: 'FINALIZADO' })], total: 1 });
+    const depois = moverNoQuadro(quadro(), 'a1', 'AGUARDANDO_PECA', 'EXECUCAO');
+    expect(depois.EXECUCAO.items.map((o) => o.id)).toEqual(['a1', 'e1']);
     expect(depois.AGUARDANDO_PECA).toEqual({ items: [], total: 0 });
+    const final = moverNoQuadro(quadro(), 'e1', 'EXECUCAO', 'FINALIZADO');
+    expect(final.FINALIZADO).toEqual({ items: [expect.objectContaining({ id: 'e1', status: 'FINALIZADO' })], total: 1 });
   });
 
   it('mesma coluna, destino fora do quadro ou ordem que não está na origem: nada muda', () => {
     const q = quadro();
     expect(moverNoQuadro(q, 'o1', 'ORCAMENTO', 'ORCAMENTO')).toBe(q);
     expect(moverNoQuadro(q, 'o1', 'ORCAMENTO', 'PAGO')).toBe(q);
+    expect(moverNoQuadro(q, 'o1', 'ORCAMENTO', 'FINALIZADO')).toBe(q);  // fora da matriz de transições
     expect(moverNoQuadro(q, 'zz', 'ORCAMENTO', 'EXECUCAO')).toBe(q);
   });
 

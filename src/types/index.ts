@@ -5,7 +5,8 @@ export type StatusOS =
   | 'AGUARDANDO_PECA'
   | 'EXECUCAO'
   | 'FINALIZADO'
-  | 'PAGO';
+  | 'PAGO'
+  | 'ORCAMENTO_RECUSADO';
 
 export type TipoItemOS = 'PECA' | 'MAO_OBRA' | 'TERCEIRIZADO';
 
