@@ -18,6 +18,7 @@ import {
   Minus,
   CheckCircle2,
   Upload,
+  ChevronDown,
 } from 'lucide-react';
 import { useTourDaPagina } from '../tour/useTourDaPagina';
 import { TOUR_ESTOQUE } from '../tour/passos/estoque';
@@ -26,8 +27,8 @@ import { Folha } from '../components/Folha';
 import { ModalImportarXml } from '../components/ModalImportarXml';
 import { ModalEstoqueLote } from '../components/ModalEstoqueLote';
 import {
+  BlocoNotaCompra,
   CamposFiscaisPeca,
-  CamposNotaCompra,
   FISCAL_VAZIO,
   NOTA_VAZIA,
   camposFiscaisEstoque,
@@ -178,6 +179,7 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
   const [mostrarFiscal, setMostrarFiscal] = useState(false);
   const [formFiscal, setFormFiscal] = useState<FiscalPeca>(FISCAL_VAZIO);
   const [formNota, setFormNota] = useState<NotaCompra>(NOTA_VAZIA);
+  const [notaAberta, setNotaAberta] = useState(false);
   const [modalLoteAberto, setModalLoteAberto] = useState(false);
 
   // Modal de Ajuste Rápido (Entrada / Saída)
@@ -364,6 +366,7 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
     setMostrarFiscal(false);
     setFormFiscal(FISCAL_VAZIO);
     setFormNota(NOTA_VAZIA);
+    setNotaAberta(false);
     setModalItemAberto(true);
   };
 
@@ -413,7 +416,7 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
         setItens((prev) => prev.map((i) => (i.id === atualizado.id ? atualizado : i)));
         void carregarResumo();
         dispararFeedback(`Item "${atualizado.nome}" atualizado com sucesso!`);
-      } else if (mostrarFiscal && canSeeFinanceiro && notaIniciada(formNota)) {
+      } else if (mostrarFiscal && canSeeFinanceiro && notaAberta && notaIniciada(formNota)) {
         // Nota de compra digitada: mesmo caminho da importação do XML, gera a entrada com lastro no Kardex.
         const problema =
           problemaNota(formNota) ||
@@ -1045,27 +1048,30 @@ export function Estoque({ empresaId, initialApenasCritico = false }: EstoqueProp
           </div>
 
           {!itemEmEdicao && (
-            <div className="space-y-4">
+            <div className="space-y-3">
               <button
                 type="button"
                 onClick={() => setMostrarFiscal((v) => !v)}
                 aria-expanded={mostrarFiscal}
-                className="text-xs font-medium text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-muted underline-offset-4 hover:text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               >
+                <ChevronDown size={16} aria-hidden="true" className={`transition-transform duration-200 ${mostrarFiscal ? 'rotate-180' : ''}`} />
                 {mostrarFiscal ? 'Ocultar dados fiscais' : 'Informar dados fiscais'}
               </button>
               {mostrarFiscal && (
-                <div className="space-y-4 rounded-xl border border-line-strong p-4">
-                  <CamposFiscaisPeca valor={formFiscal} aoMudar={setFormFiscal} />
+                <>
+                  <div className="rounded-xl bg-sunken p-4">
+                    <CamposFiscaisPeca valor={formFiscal} aoMudar={setFormFiscal} />
+                  </div>
                   {canSeeFinanceiro ? (
-                    <CamposNotaCompra valor={formNota} aoMudar={setFormNota} />
+                    <BlocoNotaCompra aberto={notaAberta} aoAlternar={() => setNotaAberta((v) => !v)} valor={formNota} aoMudar={setFormNota} />
                   ) : (
                     <p className="text-xs text-ink-muted">A nota de compra (lastro fiscal) é lançada por quem vê custos.</p>
                   )}
-                  {canSeeFinanceiro && !notaIniciada(formNota) && formFiscal.ncm.trim() && (
-                    <p className="text-xs text-ink-muted">Sem a nota de compra, a peça entra sem lastro fiscal.</p>
+                  {canSeeFinanceiro && !notaAberta && formFiscal.ncm.trim() && (
+                    <p className="px-1 text-xs text-ink-muted">Sem a nota de compra, a peça entra sem lastro fiscal.</p>
                   )}
-                </div>
+                </>
               )}
             </div>
           )}

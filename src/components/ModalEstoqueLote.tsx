@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Plus, Trash2, Upload } from 'lucide-react';
+import { Check, ClipboardPaste, Plus, Trash2 } from 'lucide-react';
+import { formatBRL } from '../lib/format';
 import { api } from '../api/client';
 import { Button, CLASSE_CAMPO } from './ui';
 import { Folha } from './Folha';
 import {
+  BlocoNotaCompra,
   CamposFiscaisPeca,
-  CamposNotaCompra,
   FISCAL_VAZIO,
   NOTA_VAZIA,
   camposFiscaisEstoque,
@@ -194,19 +195,27 @@ export function ModalEstoqueLote({
     }
   };
 
+  const preenchidas = linhas.filter((l) => l.nome.trim());
+  const custoTotal = preenchidas.reduce((t, l) => t + Math.floor(num(l.quantidade)) * num(l.custo), 0);
+  const COLUNAS = mostrarCusto
+    ? 'sm:grid-cols-[minmax(0,1fr)_7rem_4rem_6rem_6rem_5.5rem_2.25rem]'
+    : 'sm:grid-cols-[minmax(0,1fr)_7rem_4rem_6rem_5.5rem_2.25rem]';
+
   return (
-    <Folha aberto={aberto} titulo="Cadastrar peças em lote" tamanho="lg" fecharNoFundo={false} focoInicial="primeiro-campo" aoCancelar={fechar} bloquearFechar={salvando}>
-      <div className="space-y-4">
+    <Folha aberto={aberto} titulo="Cadastrar peças em lote" tamanho="xl" fecharNoFundo={false} focoInicial="primeiro-campo" aoCancelar={fechar} bloquearFechar={salvando}>
+      <div className="space-y-5">
+        <p className="text-sm text-ink-muted">Uma linha por peça. Só o nome é obrigatório; o resto você completa depois se quiser.</p>
+
         {erro && (
           <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
             {erro}
           </p>
         )}
 
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
-            Categoria de todas
-            <select value={categoria} onChange={(e) => setCategoria(e.target.value)} className={CLASSE_CAMPO}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label className="flex items-center gap-2 text-sm text-ink-muted">
+            Categoria
+            <select value={categoria} onChange={(e) => setCategoria(e.target.value)} className={`${CLASSE_CAMPO} w-44`}>
               {categorias.map((c) => (
                 <option key={c} value={c}>
                   {rotuloCategoria(c)}
@@ -214,97 +223,125 @@ export function ModalEstoqueLote({
               ))}
             </select>
           </label>
-          <Button variante="secundario" tamanho="sm" icone={Upload} onClick={() => setMostrarCsv((v) => !v)}>
-            Colar ou abrir CSV
+          <Button variante="fantasma" tamanho="sm" icone={ClipboardPaste} aria-expanded={mostrarCsv} onClick={() => setMostrarCsv((v) => !v)}>
+            Colar do Excel ou CSV
           </Button>
         </div>
 
         {mostrarCsv && (
-          <div className="space-y-2 rounded-xl border border-line-strong p-3">
+          <div className="space-y-3 rounded-xl bg-sunken p-4">
             <p className="text-xs text-ink-muted">
-              Uma peça por linha: <span className="font-mono">nome;codigo;quantidade;custo;venda;ncm;cfop;csosn;origem;unidade</span>. Só o nome é obrigatório. Dá para colar direto do Excel.
+              Copie as linhas da planilha e cole aqui. Ordem das colunas: nome, código, quantidade, custo, venda, NCM, CFOP, CSOSN, origem, unidade.
             </p>
-            <textarea value={csv} onChange={(e) => setCsv(e.target.value)} rows={4} className={`${CLASSE_CAMPO} font-mono text-xs`} aria-label="Conteúdo CSV" />
-            <div className="flex flex-wrap gap-2">
+            <textarea
+              value={csv}
+              onChange={(e) => setCsv(e.target.value)}
+              rows={4}
+              placeholder={'Filtro de óleo Fram\tPH5949\t4\t25,50\t39,90\t84212300'}
+              className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-xs tabular-nums text-ink placeholder:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              aria-label="Linhas copiadas da planilha"
+            />
+            <div className="flex flex-wrap items-center gap-3">
               <Button tamanho="sm" onClick={() => aplicarCsv(csv)} disabled={!csv.trim()}>
-                Adicionar linhas
+                Adicionar à lista
               </Button>
-              <label className="cursor-pointer text-xs font-medium text-ink-muted underline-offset-4 hover:text-ink hover:underline">
-                ou escolher arquivo .csv
+              <label className="cursor-pointer text-sm text-ink-muted underline underline-offset-4 hover:text-ink focus-within:text-ink">
+                abrir arquivo .csv
                 <input type="file" accept=".csv,text/csv,text/plain" className="sr-only" onChange={(e) => void e.target.files?.[0]?.text().then(aplicarCsv)} />
               </label>
             </div>
           </div>
         )}
 
-        <div className="space-y-2">
-          {linhas.map((l, i) => (
-            <div key={i} className="space-y-2 rounded-xl border border-line-strong p-3">
-              <div className={`grid grid-cols-2 gap-2 ${mostrarCusto ? 'sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_4.5rem_5.5rem_5.5rem_2rem]' : 'sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_4.5rem_5.5rem_2rem]'}`}>
-                <input aria-label={`Nome da peça ${i + 1}`} value={l.nome} onChange={(e) => mudar(i, { nome: e.target.value })} placeholder="Nome da peça" maxLength={200} className={`${CLASSE_CAMPO} col-span-2 sm:col-span-1`} />
-                <input aria-label={`Código ${i + 1}`} value={l.codigo} onChange={(e) => mudar(i, { codigo: e.target.value })} placeholder="Código" maxLength={50} className={`${CLASSE_CAMPO} font-mono uppercase`} />
-                <input aria-label={`Quantidade ${i + 1}`} inputMode="numeric" value={l.quantidade} onChange={(e) => mudar(i, { quantidade: e.target.value })} placeholder="Qtd" className={`${CLASSE_CAMPO} tabular-nums`} />
-                {mostrarCusto && (
-                  <input aria-label={`Custo ${i + 1}`} inputMode="decimal" value={l.custo} onChange={(e) => mudar(i, { custo: e.target.value })} placeholder="Custo" className={`${CLASSE_CAMPO} tabular-nums`} />
-                )}
-                <input aria-label={`Venda ${i + 1}`} inputMode="decimal" value={l.venda} onChange={(e) => mudar(i, { venda: e.target.value })} placeholder="Venda" className={`${CLASSE_CAMPO} tabular-nums`} />
-                <button
-                  type="button"
-                  aria-label={`Remover linha ${i + 1}`}
-                  disabled={salvando}
-                  onClick={() => setLinhas((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : [novaLinha()]))}
-                  className="flex items-center justify-center text-ink-muted hover:text-danger"
-                >
-                  <Trash2 size={16} aria-hidden="true" />
-                </button>
-              </div>
-              <button
-                type="button"
-                aria-expanded={l.abrirFiscal}
-                onClick={() => mudar(i, { abrirFiscal: !l.abrirFiscal })}
-                className="text-xs font-medium text-ink-muted underline-offset-4 hover:text-ink hover:underline"
-              >
-                {l.abrirFiscal ? 'Ocultar dados fiscais' : 'Dados fiscais'}
-              </button>
-              {l.abrirFiscal && <CamposFiscaisPeca valor={l.fiscal} aoMudar={(f) => mudar(i, { fiscal: f })} />}
-            </div>
-          ))}
-          <Button variante="secundario" tamanho="sm" icone={Plus} onClick={() => setLinhas((ls) => [...ls, novaLinha()])}>
+        <div>
+          <div className={`hidden gap-2 px-1 pb-2 text-xs font-medium text-ink-muted sm:grid ${COLUNAS}`} aria-hidden="true">
+            <span>Peça</span>
+            <span>Código</span>
+            <span className="text-right">Qtd</span>
+            {mostrarCusto && <span className="text-right">Custo</span>}
+            <span className="text-right">Venda</span>
+            <span className="text-center">Fiscal</span>
+            <span />
+          </div>
+          <ul className="divide-y divide-line border-y border-line">
+            {linhas.map((l, i) => {
+              const ncmOk = ncmValido(l.fiscal.ncm);
+              return (
+                <li key={i} className="py-2.5">
+                  <div className={`grid grid-cols-4 items-center gap-2 ${COLUNAS}`}>
+                    <input aria-label={`Nome da peça, linha ${i + 1}`} value={l.nome} onChange={(e) => mudar(i, { nome: e.target.value })} placeholder="Nome da peça" maxLength={200} className={`${CLASSE_CAMPO} col-span-4 sm:col-span-1`} />
+                    <input aria-label={`Código, linha ${i + 1}`} value={l.codigo} onChange={(e) => mudar(i, { codigo: e.target.value })} placeholder="Código" maxLength={50} className={`${CLASSE_CAMPO} uppercase`} />
+                    <input aria-label={`Quantidade, linha ${i + 1}`} inputMode="numeric" value={l.quantidade} onChange={(e) => mudar(i, { quantidade: e.target.value })} className={`${CLASSE_CAMPO} text-right tabular-nums`} />
+                    {mostrarCusto && (
+                      <input aria-label={`Custo unitário, linha ${i + 1}`} inputMode="decimal" value={l.custo} onChange={(e) => mudar(i, { custo: e.target.value })} placeholder="0,00" className={`${CLASSE_CAMPO} text-right tabular-nums`} />
+                    )}
+                    <input aria-label={`Preço de venda, linha ${i + 1}`} inputMode="decimal" value={l.venda} onChange={(e) => mudar(i, { venda: e.target.value })} placeholder="0,00" className={`${CLASSE_CAMPO} text-right tabular-nums`} />
+                    <button
+                      type="button"
+                      aria-expanded={l.abrirFiscal}
+                      aria-label={`Dados fiscais, linha ${i + 1}`}
+                      onClick={() => mudar(i, { abrirFiscal: !l.abrirFiscal })}
+                      className={`inline-flex h-9 items-center justify-center gap-1 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                        ncmOk ? 'bg-success/15 text-success' : 'bg-muted text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      {ncmOk ? <Check size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+                      {ncmOk ? 'Pronto' : 'Dados'}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remover linha ${i + 1}`}
+                      disabled={salvando}
+                      onClick={() => setLinhas((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : [novaLinha()]))}
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-subtle transition-colors hover:bg-danger/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                  {l.abrirFiscal && (
+                    <div className="mt-2.5 rounded-lg bg-sunken p-3">
+                      <CamposFiscaisPeca valor={l.fiscal} aoMudar={(f) => mudar(i, { fiscal: f })} />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <Button variante="fantasma" tamanho="sm" icone={Plus} className="mt-2" onClick={() => setLinhas((ls) => [...ls, novaLinha()])}>
             Adicionar linha
           </Button>
         </div>
 
-        {mostrarCusto ? (
-        <div className="space-y-3">
-          <button
-            type="button"
-            aria-expanded={mostrarNota}
-            onClick={() => {
-              setMostrarNota((v) => !v);
-              if (!mostrarNota) setLinhas((ls) => ls.map((l) => ({ ...l, abrirFiscal: true })));
-            }}
-            className="text-xs font-medium text-ink-muted underline-offset-4 hover:text-ink hover:underline"
-          >
-            {mostrarNota ? 'Ocultar nota de compra' : 'Informar dados fiscais (nota de compra)'}
-          </button>
-          {mostrarNota && (
-            <div className="rounded-xl border border-line-strong p-4">
-              <CamposNotaCompra valor={nota} aoMudar={setNota} />
-            </div>
-          )}
-          {!mostrarNota && linhas.some((l) => l.fiscal.ncm.trim()) && (
-            <p className="text-xs text-ink-muted">Sem a nota de compra, as peças entram sem lastro fiscal.</p>
-          )}
-        </div>
-        ) : null}
+        {mostrarCusto && (
+          <div className="space-y-2">
+            <BlocoNotaCompra
+              aberto={mostrarNota}
+              aoAlternar={() => {
+                if (!mostrarNota) setLinhas((ls) => ls.map((l) => ({ ...l, abrirFiscal: l.abrirFiscal || !ncmValido(l.fiscal.ncm) })));
+                setMostrarNota((v) => !v);
+              }}
+              valor={nota}
+              aoMudar={setNota}
+            />
+            {!mostrarNota && linhas.some((l) => l.fiscal.ncm.trim()) && (
+              <p className="px-1 text-xs text-ink-muted">Sem a nota de compra, as peças entram sem lastro fiscal.</p>
+            )}
+          </div>
+        )}
 
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button variante="secundario" onClick={fechar} disabled={salvando}>
-            Cancelar
-          </Button>
-          <Button onClick={() => void salvar()} carregando={salvando}>
-            {salvando ? 'Salvando…' : `Salvar ${linhas.filter((l) => l.nome.trim()).length || ''} peça(s)`}
-          </Button>
+        <div className="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-ink-muted tabular-nums">
+            <span className="font-semibold text-ink">{preenchidas.length}</span> {preenchidas.length === 1 ? 'peça' : 'peças'}
+            {mostrarCusto && custoTotal > 0 && <> · custo total <span className="font-semibold text-ink">{formatBRL(custoTotal)}</span></>}
+          </p>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <Button variante="secundario" onClick={fechar} disabled={salvando}>
+              Cancelar
+            </Button>
+            <Button onClick={() => void salvar()} carregando={salvando} disabled={!preenchidas.length}>
+              {salvando ? 'Salvando…' : mostrarNota && notaIniciada(nota) ? 'Lançar nota e peças' : 'Salvar peças'}
+            </Button>
+          </div>
         </div>
       </div>
     </Folha>
