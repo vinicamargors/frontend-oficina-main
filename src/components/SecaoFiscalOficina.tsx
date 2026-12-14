@@ -260,7 +260,7 @@ export function SecaoFiscalOficina({ empresaId, podeEditar = true }: { empresaId
 
           {podeEditar && (
             <form onSubmit={enviarCertificado} className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_14rem] sm:items-start">
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_14rem] xl:items-start">
                 <Field rotulo="Arquivo do certificado (.pfx ou .p12)">
                   <CampoCertificadoPfx arquivo={arquivoPfx} aoSelecionar={setArquivoPfx} />
                 </Field>
