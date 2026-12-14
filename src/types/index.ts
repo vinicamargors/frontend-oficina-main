@@ -219,6 +219,7 @@ export interface ItemCritico {
 
 export interface UltimaOS {
   id: string;
+  numero?: number;
   cliente_id?: string;
   veiculo_id?: string;
   km_atual?: number | null;
@@ -300,6 +301,7 @@ export interface OSItemUpdateInput {
 export interface OSDossie {
   ordem: {
     id: string;
+    numero?: number;
     cliente_id: string;
     veiculo_id: string;
     mecanico_responsavel_id?: string | null;

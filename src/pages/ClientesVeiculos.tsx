@@ -3,6 +3,7 @@ import { useDebouncedValue } from '../lib/useDebouncedValue';
 import { digitosCep, extrairCepDeTexto, formatarCep, useBuscaCepAutomatica } from '../lib/cep';
 import { api } from '../api/client';
 import { Cliente, StatusOS, UltimaOS, Usuario, Veiculo } from '../types';
+import { formatarNumeroOS } from '../lib/format';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -1500,7 +1501,7 @@ export function ClientesVeiculos({
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge status={os.status in STATUS_OS ? os.status : 'ORCAMENTO'} />
                         <span className="text-xs tabular-nums text-ink-muted">{formatarDataCurta(os.data_abertura)}</span>
-                        <span className="font-mono text-xs text-ink-subtle">#{os.id.slice(0, 8).toUpperCase()}</span>
+                        <span className="font-mono text-xs text-ink-subtle">{formatarNumeroOS(os.numero)}</span>
                         {!historicoModal.veiculo && os.veiculos?.placa && <PlateChip placa={os.veiculos.placa} />}
                       </div>
                       <p className="truncate text-sm text-ink">{os.descricao_problema || 'Sem descrição informada'}</p>

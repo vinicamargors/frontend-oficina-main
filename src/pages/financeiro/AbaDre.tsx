@@ -89,7 +89,7 @@ export function AbaDre({
             <Linha
               nivel="item"
               rotulo="(+) Receitas avulsas recebidas"
-              apoio="Aportes, sucata e outras entradas"
+              apoio="Sucata e outras receitas"
               valor={formatBRL(receitasAvulsasRecebidas)}
             />
           )}

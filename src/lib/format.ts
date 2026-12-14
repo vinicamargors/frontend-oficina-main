@@ -26,3 +26,6 @@ export function sanitizarCelulaCsv(valor: unknown): string {
   const seguro = /^[=+\-@\t\r]/.test(s) || /^[=+\-@\t\r]/.test(semPrefixoCtrl) ? `'${s}` : s;
   return `"${seguro.replace(/"/g, '""')}"`;
 }
+
+/** Número da OS para tela, impressão e WhatsApp: "#0" + número (1 → #01, 21 → #021), o zero ajuda a falar ao telefone. */
+export const formatarNumeroOS = (numero?: number | null): string => (numero ? `#0${numero}` : '');

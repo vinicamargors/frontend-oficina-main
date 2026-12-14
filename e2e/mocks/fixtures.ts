@@ -259,6 +259,7 @@ export const ordens: UltimaOS[] = PLANO_OS.map(([status, dias, total], i) => {
   const cliente = i === 1 ? clientes[1] : clientes.find((c) => c.id === veiculo.cliente_id)!;
   return {
     id: uuid(6, i + 1),
+    numero: 21 + i,
     cliente_id: cliente.id,
     veiculo_id: veiculo.id,
     km_atual: veiculo.km_atual,
@@ -341,6 +342,7 @@ export function dossie(cenario: Cenario, osId: string): OSDossie {
   return {
     ordem: {
       id: os.id,
+      numero: os.numero,
       cliente_id: os.cliente_id!,
       veiculo_id: os.veiculo_id!,
       mecanico_responsavel_id: usuarios[3].id,

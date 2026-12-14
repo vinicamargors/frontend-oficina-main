@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBRL, formatData, linkWhatsApp } from '../../src/lib/format';
+import { formatarNumeroOS, formatBRL, formatData, linkWhatsApp } from '../../src/lib/format';
 import { vencimentoFolha } from '../../src/pages/equipe/auxiliares';
 
 describe('format', () => {
@@ -34,4 +34,11 @@ describe('vencimentoFolha', () => {
     expect(vencimentoFolha('2027-01', 31)).toBe('2027-02-28');
     expect(vencimentoFolha('2028-01', 31)).toBe('2028-02-29');
   });
+});
+
+describe('formatarNumeroOS', () => {
+  it.each([[1, '#01'], [21, '#021'], [789, '#0789'], [7891, '#07891'], [null, ''], [undefined, '']])(
+    'formatarNumeroOS(%s) = %s',
+    (n, s) => expect(formatarNumeroOS(n)).toBe(s),
+  );
 });

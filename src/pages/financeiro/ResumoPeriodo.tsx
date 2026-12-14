@@ -14,6 +14,7 @@ export function ResumoPeriodo({
   aReceber,
   despesasPagas,
   despesasPendentes,
+  lucroParcial,
 }: {
   periodo: string;
   carregando: boolean;
@@ -23,6 +24,7 @@ export function ResumoPeriodo({
   aReceber: number;
   despesasPagas: number;
   despesasPendentes: number;
+  lucroParcial: boolean;
 }) {
   return (
     <Panel
@@ -37,7 +39,7 @@ export function ResumoPeriodo({
       ) : (
         <>
           <div className="pb-4 pt-3 lg:px-6 lg:py-0 lg:first:pl-1">
-            <p className="text-sm text-ink-muted">Lucro líquido · {periodo}</p>
+            <p className="text-sm text-ink-muted">Lucro líquido{lucroParcial ? ' parcial' : ''} · {periodo}</p>
             <p
               data-numero-chave
               className={`mt-1 text-[1.75rem] font-semibold leading-tight tabular-nums lg:text-[2rem] ${
@@ -47,6 +49,7 @@ export function ResumoPeriodo({
               {lucroComSinal(lucroLiquido)}
             </p>
             <p className="mt-1 text-sm tabular-nums text-ink-muted">Margem líquida {formatPct(margemLiquida)}</p>
+            {lucroParcial && <p className="mt-1 text-xs text-ink-muted">Vendas sem custo informado estão fora do lucro.</p>}
           </div>
           <div className="flex items-baseline justify-between gap-3 py-3 lg:block lg:px-6 lg:py-0">
             <p className="text-sm text-ink-muted">Entradas recebidas</p>
