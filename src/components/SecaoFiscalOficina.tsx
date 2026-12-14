@@ -11,7 +11,6 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { api } from '../api/client';
-import { useAuth } from '../context/AuthContext';
 import { digitosCep, formatarCep, useBuscaCepAutomatica } from '../lib/cep';
 import { formatData, linkWhatsApp } from '../lib/format';
 import type { FiscalConfig } from '../types';
@@ -19,8 +18,6 @@ import { CampoCertificadoPfx } from './CampoCertificadoPfx';
 import { Badge, Button, CLASSE_CAMPO, Field, Panel, Skeleton, classesBotao } from './ui';
 
 export function SecaoFiscalOficina({ empresaId, podeEditar = true }: { empresaId: string; podeEditar?: boolean }) {
-  const { user } = useAuth();
-  const ehMaster = user?.cargo === 'master';
 
   const [cfg, setCfg] = useState<FiscalConfig | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -36,6 +33,7 @@ export function SecaoFiscalOficina({ empresaId, podeEditar = true }: { empresaId
   const [im, setIm] = useState('');
   const [regime, setRegime] = useState(1);
   const [ambiente, setAmbiente] = useState<'HOMOLOGACAO' | 'PRODUCAO'>('HOMOLOGACAO');
+  const [aliquota, setAliquota] = useState('');
   const [cep, setCep] = useState('');
   const [logradouro, setLogradouro] = useState('');
   const [numero, setNumero] = useState('');
@@ -73,6 +71,7 @@ export function SecaoFiscalOficina({ empresaId, podeEditar = true }: { empresaId
       setIm(d.inscricao_municipal || '');
       setRegime(d.regime_tributario || 1);
       setAmbiente(d.fiscal_ambiente || 'HOMOLOGACAO');
+      setAliquota(d.aliquota_simples != null ? String(d.aliquota_simples) : '');
       setCep(cepFmt);
       setLogradouro(d.logradouro || '');
       setNumero(d.numero_endereco || '');
@@ -131,7 +130,7 @@ export function SecaoFiscalOficina({ empresaId, podeEditar = true }: { empresaId
         inscricao_estadual: ie.trim(),
         inscricao_municipal: im.trim(),
         regime_tributario: Number(regime),
-        ...(ehMaster ? { fiscal_ambiente: ambiente } : {}),
+        ...(aliquota.trim() ? { aliquota_simples: Number(aliquota.replace(',', '.')) } : {}),
         cep: digitosCep(cep),
         logradouro: logradouro.trim(),
         numero_endereco: numero.trim(),
@@ -380,14 +379,15 @@ export function SecaoFiscalOficina({ empresaId, podeEditar = true }: { empresaId
             </select>
           </Field>
 
-          {ehMaster && (
-            <Field rotulo="Ambiente de emissão">
-              <select value={ambiente} onChange={(e) => setAmbiente(e.target.value as 'HOMOLOGACAO' | 'PRODUCAO')} className={CLASSE_CAMPO} disabled={!podeEditar}>
-                <option value="HOMOLOGACAO">Homologação (testes sem valor fiscal)</option>
-                <option value="PRODUCAO">Produção (notas oficiais SEFAZ/Prefeitura)</option>
-              </select>
+          {regime !== 3 && (
+            <Field rotulo="Alíquota do Simples (%)" dica="Informada pela contabilidade. Vazio usa 6%. Vale ao cadastrar a empresa na Corvo.">
+              <input type="text" inputMode="decimal" value={aliquota} onChange={(e) => setAliquota(e.target.value)} placeholder="6,00" className={CLASSE_CAMPO} disabled={!podeEditar} />
             </Field>
           )}
+
+          <Field rotulo="Ambiente de emissão" dica="Definido pela chave da Corvo configurada no servidor.">
+            <input type="text" readOnly value={ambiente === 'PRODUCAO' ? 'Produção (notas oficiais)' : 'Homologação (sem valor fiscal)'} className={CLASSE_CAMPO} />
+          </Field>
 
           <Field
             rotulo="CEP"

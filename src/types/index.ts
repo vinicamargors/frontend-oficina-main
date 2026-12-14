@@ -836,6 +836,7 @@ export interface FiscalConfig {
   fiscal_provider: string;
   fiscal_provider_id?: string | null;
   fiscal_ambiente: 'HOMOLOGACAO' | 'PRODUCAO';
+  aliquota_simples?: number | null;
   certificado_ativo: boolean;
   certificado_validade?: string | null;
   certificado_titular?: string | null;
@@ -860,6 +861,7 @@ export type FiscalConfigUpdateInput = Partial<{
   serie_nfse: string;
   proximo_numero_nfse: number;
   fiscal_ambiente: 'HOMOLOGACAO' | 'PRODUCAO';
+  aliquota_simples?: number | null;
 }>;
 
 export interface NotaFiscalItem {
