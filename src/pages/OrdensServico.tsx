@@ -1,4 +1,4 @@
-import { formatBRL, linkWhatsApp } from '../lib/format';
+import { formatarNumeroOS, formatBRL, linkWhatsApp } from '../lib/format';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { api, OrdenacaoOS } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -1211,7 +1211,7 @@ export function OrdensServico({
     );
 
     const texto = [
-      `*${nomeOficina.toUpperCase()} — ORÇAMENTO / OS*`,
+      `*${nomeOficina.toUpperCase()} — ORÇAMENTO / OS ${formatarNumeroOS(d.ordem.numero)}*`,
       `Olá, *${nomeCli}*! Segue o detalhamento do veículo *${modelo} (${placa})*:`,
       d.ordem.descricao_problema
         ? `\n*Relato/Diagnóstico:* ${d.ordem.descricao_problema}`
@@ -1945,7 +1945,7 @@ export function OrdensServico({
 
             <div className="border border-black rounded px-2.5 py-1 text-right">
               <div className="text-[9px] font-bold uppercase text-black">
-                ORDEM DE SERVIÇO #{os.id.slice(0, 8).toUpperCase()}
+                ORDEM DE SERVIÇO {formatarNumeroOS(os.numero)}
               </div>
               <div className="text-[10px] font-bold text-black">
                 Etapa: {STATUS_OS[statusAtual]?.rotulo ?? os.status} • {formatDataHora(os.data_abertura)}
@@ -2441,7 +2441,7 @@ export function OrdensServico({
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h2 className="text-base font-semibold text-ink text-balance">Etapa do serviço</h2>
               <span className="text-xs text-ink-muted">
-                <span className="font-mono">OS #{os.id.slice(0, 8).toUpperCase()}</span> · aberta em{' '}
+                <span className="font-mono">OS {formatarNumeroOS(os.numero)}</span> · aberta em{' '}
                 <span className="tabular-nums">{formatDataHora(os.data_abertura)}</span>
               </span>
             </div>
@@ -3377,13 +3377,13 @@ export function OrdensServico({
             <input
               type="search"
               name="busca_patio"
-              aria-label="Buscar ordem de serviço por placa, cliente ou sintoma"
+              aria-label="Buscar ordem de serviço por número, placa, cliente ou sintoma"
               autoCorrect="off"
               autoCapitalize="off"
               spellCheck={false}
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              placeholder="Placa, cliente ou defeito…"
+              placeholder="Nº, placa, cliente ou defeito…"
               className={`${CLASSE_CAMPO} pl-9`}
             />
           </div>

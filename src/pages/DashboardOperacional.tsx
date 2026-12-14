@@ -1,4 +1,4 @@
-import { formatBRL, linkWhatsApp } from '../lib/format';
+import { formatarNumeroOS, formatBRL, linkWhatsApp } from '../lib/format';
 import { useEffect, useState, useCallback, useRef, useId, type DragEvent, type ReactNode } from 'react';
 import { api } from '../api/client';
 import { ItemCritico, StatusOS, UltimaOS } from '../types';
@@ -163,7 +163,10 @@ function CardOS({ os, onAbrir, mover }: { os: UltimaOS; onAbrir: () => void; mov
           }`}
         >
           <span className={`flex flex-wrap items-center justify-between gap-2 ${mover.pode ? 'pr-10' : ''}`}>
-            <PlateChip placa={placa} />
+            <span className="flex items-center gap-2">
+              <PlateChip placa={placa} />
+              <span className="shrink-0 font-mono text-xs text-ink-subtle">{formatarNumeroOS(os.numero)}</span>
+            </span>
             {nivel !== 'ok' && <MarcaAtraso nivel={nivel} />}
           </span>
           <span className="mt-3 block truncate text-sm font-medium text-ink">{modelo}</span>
@@ -209,6 +212,7 @@ function LinhaOS({ os, onAbrir, mover }: { os: UltimaOS; onAbrir: () => void; mo
           <span className="flex items-center gap-2">
             <PlateChip placa={placa} />
             <span className="truncate text-sm font-medium text-ink">{modelo}</span>
+            <span className="shrink-0 font-mono text-xs text-ink-subtle">{formatarNumeroOS(os.numero)}</span>
           </span>
           <span className="mt-1 flex gap-1 text-xs text-ink-muted">
             <span className="truncate">{clienteNome}</span>
@@ -366,6 +370,7 @@ function LinhaAntiga({ os, onAbrir }: { os: UltimaOS; onAbrir: () => void }) {
           <span className="flex items-center gap-2">
             <PlateChip placa={placa} />
             <span className="truncate text-sm font-medium text-ink">{modelo}</span>
+            <span className="shrink-0 font-mono text-xs text-ink-subtle">{formatarNumeroOS(os.numero)}</span>
           </span>
           <span className="mt-1 flex gap-1 text-xs text-ink-muted">
             <span className="truncate">{clienteNome}</span>

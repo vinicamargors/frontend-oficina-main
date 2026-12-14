@@ -24,6 +24,14 @@ const folha = (page: Page) => page.getByRole('dialog', { name: 'Confirmar pagame
 const folhaEtapa = (page: Page) => page.getByRole('dialog', { name: /^Mover para / });
 
 test.describe('bancada: confirmação do Pago', () => {
+  test('o número da OS (#0N) aparece na bancada e o UUID não', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    await abrirBancada(page, tema);
+    const os = ordens.find((o) => o.id === OS_BANCADA_ID)!;
+    await expect(page.getByText(`OS #0${os.numero}`)).toBeVisible();
+    await expect(page.getByText(OS_BANCADA_ID.slice(0, 8), { exact: false })).toHaveCount(0);
+  });
+
   test('folha de pagamento: o foco inicial é o título e nenhuma forma vem marcada', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
     await abrirBancada(page, tema);
@@ -462,7 +470,7 @@ test.describe('bancada: etapa atual e confirmações pendentes', () => {
         window.history.pushState({}, '', `/?tab=os&osId=${id}`);
         window.dispatchEvent(new PopStateEvent('popstate'));
       }, osId);
-      await expect(page.getByText(`OS #${osId.slice(0, 8).toUpperCase()}`)).toBeVisible();
+      await expect(page.getByText(`OS #0${ordens.find((o) => o.id === osId)!.numero}`)).toBeVisible();
     };
 
     let destino = outra.id;
