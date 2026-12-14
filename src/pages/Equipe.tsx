@@ -955,7 +955,7 @@ export function Equipe({ empresaId }: EquipeProps) {
                 className={`${CLASSE_CAMPO} tabular-nums`}
               />
             </Field>
-            <Field rotulo="E-mail (opcional, a pessoa pode ajustar)">
+            <Field rotulo="E-mail (opcional)">
               <input
                 type="email"
                 value={emailConvite}
