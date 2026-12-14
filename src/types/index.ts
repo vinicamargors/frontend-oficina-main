@@ -919,3 +919,12 @@ export interface PrecheckEmissaoOS {
   pode_confirmar_sem_lastro: boolean;
   notas_existentes: NotaFiscalItem[];
 }
+
+export interface ConviteEquipeInfo {
+  oficina: string;
+  cargo: CargoUsuario;
+  nome: string;
+  email: string;
+  telefone: string;
+  expira_em: string;
+}

@@ -14,6 +14,7 @@ import { AssinaturasAdmin } from './pages/AssinaturasAdmin';
 import { CheckoutAssinatura } from './pages/CheckoutAssinatura';
 import { AvaliacaoPublicaOS } from './pages/AvaliacaoPublicaOS';
 import { ContadorPublico } from './pages/ContadorPublico';
+import { ConviteEquipe } from './pages/ConviteEquipe';
 import { NotasFiscais } from './pages/NotasFiscais';
 import { api } from './api/client';
 import { AssinaturaResumo, CicloAssinatura, Empresa, RegistroPonto, StatusOS } from './types';
@@ -347,6 +348,9 @@ function AppShell() {
 
   if (modoPublico === 'avaliar' && tokenPublico) {
     return <AvaliacaoPublicaOS token={tokenPublico} />;
+  }
+  if (modoPublico === 'convite' && tokenPublico) {
+    return <ConviteEquipe token={tokenPublico} />;
   }
   if (modoPublico === 'contador' && tokenPublico) {
     return <ContadorPublico token={tokenPublico} />;

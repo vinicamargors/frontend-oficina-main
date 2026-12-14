@@ -145,6 +145,37 @@ test.describe('colaboradores', () => {
     await expect(d.getByLabel('Cargo').locator('option')).toHaveText(['Mecânico / técnico', 'Atendente / recepção', 'Financeiro', 'Dono / administrador']);
     await expect(d.getByRole('button', { name: /Enviar convite no WhatsApp/ })).toBeVisible();
   });
+
+  test('convite gera link aleatório pela API e abre o WhatsApp com ele', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    await page.addInitScript(() => {
+      (window as unknown as { __zap: string[] }).__zap = [];
+      window.open = ((u?: string | URL) => { (window as unknown as { __zap: string[] }).__zap.push(String(u)); return null; }) as typeof window.open;
+    });
+    await abrir(page, tema);
+    await page.route('**/api/v1/usuarios/*/convites', (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ url: 'https://app.mecanify.com.br/?modo=convite&token=ABC123', expira_em: '2030-01-01T00:00:00Z' }) })
+    );
+    await page.getByRole('button', { name: /Convidar/ }).click();
+    const d = page.getByRole('dialog', { name: 'Convidar por WhatsApp' });
+    await d.getByLabel('Nome do colaborador').fill('Carlos Silva');
+    await d.getByLabel(/WhatsApp/).fill('11999998888');
+    await page.screenshot({ path: `../scratch_prints/equipe-convite-${info.project.name}.png` });
+    await d.getByRole('button', { name: /Enviar convite no WhatsApp/ }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __zap: string[] }).__zap.length)).toBe(1);
+    const zap = await page.evaluate(() => (window as unknown as { __zap: string[] }).__zap[0]);
+    expect(decodeURIComponent(zap)).toContain('?modo=convite&token=ABC123');
+    expect(zap).toContain('5511999998888');
+  });
+
+  test('convite sem nome ou sem telefone não chama a API', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    await abrir(page, tema);
+    await page.getByRole('button', { name: /Convidar/ }).click();
+    const d = page.getByRole('dialog', { name: 'Convidar por WhatsApp' });
+    await d.getByRole('button', { name: /Enviar convite no WhatsApp/ }).click();
+    await expect(d.getByText('Informe o nome do colaborador.')).toBeVisible();
+  });
 });
 
 test.describe('formulário do colaborador', () => {

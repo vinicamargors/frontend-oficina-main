@@ -498,13 +498,34 @@ export function Equipe({ empresaId }: EquipeProps) {
     window.open(linkWhatsApp(tel, linhas.join('\n')), '_blank');
   };
 
-  const handleEnviarConviteWhatsApp = () => {
-    abrirWhatsAppAcesso({
-      nome: nomeConvite,
-      telefone: telConvite,
-      cargo: cargoConvite,
-      email: emailConvite,
-    });
+  const [gerandoConvite, setGerandoConvite] = useState(false);
+  const [erroConvite, setErroConvite] = useState<string | null>(null);
+
+  // Gera um link aleatório (uso único, 72 h) e abre o WhatsApp com ele
+  const handleEnviarConviteWhatsApp = async () => {
+    setErroConvite(null);
+    if (nomeConvite.trim().length < 2) return setErroConvite('Informe o nome do colaborador.');
+    if (telConvite.replace(/\D/g, '').length < 10) return setErroConvite('Informe o WhatsApp com DDD.');
+    setGerandoConvite(true);
+    try {
+      const { url } = await api.gerarConviteEquipe(empresaId, {
+        nome: nomeConvite.trim(),
+        email: emailConvite.trim() || null,
+        telefone: telConvite,
+        cargo: cargoConvite,
+      });
+      const linhas = [
+        `Olá, *${nomeConvite.trim()}*! Você foi convidado para a equipe da oficina *${identidadeOficina.nome}* no Mecanify (${rotuloCargo(cargoConvite)}).`,
+        `Abra o link, confira seus dados e crie sua senha (vale por 72 horas e só pode ser usado uma vez): ${url}`,
+      ];
+      window.open(linkWhatsApp(telConvite.replace(/\D/g, ''), linhas.join('\n')), '_blank');
+      setModalConviteAberto(false);
+      dispararFeedback('Convite gerado! O link vale por 72 horas.');
+    } catch (e) {
+      setErroConvite((e as Error).message || 'Não foi possível gerar o convite.');
+    } finally {
+      setGerandoConvite(false);
+    }
   };
 
   // Automação: Lançar Folha no Contas a Pagar — prévia e soma vêm do servidor
@@ -912,32 +933,8 @@ export function Equipe({ empresaId }: EquipeProps) {
       <Folha aberto={modalConviteAberto} titulo="Convidar por WhatsApp" aoCancelar={() => setModalConviteAberto(false)}>
         <div className="space-y-4">
           <p className="text-xs text-ink-muted">
-            Envie o link oficial de acesso ao painel. Para a pessoa entrar, cadastre antes o e-mail e a senha inicial em{' '}
-            <strong className="font-medium text-ink">Novo colaborador</strong>.
+            Enviamos um link exclusivo, válido por 72 horas e de uso único. A pessoa confere os dados, cria a própria senha e já entra.
           </p>
-          {usuariosAtivos.length > 0 && (
-            <Field rotulo="Preencher com colaborador já cadastrado (opcional)">
-              <select
-                defaultValue=""
-                onChange={(e) => {
-                  const escolhido = usuariosAtivos.find((u) => u.id === e.target.value);
-                  if (!escolhido) return;
-                  setNomeConvite(escolhido.nome);
-                  setTelConvite(escolhido.telefone || '');
-                  setEmailConvite(escolhido.email || '');
-                  if (escolhido.cargo !== 'master') setCargoConvite(escolhido.cargo);
-                }}
-                className={CLASSE_CAMPO}
-              >
-                <option value="">Escolher da lista…</option>
-                {usuariosAtivos.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.nome} ({rotuloCargo(u.cargo)})
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
           <Field rotulo="Nome do colaborador">
             <input
               type="text"
@@ -958,7 +955,7 @@ export function Equipe({ empresaId }: EquipeProps) {
                 className={`${CLASSE_CAMPO} tabular-nums`}
               />
             </Field>
-            <Field rotulo="E-mail cadastrado (opcional)">
+            <Field rotulo="E-mail (opcional, a pessoa pode ajustar)">
               <input
                 type="email"
                 value={emailConvite}
@@ -977,12 +974,17 @@ export function Equipe({ empresaId }: EquipeProps) {
               ))}
             </select>
           </Field>
+          {erroConvite && (
+            <p role="alert" className="text-sm text-danger">
+              {erroConvite}
+            </p>
+          )}
         </div>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variante="secundario" onClick={() => setModalConviteAberto(false)}>
             Fechar
           </Button>
-          <Button icone={Send} onClick={handleEnviarConviteWhatsApp}>
+          <Button icone={Send} carregando={gerandoConvite} onClick={handleEnviarConviteWhatsApp}>
             Enviar convite no WhatsApp
           </Button>
         </div>

@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import type { ConviteEquipeInfo } from '../types';
 import { hojeLocalISO } from '../lib/data';
 import {
   Cliente,
@@ -909,6 +910,17 @@ export const api = {
 
   gerarLinkContador: (empresaId: string): Promise<{ token: string; caminho: string; url: string }> =>
     post(`/fiscal-config/${empresaId}/link-contador`, {}),
+
+  gerarConviteEquipe: (
+    empresaId: string,
+    dados: { nome: string; email?: string | null; telefone?: string | null; cargo: string }
+  ) => post<{ url: string; expira_em: string }>(`/usuarios/${empresaId}/convites`, dados),
+
+  obterConviteEquipe: (token: string) =>
+    request<ConviteEquipeInfo>(`/usuarios/convites/${encodeURIComponent(token)}`),
+
+  aceitarConviteEquipe: (token: string, dados: { nome: string; email: string; senha: string }) =>
+    post<{ email: string }>(`/usuarios/convites/${encodeURIComponent(token)}/aceitar`, dados),
 
   obterContadorPublico: (token: string): Promise<FiscalConfig> =>
     request<FiscalConfig>(`/fiscal-config/contador/${encodeURIComponent(token)}`),
