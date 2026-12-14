@@ -21,16 +21,13 @@ import { Folha } from './Folha';
 export async function abrirOuBaixarBlobNota(empresaId: string, nota: NotaFiscalItem, formato: 'pdf' | 'xml') {
   const blob = await api.baixarNotaFiscalBlob(empresaId, nota.id, formato);
   const url = URL.createObjectURL(blob);
-  if (formato === 'pdf') {
-    window.open(url, '_blank', 'noopener,noreferrer');
-  } else {
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${nota.tipo}_${nota.numero || nota.id}.xml`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  }
+  // Download direto com nome: abrir o blob numa aba e salvar depois falha ("problema de rede") porque o URL é revogado.
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${nota.tipo}_${nota.numero || nota.id}.${formato}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 15_000);
 }
 
