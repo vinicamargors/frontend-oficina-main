@@ -23,7 +23,7 @@ export function ModalAgendar({
   tipos: TipoAtendimento[];
   evento?: EventoAgenda | null;
   /** Horário vazio clicado na grade. */
-  inicial?: { dia: string; hora: string } | null;
+  inicial?: { dia: string; hora: string; fim?: string } | null;
   aoFechar: () => void;
   aoSalvar: () => void;
 }) {
@@ -33,6 +33,8 @@ export function ModalAgendar({
   const [problema, setProblema] = useState('');
   const [dia, setDia] = useState('');
   const [hora, setHora] = useState('08:00');
+  // faixa arrastada na grade: vira a duração do agendamento até a pessoa escolher outro tipo
+  const [duracaoFaixa, setDuracaoFaixa] = useState<number | null>(null);
   const [tipoId, setTipoId] = useState('');
   const [telefone, setTelefone] = useState('');
   const [placa, setPlaca] = useState('');
@@ -51,6 +53,7 @@ export function ModalAgendar({
     setProblema(evento?.problema ?? '');
     setDia(evento ? diaBR(evento.inicio) : inicial?.dia ?? '');
     setHora(evento ? horaBR(evento.inicio) : inicial?.hora ?? '08:00');
+    setDuracaoFaixa(!evento && inicial?.fim ? minutosEntre(inicial.hora, inicial.fim) : null);
     setTipoId(evento?.tipo_atendimento_id ?? ativos[0]?.id ?? '');
     setTelefone(evento?.telefone ?? '');
     setPlaca(evento?.placa ?? '');
@@ -75,7 +78,7 @@ export function ModalAgendar({
     setErro(null);
     try {
       const inicio = isoBR(dia, hora);
-      const duracao = evento ? Math.round((instanteBR(evento.fim) - instanteBR(evento.inicio)) / 60_000) : (ativos.find((t) => t.id === tipoId)?.duracao_min ?? 60);
+      const duracao = evento ? Math.round((instanteBR(evento.fim) - instanteBR(evento.inicio)) / 60_000) : (duracaoFaixa ?? ativos.find((t) => t.id === tipoId)?.duracao_min ?? 60);
       const fim = maisMinutos(inicio, duracao);
       const campos = {
         cliente_nome: nome.trim(),
@@ -123,9 +126,14 @@ export function ModalAgendar({
             <input type="time" step={1800} className={CLASSE_CAMPO} value={hora} onChange={(e) => setHora(e.target.value)} required />
           </Field>
         </div>
+        {duracaoFaixa != null && !evento && (
+          <p className="text-sm text-ink-muted" data-testid="faixa-escolhida">
+            Faixa escolhida: {hora}–{maisHoraCurta(hora, duracaoFaixa)} ({duracaoFaixa} min)
+          </p>
+        )}
         {ativos.length > 0 && !evento && (
           <Field rotulo="Tipo">
-            <select className={CLASSE_CAMPO} value={tipoId} onChange={(e) => setTipoId(e.target.value)}>
+            <select className={CLASSE_CAMPO} value={tipoId} onChange={(e) => (setTipoId(e.target.value), setDuracaoFaixa(null))}>
               {ativos.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.nome} · {t.duracao_min} min
@@ -182,3 +190,14 @@ export function ModalAgendar({
     </Folha>
   );
 }
+
+const minutosEntre = (de: string, ate: string) => {
+  const [h1, m1] = de.split(':').map(Number);
+  const [h2, m2] = ate.split(':').map(Number);
+  return h2 * 60 + m2 - (h1 * 60 + m1);
+};
+const maisHoraCurta = (hora: string, min: number) => {
+  const [h, m] = hora.split(':').map(Number);
+  const t = h * 60 + m + min;
+  return `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+};

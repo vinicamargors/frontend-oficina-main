@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as PEvent, type ReactNode } from 'react';
 import { Ban } from 'lucide-react';
 import type { AgendaConfig, EventoAgenda } from '../../types';
 import { ocupacaoMaxDoDia } from './datas';
@@ -68,8 +68,8 @@ export function GradeHoras({
   /** Minutos desde 00:00 de Brasília: desenha a linha do "agora" no dia de hoje. */
   agoraMin?: number | null;
   onAbrir?: (e: EventoAgenda) => void;
-  /** Clique num horário livre da coluna: dia e `HH:MM` (arredondado para a faixa de 30 min). */
-  onVazio?: (dia: string, hora: string) => void;
+  /** Clique (ou arrasto, com `fim`) num horário livre da coluna: dia e `HH:MM` arredondados para a faixa de 30 min. */
+  onVazio?: (dia: string, hora: string, fim?: string) => void;
 }) {
   const { iniMin, fimMin } = faixaDeHoras(dias, config, eventos);
   const alturaRem = ((fimMin - iniMin) / SLOT_MIN) * SLOT_REM;
@@ -77,6 +77,25 @@ export function GradeHoras({
   const largura = dias.length > 1 ? COLUNA_MIN_REM : 0;
   const colunas: CSSProperties = { gridTemplateColumns: `3rem repeat(${dias.length}, minmax(${largura}rem, 1fr))`, minWidth: `calc(3rem + ${dias.length * largura}rem)` };
   const rolagem = useRef<HTMLDivElement>(null);
+  // Arrastar num horário livre seleciona uma faixa (como no Teams): índices das faixas de 30 min em `dia`.
+  const [sel, setSel] = useState<{ dia: string; a: number; b: number } | null>(null);
+  const arrastou = useRef(false);
+  const nFaixas = (fimMin - iniMin) / SLOT_MIN;
+  const faixaDoPonteiro = (ev: PEvent<HTMLDivElement>) => {
+    const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const i = Math.floor((ev.clientY - ev.currentTarget.getBoundingClientRect().top) / (SLOT_REM * remPx));
+    return Math.min(Math.max(i, 0), nFaixas - 1);
+  };
+  useEffect(() => {
+    if (!sel) return;
+    const sair = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      arrastou.current = true; // o clique que vem ao soltar o botão não pode abrir o agendar
+      setSel(null);
+    };
+    window.addEventListener('keydown', sair);
+    return () => window.removeEventListener('keydown', sair);
+  }, [sel]);
   // Ao abrir: leva a hora de agora (hoje) ou o primeiro carro do período para a vista, sem animação.
   const chave = dias.join(',');
   useEffect(() => {
@@ -137,15 +156,51 @@ export function GradeHoras({
               data-testid={`dia-${d}`}
               role="group"
               aria-label={rotuloLongo(d)}
-              className="relative border-l border-line"
+              className="relative select-none border-l border-line"
               style={{ height: `${alturaRem}rem`, ...LINHAS }}
+              onPointerDown={(ev) => {
+                arrastou.current = false;
+                // toque segue só o clique: arrastar com o dedo é rolar a grade
+                if (!onVazio || ev.target !== ev.currentTarget || ev.button !== 0 || ev.pointerType === 'touch') return;
+                ev.currentTarget.setPointerCapture(ev.pointerId);
+                const i = faixaDoPonteiro(ev);
+                setSel({ dia: d, a: i, b: i });
+              }}
+              onPointerMove={(ev) => {
+                if (sel?.dia !== d) return;
+                const i = faixaDoPonteiro(ev);
+                if (i !== sel.b) setSel({ ...sel, b: i });
+              }}
+              onPointerUp={() => {
+                if (sel?.dia !== d) return;
+                arrastou.current = true;
+                const lo = Math.min(sel.a, sel.b);
+                const hi = Math.max(sel.a, sel.b);
+                setSel(null);
+                onVazio?.(d, hhmm(iniMin + lo * SLOT_MIN), lo === hi ? undefined : hhmm(iniMin + (hi + 1) * SLOT_MIN));
+              }}
+              onPointerCancel={() => setSel(null)}
               onClick={(ev) => {
+                if (arrastou.current) {
+                  arrastou.current = false;
+                  return;
+                }
                 if (!onVazio || ev.target !== ev.currentTarget) return;
                 const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
                 const faixa = Math.floor((ev.clientY - ev.currentTarget.getBoundingClientRect().top) / (SLOT_REM * remPx));
                 onVazio(d, hhmm(iniMin + faixa * SLOT_MIN));
               }}
             >
+              {sel?.dia === d && (
+                <div
+                  aria-hidden="true"
+                  data-testid="selecao-faixa"
+                  className="pointer-events-none absolute inset-x-0.5 z-[12] rounded-md bg-brand/15 px-1.5 py-0.5 text-xs font-medium text-brand-ink ring-2 ring-inset ring-brand"
+                  style={{ top: rem(Math.min(sel.a, sel.b) * SLOT_MIN), height: rem((Math.abs(sel.a - sel.b) + 1) * SLOT_MIN) }}
+                >
+                  {hhmm(iniMin + Math.min(sel.a, sel.b) * SLOT_MIN)}–{hhmm(iniMin + (Math.max(sel.a, sel.b) + 1) * SLOT_MIN)}
+                </div>
+              )}
               {exp && !exp.aberto && (
                 <Faixa de={iniMin} ate={fimMin} iniMin={iniMin} fimMin={fimMin} className="bg-muted/60">
                   <span className="block p-2 text-xs text-ink-subtle">Fechado</span>

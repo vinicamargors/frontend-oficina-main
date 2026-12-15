@@ -19,7 +19,7 @@ export function VisaoDia({
   config: AgendaConfig | null;
   hoje: string;
   onAbrir?: (e: EventoAgenda) => void;
-  onVazio?: (dia: string, hora: string) => void;
+  onVazio?: (dia: string, hora: string, fim?: string) => void;
 }) {
   // linha do "agora": só no dia de hoje, atualizada a cada minuto
   const [agoraMin, setAgoraMin] = useState(minutosAgoraBR);
