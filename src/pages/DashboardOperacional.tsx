@@ -213,17 +213,16 @@ function LinhaOS({ os, onAbrir, mover }: { os: UltimaOS; onAbrir: () => void; mo
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <PlateChip placa={placa} />
-            <span className="truncate text-sm font-medium text-ink">{modelo}</span>
-            <span className="shrink-0 font-mono text-xs text-ink-subtle">{formatarNumeroOS(os.numero)}</span>
+            <span className="min-w-0 truncate text-sm font-medium text-ink">{modelo}</span>
           </span>
           <span className="mt-1 flex gap-1 text-xs text-ink-muted">
+            <span className="shrink-0 font-mono text-ink-subtle">{formatarNumeroOS(os.numero)} ·</span>
             <span className="truncate">{clienteNome}</span>
-            <span className="shrink-0">· {textoDias(dias)}</span>
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
           <span className="text-sm font-semibold tabular-nums text-ink">{formatBRL(os.total_geral)}</span>
-          {nivel !== 'ok' && <MarcaAtraso nivel={nivel} />}
+          {nivel !== 'ok' ? <MarcaAtraso nivel={nivel} /> : <span className="text-xs text-ink-muted">{textoDias(dias)}</span>}
         </span>
       </button>
       {controles > 0 && (
@@ -371,10 +370,10 @@ function LinhaAntiga({ os, onAbrir }: { os: UltimaOS; onAbrir: () => void }) {
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <PlateChip placa={placa} />
-            <span className="truncate text-sm font-medium text-ink">{modelo}</span>
-            <span className="shrink-0 font-mono text-xs text-ink-subtle">{formatarNumeroOS(os.numero)}</span>
+            <span className="min-w-0 truncate text-sm font-medium text-ink">{modelo}</span>
           </span>
           <span className="mt-1 flex gap-1 text-xs text-ink-muted">
+            <span className="shrink-0 font-mono text-ink-subtle">{formatarNumeroOS(os.numero)} ·</span>
             <span className="truncate">{clienteNome}</span>
             <span className="shrink-0">· {STATUS_OS[st].rotulo}</span>
           </span>

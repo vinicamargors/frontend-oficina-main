@@ -42,7 +42,6 @@ export function LinhaOrdem({
         <span className="flex items-center gap-3">
           <PlateChip placa={placa} />
           <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{modelo}</span>
-          <span className="shrink-0 font-mono text-xs text-ink-subtle">{formatarNumeroOS(os.numero)}</span>
           <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">{formatBRL(os.total_geral)}</span>
         </span>
         <span className="mt-1 flex min-w-0 items-center gap-2 lg:mt-2">
@@ -50,7 +49,7 @@ export function LinhaOrdem({
             <StatusBadge status={st} />
           </span>
           <span className="min-w-0 truncate text-xs text-ink-muted">
-            {clienteNome} · {textoDias(dias)}
+            <span className="font-mono text-ink-subtle">{formatarNumeroOS(os.numero)}</span> · {clienteNome} · {textoDias(dias)}
           </span>
           {defeito && (
             <span title={defeito} className="min-w-0 flex-[1_1_0%] truncate text-xs text-ink-subtle">
