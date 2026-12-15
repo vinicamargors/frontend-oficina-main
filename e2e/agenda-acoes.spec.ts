@@ -8,11 +8,11 @@ import type { EventoAgenda } from '../src/types';
 const TIPOS = [{ id: 'tipo-1', empresa_id: agendaConfig.empresa_id, nome: 'Atendimento', duracao_min: 60, ativo: true, ordem: 0 }];
 type Escrita = { metodo: string; caminho: string; corpo: Record<string, unknown> };
 
-async function abrir(page: Page, tema: 'claro' | 'escuro', opcoes: { lotarSabado?: boolean; vagas?: number; tela?: 'agenda' | 'bancada' | 'oficina'; cargo?: 'DONO' | 'MECANICO' } = {}) {
+async function abrir(page: Page, tema: 'claro' | 'escuro', opcoes: { lotarSabado?: boolean; vagas?: number; tela?: 'agenda' | 'bancada' | 'oficina'; cargo?: 'DONO' | 'MECANICO'; eventos?: EventoAgenda[] } = {}) {
   await page.clock.setFixedTime(AGORA_AGENDA);
   await simularBackend(page, 'cheio');
   const base = calendarioAgenda('cheio');
-  const eventos: EventoAgenda[] = [...base.eventos];
+  const eventos: EventoAgenda[] = opcoes.eventos ?? [...base.eventos];
   const escritas: Escrita[] = [];
   const cfg = { ...agendaConfig, vagas: opcoes.vagas ?? agendaConfig.vagas };
   let seq = 100;
@@ -284,5 +284,29 @@ test.describe('agenda: configurações na Oficina', () => {
     await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveCount(0);
     await expect(page.getByRole('heading', { level: 1, name: 'Dados da oficina' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Dados da oficina' })).toHaveCount(0);
+  });
+});
+
+test.describe('agenda: reservas sobrepostas', () => {
+  test('duas reservas no mesmo dia dividem a coluna, cada uma no seu horário e dentro da grade', async ({ page }, info) => {
+    test.skip(info.project.name.includes('390'), 'no celular a semana é uma lista');
+    const { tema } = contextoDoProjeto(info);
+    const base = calendarioAgenda('cheio').eventos[0];
+    const reserva = (id: string, nome: string, inicio: string) =>
+      ({ ...base, id, tipo: 'RESERVA', status: 'CONFIRMADO', cliente_nome: nome, carro: 'Fit', placa: null, os_id: `os-${id}`, os_numero: null,
+         inicio, fim: '2026-12-17T18:00:00-03:00', tipo_atendimento_id: null }) as EventoAgenda;
+    await abrir(page, tema, { eventos: [reserva('r1', 'Gustavo', '2026-12-17T08:00:22-03:00'), reserva('r2', 'Tavares', '2026-12-17T08:38:37-03:00')] });
+
+    const col = dia(page, '2026-12-17');
+    const box = (await col.boundingBox())!;
+    const g = (await col.getByRole('button', { name: /Gustavo/ }).boundingBox())!;
+    const t = (await col.getByRole('button', { name: /Tavares/ }).boundingBox())!;
+    // lado a lado (metade da coluna cada), começando no próprio horário e terminando às 18h, sem sair da coluna
+    expect(g.width).toBeLessThan(box.width * 0.6);
+    expect(t.x).toBeGreaterThan(g.x + g.width - 4);
+    expect(t.y).toBeGreaterThan(g.y);
+    expect(t.y - g.y).toBeLessThan(80);
+    expect(Math.abs(t.y + t.height - (g.y + g.height))).toBeLessThanOrEqual(3);
+    expect(t.y + t.height).toBeLessThanOrEqual(box.y + box.height + 1);
   });
 });
