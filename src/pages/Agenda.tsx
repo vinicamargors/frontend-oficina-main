@@ -21,7 +21,7 @@ export function Agenda({ empresaId, onNavigateTab }: { empresaId: string; onNavi
   const [config, setConfig] = useState<AgendaConfig | null>(null);
   const [tipos, setTipos] = useState<TipoAtendimento[]>([]);
   const [aberto, setAberto] = useState<EventoAgenda | null>(null);
-  const [agendando, setAgendando] = useState<{ evento: EventoAgenda | null; inicial: { dia: string; hora: string } | null } | null>(null);
+  const [agendando, setAgendando] = useState<{ evento: EventoAgenda | null; inicial: { dia: string; hora: string; fim?: string } | null } | null>(null);
   const [bloqueando, setBloqueando] = useState(false);
   const [chegando, setChegando] = useState<EventoAgenda | null>(null);
   const [visao, setVisao] = useState<VisaoAgenda>('semana');
@@ -137,7 +137,7 @@ export function Agenda({ empresaId, onNavigateTab }: { empresaId: string; onNavi
     const novo = visao === 'mes' ? new Date(d.getFullYear(), d.getMonth() + passo, 1, 12) : new Date(d.getFullYear(), d.getMonth(), d.getDate() + passo * (visao === 'semana' ? 7 : 1), 12);
     setReferencia(dataLocalISO(novo));
   };
-  const novoNoHorario = (dia: string, hora: string) => setAgendando({ evento: null, inicial: { dia, hora } });
+  const novoNoHorario = (dia: string, hora: string, fim?: string) => setAgendando({ evento: null, inicial: { dia, hora, fim } });
   const abrirDia = (dia: string) => {
     setReferencia(dia);
     setVisao('dia');

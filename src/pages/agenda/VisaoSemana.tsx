@@ -12,7 +12,7 @@ interface Props {
   config: AgendaConfig | null;
   hoje: string;
   onAbrir?: (e: EventoAgenda) => void;
-  onVazio?: (dia: string, hora: string) => void;
+  onVazio?: (dia: string, hora: string, fim?: string) => void;
 }
 
 /** Celular: cada dia é uma seção que abre e fecha, com os eventos em lista (a grade de colunas não cabe em 390px). */

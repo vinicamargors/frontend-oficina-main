@@ -63,6 +63,12 @@ async function abrir(page: Page, tema: 'claro' | 'escuro', opcoes: { lotarSabado
   return { escritas, eventos };
 }
 
+const topoDaGrade = async (page: Page) => {
+  await page.locator('[data-grade-rolagem]').evaluate((el) => {
+    el.scrollIntoView({ block: 'start' });
+    el.scrollTop = 0;
+  });
+};
 const dia = (page: Page, iso: string) => page.getByTestId(`dia-${iso}`);
 const folha = (page: Page, nome: string) => page.getByRole('dialog', { name: nome });
 
@@ -90,6 +96,60 @@ test.describe('agenda: agendar, chegou e bloqueio', () => {
     expect(new Date(String(post.corpo.fim)).getTime() - new Date(String(post.corpo.inicio)).getTime()).toBe(60 * 60_000);
     await expect(dia(page, '2026-12-16').getByRole('button', { name: /Zeca Teste/ })).toBeVisible();
     if (erros.length) expect(erros).toEqual([]);
+  });
+
+  test('arrastar num horário livre seleciona a faixa e agenda com essa duração', async ({ page }, info) => {
+    test.skip(info.project.name.includes('390'), 'no celular a semana é uma lista; o arrasto é do mouse');
+    const { tema } = contextoDoProjeto(info);
+    const { escritas } = await abrir(page, tema);
+
+    await topoDaGrade(page);
+    const col = dia(page, '2026-12-18');
+    const box = (await col.boundingBox())!;
+    const faixaPx = 2.5 * (await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize)));
+    const y = (i: number) => box.y + faixaPx * (i + 0.5);
+    // da 3ª à 6ª faixa (abaixo do cabeçalho fixo)
+    const x = box.x + box.width / 2;
+    // da 2ª à 5ª faixa de 30 min do dia: 2 h
+    await page.mouse.move(x, y(2));
+    await page.mouse.down();
+    await page.mouse.move(x, y(4), { steps: 4 });
+    await page.mouse.move(x, y(5), { steps: 4 });
+    const sel = page.getByTestId('selecao-faixa');
+    await expect(sel).toBeVisible();
+    const faixa = (await sel.textContent())!.trim();
+    await page.mouse.up();
+    await expect(sel).toHaveCount(0);
+
+    const f = folha(page, 'Agendar');
+    await expect(f).toBeVisible();
+    await expect(f.getByLabel('Dia')).toHaveValue('2026-12-18');
+    await expect(f.getByTestId('faixa-escolhida')).toContainText(`${faixa.replace('–', '–')} (120 min)`);
+    await f.getByLabel('Nome').fill('Arrasto Teste');
+    await f.getByLabel('Carro').fill('Gol');
+    await f.getByLabel('Problema').fill('Revisão');
+    await f.getByRole('button', { name: 'Agendar', exact: true }).click();
+    await expect(f).toBeHidden();
+
+    const post = escritas.find((e) => e.metodo === 'POST' && e.caminho === '/eventos')!;
+    expect(new Date(String(post.corpo.fim)).getTime() - new Date(String(post.corpo.inicio)).getTime()).toBe(120 * 60_000);
+  });
+
+  test('Esc cancela a seleção sem abrir o agendar', async ({ page }, info) => {
+    test.skip(info.project.name.includes('390'), 'no celular a semana é uma lista');
+    const { tema } = contextoDoProjeto(info);
+    const { escritas } = await abrir(page, tema);
+    await topoDaGrade(page);
+    const box = (await dia(page, '2026-12-18').boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + 70);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + 190, { steps: 4 });
+    await expect(page.getByTestId('selecao-faixa')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('selecao-faixa')).toHaveCount(0);
+    await page.mouse.up();
+    await expect(folha(page, 'Agendar')).toBeHidden();
+    expect(escritas).toHaveLength(0);
   });
 
   test('horário lotado pede confirmação e grava com forçar', async ({ page }, info) => {
