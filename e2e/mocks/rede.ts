@@ -2,6 +2,8 @@ import type { Page, Route, Request } from '@playwright/test';
 import {
   EMPRESA_ID,
   OS_BANCADA_ID,
+  agendaConfig,
+  calendarioAgenda,
   OS_FINALIZADA_ID,
   TOKEN_AVALIACAO,
   avaliacoes,
@@ -38,6 +40,7 @@ export type Tela =
   | 'bancada'
   | 'clientes'
   | 'estoque'
+  | 'agenda'
   | 'financeiro'
   | 'equipe'
   | 'oficina'
@@ -65,6 +68,7 @@ export const CAMINHO_DA_TELA: Record<Tela, string> = {
   bancada: `/?tab=os&osId=${OS_BANCADA_ID}`,
   clientes: '/?tab=clientes',
   estoque: '/?tab=estoque',
+  agenda: '/?tab=agenda',
   financeiro: '/?tab=financeiro',
   equipe: '/?tab=equipe',
   oficina: '/?tab=oficina',
@@ -160,6 +164,8 @@ const GET: Array<[RegExp, Handler]> = [
   [/^\/notas-fiscais\/[^/]+$/, () => ({ items: [], total: 0, skip: 0, limit: 30, resumo: { total_pecas_nfe: 0, total_servicos_nfse: 0, autorizadas: 0, pendentes_ou_rejeitadas: 0 } })],
   [/^\/clientes\/[^/]+\/paginado$/, ({ q, cenario }) => paginar(listaClientes(cenario), q, ['nome', 'telefone', 'cpf_cnpj'], 'nome')],
   [/^\/veiculos\/[^/]+\/paginado$/, ({ q, cenario }) => paginar(listaVeiculos(cenario).filter((v) => !q.get('cliente_id') || v.cliente_id === q.get('cliente_id')), q, ['placa', 'modelo', 'marca'], 'placa')],
+  [/^\/agenda\/[^/]+\/config$/, () => ({ config: agendaConfig, tipos: [] })],
+  [/^\/agenda\/[^/]+\/calendario$/, ({ cenario }) => calendarioAgenda(cenario)],
   [/^\/estoque\/[^/]+\/paginado$/, ({ q, cenario }) => paginar(listaEstoque(cenario, q.get('categoria')).itens, q, ['nome', 'codigo'], 'nome')],
   [/^\/estoque\/[^/]+\/resumo$/, ({ q, cenario }) => listaEstoque(cenario, q.get('categoria')).stats],
   [/^\/clientes\/[^/]+$/, ({ cenario }) => listaClientes(cenario)],

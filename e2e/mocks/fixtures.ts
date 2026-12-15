@@ -1,4 +1,7 @@
 import type {
+  AgendaConfig,
+  CalendarioResposta,
+  EventoAgenda,
   AvaliacaoOS,
   CargoUsuario,
   Cliente,
@@ -686,5 +689,84 @@ export function assinaturaDetalhada(cenario: Cenario) {
     },
     planos_disponiveis: planosCatalogo,
     pagamentos: [],
+  };
+}
+
+// ---------------------------------------------------------------- agenda
+/** Relógio congelado dos testes da agenda: quarta, 16/12/2026, 12:00 em Brasília. A semana mostrada é 14 a 19/12. */
+export const AGORA_AGENDA = new Date('2026-12-16T15:00:00Z');
+
+const grade = (inicio: string, fim: string, almoco = true) => ({
+  ativo: true,
+  inicio,
+  fim,
+  almoco_inicio: almoco ? '12:00' : null,
+  almoco_fim: almoco ? '13:00' : null,
+});
+const diaFechado = { ativo: false, inicio: null, fim: null, almoco_inicio: null, almoco_fim: null };
+
+/** 4 vagas, seg–sex 8–18 (almoço 12–13), sáb 8–12, domingo fechado; +Sáb desligado para o teste do toggle. */
+export const agendaConfig: AgendaConfig = {
+  id: uuid(7, 1),
+  empresa_id: EMPRESA_ID,
+  vagas: 4,
+  grade_semanal: { '0': diaFechado, '1': grade('08:00', '18:00'), '2': grade('08:00', '18:00'), '3': grade('08:00', '18:00'), '4': grade('08:00', '18:00'), '5': grade('08:00', '18:00'), '6': grade('08:00', '12:00', false) },
+  exibir_sabado: false,
+  exibir_domingo: false,
+  antecedencia_min_horas: 2,
+  janela_max_dias: 45,
+  trabalhar_feriados: false,
+  link_publico_ativo: false,
+  slug_publico: null,
+  mensagem_confirmacao: null,
+  tv_ativo: false,
+  updated_at: '2026-12-01T12:00:00-03:00',
+};
+
+const evento = (n: number, e: Partial<EventoAgenda> & Pick<EventoAgenda, 'tipo' | 'inicio' | 'fim'>): EventoAgenda => ({
+  id: uuid(8, n),
+  empresa_id: EMPRESA_ID,
+  status: 'CONFIRMADO',
+  origem: 'OFICINA',
+  cliente_nome: null,
+  carro: null,
+  problema: null,
+  telefone: null,
+  placa: null,
+  tipo_atendimento_id: null,
+  mecanico_id: null,
+  cliente_id: null,
+  veiculo_id: null,
+  os_id: null,
+  os_numero: null,
+  motivo: null,
+  criado_por: null,
+  created_at: '2026-12-10T12:00:00-03:00',
+  updated_at: '2026-12-10T12:00:00-03:00',
+  ...e,
+});
+
+export function calendarioAgenda(cenario: Cenario): CalendarioResposta {
+  if (cenario === 'vazio') return { eventos: [], sem_agendamento: [], folgas: [], feriados: [] };
+  return {
+    eventos: [
+      // reserva de vaga de segunda 08:00 a quarta 18:00: barra contínua em três dias
+      evento(1, { tipo: 'RESERVA', inicio: '2026-12-14T08:00:00-03:00', fim: '2026-12-16T18:00:00-03:00', cliente_nome: 'Paulo Teste', carro: 'Fiat Toro', placa: 'QRS4T56', os_id: uuid(9, 1), os_numero: 1042, problema: 'Peça importada' }),
+      // quinta: três carros ao mesmo tempo = 3/4
+      evento(2, { tipo: 'CHEGADA', inicio: '2026-12-17T09:00:00-03:00', fim: '2026-12-17T10:00:00-03:00', status: 'CHEGOU', cliente_nome: 'Ana Teste', carro: 'VW Gol 1.0', placa: 'BRA2E19', problema: 'Barulho na suspensão dianteira ao passar em lombadas' }),
+      evento(3, { tipo: 'CHEGADA', inicio: '2026-12-17T09:00:00-03:00', fim: '2026-12-17T10:00:00-03:00', cliente_nome: 'Bruno Teste', carro: 'Honda Civic', placa: 'ABC1D23', problema: 'Revisão dos 40 mil' }),
+      evento(4, { tipo: 'CHEGADA', inicio: '2026-12-17T09:30:00-03:00', fim: '2026-12-17T10:30:00-03:00', cliente_nome: 'Carla Teste', carro: 'Chevrolet Onix', problema: 'Troca de óleo' }),
+      evento(5, { tipo: 'CHEGADA', inicio: '2026-12-16T14:00:00-03:00', fim: '2026-12-16T15:00:00-03:00', cliente_nome: 'Diego Teste', carro: 'Renault Kwid', problema: 'Freio' }),
+      evento(6, { tipo: 'CHEGADA', inicio: '2026-12-18T09:00:00-03:00', fim: '2026-12-18T10:00:00-03:00', status: 'NAO_COMPARECEU', cliente_nome: 'Elisa Teste', carro: 'Ford Ka', problema: 'Embreagem' }),
+      // sábado: quatro carros ao mesmo tempo = 4/4 (lotado)
+      evento(8, { tipo: 'CHEGADA', inicio: '2026-12-19T09:00:00-03:00', fim: '2026-12-19T10:00:00-03:00', cliente_nome: 'Fábio Teste', carro: 'Fiat Argo', problema: 'Revisão' }),
+      evento(9, { tipo: 'CHEGADA', inicio: '2026-12-19T09:00:00-03:00', fim: '2026-12-19T10:00:00-03:00', cliente_nome: 'Gisele Teste', carro: 'Jeep Renegade', problema: 'Alinhamento' }),
+      evento(10, { tipo: 'CHEGADA', inicio: '2026-12-19T09:00:00-03:00', fim: '2026-12-19T10:00:00-03:00', cliente_nome: 'Heitor Teste', carro: 'Toyota Etios', problema: 'Bateria' }),
+      evento(11, { tipo: 'CHEGADA', inicio: '2026-12-19T09:00:00-03:00', fim: '2026-12-19T10:00:00-03:00', cliente_nome: 'Iara Teste', carro: 'Hyundai HB20', problema: 'Ar-condicionado' }),
+      evento(7, { tipo: 'BLOQUEIO', inicio: '2026-12-18T14:00:00-03:00', fim: '2026-12-18T16:00:00-03:00', motivo: 'Manutenção do elevador 2' }),
+    ],
+    sem_agendamento: [{ id: uuid(9, 2), numero: 1234, placa: 'BRA2E19', modelo: 'VW Gol 1.0', cliente_nome: 'Marcos Teste', status: 'ORCAMENTO', data_abertura: '2026-12-16T09:30:00-03:00' }],
+    folgas: [],
+    feriados: [],
   };
 }

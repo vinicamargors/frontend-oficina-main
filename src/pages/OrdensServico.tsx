@@ -43,6 +43,7 @@ import {
 } from 'lucide-react';
 import { Badge, Button, Field, PageHeader, Panel, PlateChip, normalizarPlaca, validarPlaca, Skeleton, StatusBadge, STATUS_OS, Tabs, CLASSE_CAMPO, classesBotao } from '../components/ui';
 import { Folha } from '../components/Folha';
+import { ReservarVaga } from './agenda/ReservarVaga';
 import { ConfirmarPagamento } from '../components/ConfirmarPagamento';
 import { ConfirmarEtapa } from '../components/ConfirmarEtapa';
 import { QrCodePix } from '../components/QrCodePix';
@@ -2327,6 +2328,10 @@ export function OrdensServico({
             >
               Voltar às ordens
             </Button>
+            <div className="flex items-center gap-1">
+            {!osTravada && (
+              <ReservarVaga empresaId={empresaId} osId={os.id} nome={os.clientes?.nome} carro={os.veiculos?.modelo} placa={os.veiculos?.placa} />
+            )}
             {!osPaga && (
               <Button
                 variante="fantasma"
@@ -2340,6 +2345,7 @@ export function OrdensServico({
                 <Trash2 size={18} aria-hidden="true" />
               </Button>
             )}
+            </div>
           </div>
 
           <PageHeader

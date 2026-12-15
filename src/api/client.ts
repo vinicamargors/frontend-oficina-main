@@ -44,6 +44,17 @@ import {
   ConfirmarSessaoCheckoutResponse,
   CancelarAssinaturaPayload,
   AssinaturaAdminItem,
+  AgendaConfig,
+  AgendaConfigUpdateInput,
+  TipoAtendimento,
+  TipoAtendimentoInput,
+  EventoAgenda,
+  EventoAgendaCreateInput,
+  EventoAgendaUpdateInput,
+  ChegouAgendaInput,
+  ChegouAgendaResposta,
+  CalendarioResposta,
+  ConflitoAgenda,
   Veiculo,
   VeiculoCreateInput,
   VeiculoUpdateInput,
@@ -65,12 +76,19 @@ const API_BASE_URL = (
 /** Erro devolvido pelo backend. `status` 0 = sem conexão. */
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** `detail` quando o servidor o manda como objeto (ex.: 409 da agenda com `avisos`); nas demais, só `message`. */
+  detail?: Record<string, unknown>;
+  constructor(message: string, status: number, detail?: Record<string, unknown>) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.detail = detail;
   }
 }
+
+/** Os avisos do 409 de criar/atualizar evento da agenda (reenviar com `forcar: true` para confirmar); null para qualquer outro erro. */
+export const conflitoDaAgenda = (e: unknown): ConflitoAgenda | null =>
+  e instanceof ApiError && e.status === 409 && Array.isArray(e.detail?.avisos) ? (e.detail as unknown as ConflitoAgenda) : null;
 
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -138,6 +156,7 @@ async function enviar<T>(path: string, init?: RequestInit): Promise<T> {
 
     if (!response.ok) {
       let detail = `Erro ${response.status} ao comunicar com o servidor.`;
+      let detalheObjeto: Record<string, unknown> | undefined;
       try {
         const errBody = await response.json();
         if (errBody?.detail) {
@@ -149,12 +168,16 @@ async function enviar<T>(path: string, init?: RequestInit): Promise<T> {
           } else {
             detail =
               typeof errBody.detail === 'string' ? errBody.detail : JSON.stringify(errBody.detail);
+            if (typeof errBody.detail === 'object') {
+              detalheObjeto = errBody.detail;
+              if (typeof errBody.detail.mensagem === 'string') detail = errBody.detail.mensagem;
+            }
           }
         }
       } catch {
         // resposta sem corpo JSON
       }
-      throw new ApiError(detail, response.status);
+      throw new ApiError(detail, response.status, detalheObjeto);
     }
 
     return response.json() as Promise<T>;
@@ -483,6 +506,40 @@ export const api = {
   deletarEscalaFolga: async (empresaId: string, id: string): Promise<void> => {
     await request(`/equipe/escalas/${empresaId}/${id}`, { method: 'DELETE' });
   },
+
+  // Agenda. Config e tipos: só DONO/master grava; o 409 de eventos chega como ApiError com `detail.avisos` (ver conflitoDaAgenda).
+  agendaConfig: (empresaId: string) =>
+    request<{ config: AgendaConfig; tipos: TipoAtendimento[] }>(`/agenda/${empresaId}/config`),
+
+  salvarAgendaConfig: (empresaId: string, dados: AgendaConfigUpdateInput) =>
+    put<AgendaConfig>(`/agenda/${empresaId}/config`, dados),
+
+  criarTipoAgenda: (empresaId: string, dados: TipoAtendimentoInput) =>
+    post<TipoAtendimento>(`/agenda/${empresaId}/tipos`, dados),
+
+  atualizarTipoAgenda: (
+    empresaId: string,
+    id: string,
+    dados: Partial<TipoAtendimentoInput> & { ativo?: boolean }
+  ) => put<TipoAtendimento>(`/agenda/${empresaId}/tipos/${id}`, dados),
+
+  /** Desativa o tipo (não apaga). */
+  desativarTipoAgenda: (empresaId: string, id: string) =>
+    request<TipoAtendimento>(`/agenda/${empresaId}/tipos/${id}`, { method: 'DELETE' }),
+
+  agendaCalendario: (empresaId: string, inicio: string, fim: string) =>
+    request<CalendarioResposta>(
+      `/agenda/${empresaId}/calendario?inicio=${encodeURIComponent(inicio)}&fim=${encodeURIComponent(fim)}`
+    ),
+
+  criarEventoAgenda: (empresaId: string, dados: EventoAgendaCreateInput) =>
+    post<EventoAgenda>(`/agenda/${empresaId}/eventos`, dados),
+
+  atualizarEventoAgenda: (empresaId: string, id: string, dados: EventoAgendaUpdateInput) =>
+    put<EventoAgenda>(`/agenda/${empresaId}/eventos/${id}`, dados),
+
+  chegouAgenda: (empresaId: string, id: string, dados: ChegouAgendaInput) =>
+    post<ChegouAgendaResposta>(`/agenda/${empresaId}/eventos/${id}/chegou`, dados),
 
   // Registro de Ponto Eletrônico
   // Quem bate o ponto é o usuário logado; data, hora, distância e "dentro do raio" são decididos pelo servidor.

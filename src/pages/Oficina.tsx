@@ -3,6 +3,7 @@ import { api, COR_PRIMARIA_PADRAO, COR_SECUNDARIA_PADRAO } from '../api/client';
 import {
   AlertTriangle,
   Building2,
+  CalendarDays,
   CheckCircle2,
   CreditCard,
   ExternalLink,
@@ -18,6 +19,7 @@ import { Button, Field, PageHeader, Panel, Tabs, type TabItem } from '../compone
 import { FolhaAuditoria } from '../components/FolhaAuditoria';
 import { PlanoAssinaturaSecao } from '../components/PlanoAssinaturaSecao';
 import { SecaoFiscalOficina } from '../components/SecaoFiscalOficina';
+import { SecaoAgenda } from './oficina/SecaoAgenda';
 import { AssinaturaDetalhadaResponse, CicloAssinatura } from '../types';
 
 interface OficinaProps {
@@ -29,19 +31,20 @@ interface OficinaProps {
   onAbrirCheckout?: (planoSlug: string, ciclo: CicloAssinatura) => void;
 }
 
-type AbaOficina = 'cadastro' | 'operacao' | 'folha' | 'fiscal' | 'plano';
+type AbaOficina = 'cadastro' | 'operacao' | 'folha' | 'agenda' | 'fiscal' | 'plano';
 
 const ABAS_OFICINA: TabItem[] = [
   { id: 'cadastro', rotulo: 'Cadastro', icone: Building2 },
   { id: 'operacao', rotulo: 'Operação e PIX', icone: MapPin },
   { id: 'folha', rotulo: 'Folha e comissões', icone: Percent },
+  { id: 'agenda', rotulo: 'Agenda', icone: CalendarDays },
   { id: 'fiscal', rotulo: 'Fiscal e certificado', icone: FileKey2 },
   { id: 'plano', rotulo: 'Plano e assinatura', icone: CreditCard },
 ];
 
 function lerAbaInicial(): AbaOficina {
   const s = new URLSearchParams(window.location.search).get('secao');
-  if (s === 'cadastro' || s === 'operacao' || s === 'folha' || s === 'fiscal' || s === 'plano') return s;
+  if (s === 'cadastro' || s === 'operacao' || s === 'folha' || s === 'agenda' || s === 'fiscal' || s === 'plano') return s;
   return 'cadastro';
 }
 
@@ -803,7 +806,7 @@ export function Oficina({
           </div>
 
           {/* BARRA DE SALVAR: visível nas abas de edição ou quando houver alterações pendentes */}
-          {!mostrarEsqueleto && ((abaAtiva !== 'plano' && abaAtiva !== 'fiscal') || barraFlutuante) && (
+          {!mostrarEsqueleto && ((abaAtiva !== 'plano' && abaAtiva !== 'fiscal' && abaAtiva !== 'agenda') || barraFlutuante) && (
           <div
             className={
               barraFlutuante
@@ -863,6 +866,8 @@ export function Oficina({
           </div>
         )}
         </form>
+
+        {abaAtiva === 'agenda' && <SecaoAgenda empresaId={empresaId} />}
 
         {abaAtiva === 'fiscal' && <SecaoFiscalOficina empresaId={empresaId} />}
 
