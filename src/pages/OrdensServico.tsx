@@ -13,6 +13,7 @@ import {
   UltimaOS,
   Usuario,
   Veiculo,
+  FiltroOSInicial,
 } from '../types';
 import {
   PlusCircle,
@@ -67,6 +68,8 @@ import { useCelular } from '../lib/useMediaQuery';
 interface OrdensServicoProps {
   empresaId: string;
   initialStatusFilter?: StatusOS;
+  /** Vindo do Radar: período e/ou várias etapas ("abertas") de uma vez. */
+  initialFiltro?: FiltroOSInicial;
   initialOsId?: string;
 }
 
@@ -100,6 +103,7 @@ export { FORMAS_PAGAMENTO };
 export function OrdensServico({
   empresaId,
   initialStatusFilter,
+  initialFiltro,
   initialOsId,
 }: OrdensServicoProps) {
   const { user } = useAuth();
@@ -268,12 +272,24 @@ export function OrdensServico({
   const [novaCor, setNovaCor] = useState('');
   const [novoAno, setNovoAno] = useState('');
 
+  const [statusLista, setStatusLista] = useState<FiltroOSInicial | undefined>();
+
   useEffect(() => {
     if (initialStatusFilter) {
       setStatusFiltro(initialStatusFilter);
       setPagina(1);
     }
   }, [initialStatusFilter]);
+
+  useEffect(() => {
+    if (!initialFiltro) return;
+    setDataInicio(initialFiltro.dataInicio ?? '');
+    setDataFim(initialFiltro.dataFim ?? '');
+    setStatusLista(initialFiltro.status ? initialFiltro : undefined);
+    if (initialFiltro.status) setStatusFiltro('TODAS');
+    setMostrarFiltros(true);
+    setPagina(1);
+  }, [initialFiltro]);
 
   const carregarOrdens = useCallback(async () => {
     if (!empresaId) return;
@@ -285,7 +301,7 @@ export function OrdensServico({
       const vMax = valorMax.trim() ? Number(valorMax.replace(',', '.')) : null;
       const res = await api.listarOS({
         empresaId,
-        status: statusFiltro === 'TODAS' ? undefined : statusFiltro,
+        status: statusFiltro === 'TODAS' ? statusLista?.status : statusFiltro,
         search: buscaAplicada,
         dataInicio: dataInicio || undefined,
         dataFim: dataFim || undefined,
@@ -308,6 +324,7 @@ export function OrdensServico({
   }, [
     empresaId,
     statusFiltro,
+    statusLista,
     buscaAplicada,
     dataInicio,
     dataFim,
@@ -334,7 +351,7 @@ export function OrdensServico({
         api
           .listarOS({
             empresaId,
-            status: st === 'TODAS' ? undefined : st,
+            status: st === 'TODAS' ? statusLista?.status : st,
             search: buscaAplicada,
             dataInicio: dataInicio || undefined,
             dataFim: dataFim || undefined,
@@ -353,7 +370,7 @@ export function OrdensServico({
       if (resultados[i] !== undefined) mapa[st] = resultados[i];
     });
     setContagens(mapa);
-  }, [empresaId, buscaAplicada, dataInicio, dataFim, valorMin, valorMax]);
+  }, [empresaId, buscaAplicada, dataInicio, dataFim, valorMin, valorMax, statusLista]);
 
   useEffect(() => {
     if (view === 'lista') {
@@ -3342,6 +3359,7 @@ export function OrdensServico({
 
   const limparFiltros = () => {
     setStatusFiltro('TODAS');
+    setStatusLista(undefined);
     setDataInicio('');
     setDataFim('');
     setValorMin('');
@@ -3444,7 +3462,7 @@ export function OrdensServico({
         >
           {(['TODAS', ...FILTROS_ETAPA] as const).map((id) => {
             const ativo = statusFiltro === id;
-            const rotulo = id === 'TODAS' ? 'Todas' : STATUS_OS[id].rotulo;
+            const rotulo = id === 'TODAS' ? (statusLista?.rotulo ?? 'Todas') : STATUS_OS[id].rotulo;
             const qtd = contagens[id];
             return (
               <button
@@ -3454,6 +3472,7 @@ export function OrdensServico({
                 data-ativo={ativo || undefined}
                 onClick={() => {
                   setStatusFiltro(id);
+                  setStatusLista(undefined);
                   setPagina(1);
                 }}
                 className="group inline-flex min-h-11 shrink-0 snap-start items-center rounded-full focus-visible:outline-none lg:min-h-9"

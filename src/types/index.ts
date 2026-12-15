@@ -928,3 +928,11 @@ export interface ConviteEquipeInfo {
   telefone: string;
   expira_em: string;
 }
+
+/** Filtro inicial da lista de OS vindo do Radar: período e/ou várias etapas ("ORCAMENTO,EXECUCAO"). */
+export interface FiltroOSInicial {
+  status?: string;
+  rotulo?: string;
+  dataInicio?: string;
+  dataFim?: string;
+}

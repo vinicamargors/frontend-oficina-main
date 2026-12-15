@@ -17,7 +17,7 @@ import { ContadorPublico } from './pages/ContadorPublico';
 import { ConviteEquipe } from './pages/ConviteEquipe';
 import { NotasFiscais } from './pages/NotasFiscais';
 import { api } from './api/client';
-import { AssinaturaResumo, CicloAssinatura, Empresa, RegistroPonto, StatusOS } from './types';
+import { AssinaturaResumo, CicloAssinatura, Empresa, FiltroOSInicial, RegistroPonto, StatusOS } from './types';
 import { Button, Logo, ThemeToggle } from './components/ui';
 import { Folha } from './components/Folha';
 import { FolhaPonto } from './components/FolhaPonto';
@@ -71,6 +71,7 @@ function AppShell() {
     return t || 'patio';
   });
 
+  const [filtroOS, setFiltroOS] = useState<FiltroOSInicial | undefined>();
   const [statusFilter, setStatusFilter] = useState<StatusOS | undefined>(() => {
     const params = new URLSearchParams(window.location.search);
     return (params.get('status') as StatusOS) || undefined;
@@ -256,7 +257,8 @@ function AppShell() {
     osId?: string,
     substituir = false,
     guia?: string,
-    critico?: boolean
+    critico?: boolean,
+    filtroOS?: FiltroOSInicial
   ) => {
     let nextTab = (tab as NavTab) || 'patio';
 
@@ -279,6 +281,7 @@ function AppShell() {
 
     setActiveTab(nextTab);
     setStatusFilter(status);
+    setFiltroOS(nextTab === 'os' ? filtroOS : undefined);
     setSelectedOsId(osId);
     setEstoqueCriticoInicial(Boolean(critico && nextTab === 'estoque'));
 
@@ -663,6 +666,7 @@ function AppShell() {
             <OrdensServico
               empresaId={effectiveEmpresaId}
               initialStatusFilter={statusFilter}
+              initialFiltro={filtroOS}
               initialOsId={selectedOsId}
             />
           ) : activeTab === 'clientes' || activeTab === 'veiculos' ? (
