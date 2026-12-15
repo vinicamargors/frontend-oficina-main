@@ -867,7 +867,7 @@ export function Oficina({
         )}
         </form>
 
-        {abaAtiva === 'agenda' && <SecaoAgenda empresaId={empresaId} />}
+        {abaAtiva === 'agenda' && <SecaoAgenda empresaId={empresaId} nomeOficina={nomeFantasia} />}
 
         {abaAtiva === 'fiscal' && <SecaoFiscalOficina empresaId={empresaId} />}
 

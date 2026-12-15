@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
 import { Folha } from '../../components/Folha';
 import { Button } from '../../components/ui';
+import { linkWhatsApp } from '../../lib/format';
 import type { EventoAgenda, EventoAgendaUpdateInput } from '../../types';
 import { instanteBR } from './datas';
 import { lerErro } from './erroAgenda';
@@ -15,6 +16,7 @@ const STATUS = { CONFIRMADO: 'Confirmado', CHEGOU: 'Chegou', CANCELADO: 'Cancela
 export function AcoesEvento({
   evento,
   empresaId,
+  oficinaNome,
   hoje,
   aoFechar,
   aoMudou,
@@ -24,6 +26,7 @@ export function AcoesEvento({
 }: {
   evento: EventoAgenda | null;
   empresaId: string;
+  oficinaNome?: string;
   /** `AAAA-MM-DD` de hoje em Brasília. */
   hoje: string;
   aoFechar: () => void;
@@ -37,27 +40,39 @@ export function AcoesEvento({
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, setPendente] = useState<{ aviso: string; dados: EventoAgendaUpdateInput } | null>(null);
   const [cancelando, setCancelando] = useState(false);
+  const [revogando, setRevogando] = useState(false);
 
   useEffect(() => {
     setErro(null);
     setPendente(null);
     setCancelando(false);
+    setRevogando(false);
   }, [evento]);
 
-  const executar = async (dados: EventoAgendaUpdateInput) => {
-    if (!evento) return;
+  const executar = async (dados: EventoAgendaUpdateInput): Promise<boolean> => {
+    if (!evento) return false;
     setExecutando(true);
     setErro(null);
     try {
       await api.atualizarEventoAgenda(empresaId, evento.id, dados);
       aoMudou();
+      return true;
     } catch (e) {
       const { conflito, mensagem } = lerErro(e);
       if (conflito) setPendente({ aviso: mensagem, dados });
       else setErro(mensagem);
+      return false;
     } finally {
       setExecutando(false);
     }
+  };
+
+  // Revogar: a vaga volta na hora e a recepção avisa o cliente pelo WhatsApp (abre a conversa com o texto pronto).
+  const revogar = async () => {
+    if (!evento || !(await executar({ status: 'REVOGADO' }))) return;
+    const quando = `dia ${diaBR(evento.inicio).slice(8, 10)}/${diaBR(evento.inicio).slice(5, 7)} às ${horaBR(evento.inicio)}`;
+    const texto = `Olá ${evento.cliente_nome ?? ''}, aqui é da ${oficinaNome ?? 'oficina'}. Não vamos conseguir te atender ${quando}. Podemos combinar outro horário?`;
+    if (evento.telefone) window.open(linkWhatsApp(evento.telefone, texto), '_blank', 'noopener,noreferrer');
   };
 
   const e = evento;
@@ -86,6 +101,12 @@ export function AcoesEvento({
               <div className="flex gap-2">
                 <dt className="text-ink-muted">Cliente</dt>
                 <dd className="text-ink">{e.cliente_nome}</dd>
+              </div>
+            )}
+            {e.origem === 'LINK_PUBLICO' && (
+              <div className="flex gap-2">
+                <dt className="text-ink-muted">Origem</dt>
+                <dd className="text-ink">Link de agendamento</dd>
               </div>
             )}
             {e.carro && (
@@ -142,6 +163,16 @@ export function AcoesEvento({
                 <Button variante="secundario" disabled={executando} onClick={() => void executar({ status: 'NAO_COMPARECEU' })}>
                   Não compareceu
                 </Button>
+                {e.origem === 'LINK_PUBLICO' &&
+                  (revogando ? (
+                    <Button variante="perigo" carregando={executando} onClick={() => void revogar()}>
+                      Confirmar: liberar a vaga{e.telefone ? ' e avisar no WhatsApp' : ''}
+                    </Button>
+                  ) : (
+                    <Button variante="secundario" onClick={() => setRevogando(true)}>
+                      Revogar agendamento
+                    </Button>
+                  ))}
               </>
             )}
             {ativa && e.tipo === 'RESERVA' && (

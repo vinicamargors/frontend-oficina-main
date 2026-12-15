@@ -14,6 +14,8 @@ import { Agenda } from './pages/Agenda';
 import { AssinaturasAdmin } from './pages/AssinaturasAdmin';
 import { CheckoutAssinatura } from './pages/CheckoutAssinatura';
 import { AvaliacaoPublicaOS } from './pages/AvaliacaoPublicaOS';
+import { ContadorNovos, useNovosAgenda } from './components/AvisoAgenda';
+import { AgendamentoPublico } from './pages/AgendamentoPublico';
 import { ModoTV } from './pages/ModoTV';
 import { ContadorPublico } from './pages/ContadorPublico';
 import { ConviteEquipe } from './pages/ConviteEquipe';
@@ -151,6 +153,7 @@ function AppShell() {
   const effectiveEmpresaId = isMaster
     ? selectedEmpresaId || user?.empresa_id || ''
     : user?.empresa_id || '';
+  const novosAgenda = useNovosAgenda(isAuthenticated ? effectiveEmpresaId : '', activeTab === 'agenda');
   const canSeePlano = canSeeFinanceiro;
   const [resumoAssinatura, setResumoAssinatura] = useState<AssinaturaResumo | null>(null);
 
@@ -356,6 +359,9 @@ function AppShell() {
   // a TV abre app.mecanify.com.br/tv (sem login) e pareia por código
   if (window.location.pathname.replace(/\/+$/, '') === '/tv') {
     return <ModoTV />;
+  }
+  if (modoPublico === 'agendar' && searchParams.get('oficina')) {
+    return <AgendamentoPublico slug={searchParams.get('oficina')!} />;
   }
   if (modoPublico === 'avaliar' && tokenPublico) {
     return <AvaliacaoPublicaOS token={tokenPublico} />;
@@ -592,6 +598,7 @@ function AppShell() {
                     >
                       <Icon size={20} strokeWidth={1.75} className={`shrink-0 ${active ? 'text-brand-ink' : ''}`} aria-hidden="true" />
                       <span className="truncate">{item.label}</span>
+                      {item.id === 'agenda' && <ContadorNovos total={novosAgenda} className="ml-auto" />}
                     </button>
                   </li>
                 );
@@ -678,7 +685,7 @@ function AppShell() {
               </p>
             </div>
           ) : activeTab === 'agenda' ? (
-            <Agenda empresaId={effectiveEmpresaId} onNavigateTab={handleNavigateTab} />
+            <Agenda empresaId={effectiveEmpresaId} oficinaNome={empresaAtual?.nome_fantasia} onNavigateTab={handleNavigateTab} />
           ) : activeTab === 'os' ? (
             <OrdensServico
               empresaId={effectiveEmpresaId}
@@ -848,7 +855,10 @@ function AppShell() {
               ativo ? 'text-ink' : 'text-ink-muted hover:text-ink'
             }`}
           >
-            <Icon size={20} strokeWidth={1.75} className={ativo ? 'text-brand-ink' : ''} aria-hidden="true" />
+            <span className="relative">
+              <Icon size={20} strokeWidth={1.75} className={ativo ? 'text-brand-ink' : ''} aria-hidden="true" />
+              {chave === 'agenda' && <ContadorNovos total={novosAgenda} className="absolute -right-3 -top-2 !h-4 !min-w-4 !px-1 !text-[0.625rem]" />}
+            </span>
             <span className="truncate max-w-full leading-none">{rotulo}</span>
           </button>
         ))}
