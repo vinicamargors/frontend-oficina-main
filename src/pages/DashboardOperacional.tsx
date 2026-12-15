@@ -23,6 +23,7 @@ import { diasNaEtapa, nivelAtraso, textoNaEtapa, textoParada } from './radar/dia
 import { ABERTAS, maisAntigas, type Antigas } from './radar/antigas';
 import { MarcaAtraso } from '../components/MarcaAtraso';
 import { SeletorPeriodo } from './radar/SeletorPeriodo';
+import { PreviaAgenda } from './radar/PreviaAgenda';
 import { useTourDaPagina } from '../tour/useTourDaPagina';
 import { TOUR_RADAR } from '../tour/passos/radar';
 import { diaAnterior, intervaloDoPeriodo, lerPresetSalvo, salvarPreset, type Periodo } from './radar/periodo';
@@ -38,6 +39,8 @@ interface DashboardProps {
     critico?: boolean,
     filtroOS?: FiltroOSInicial
   ) => void;
+  /** Abre a Agenda já no dia clicado na prévia. */
+  onAbrirAgenda?: (dia?: string) => void;
 }
 
 
@@ -600,13 +603,14 @@ function Numero({
   );
 }
 
-export function DashboardOperacional({ empresaId, onNavigateTab }: DashboardProps) {
+export function DashboardOperacional({ empresaId, onNavigateTab, onAbrirAgenda }: DashboardProps) {
   const [periodo, setPeriodo] = useState<Periodo>(() => ({ tipo: lerPresetSalvo() }));
   const [quadro, setQuadro] = useState<Quadro | null>(null);
   const [visao, setVisao] = useState<Visao>('etapa');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const seqRadar = useRef(0);
+  const [cargasRadar, setCargasRadar] = useState(0); // a prévia da agenda recarrega junto com o Radar
 
   // Mover card de etapa (arrastar no desktop, menu "…" em todas as larguras); sempre com confirmação
   const { user } = useAuth();
@@ -642,6 +646,7 @@ export function DashboardOperacional({ empresaId, onNavigateTab }: DashboardProp
   const carregarRadar = useCallback(async () => {
     if (!empresaId) return;
     const minha = ++seqRadar.current;
+    setCargasRadar((n) => n + 1);
     loadingRef.current = true;
     setLoading(true);
     setError(null);
@@ -923,6 +928,8 @@ export function DashboardOperacional({ empresaId, onNavigateTab }: DashboardProp
             onClick={() => onNavigateTab('estoque', undefined, undefined, false, undefined, true)}
           />
         </div>
+
+        {onAbrirAgenda && <PreviaAgenda empresaId={empresaId} recarregar={cargasRadar} aoAbrirDia={onAbrirAgenda} />}
 
         {patioVazio ? (
           <Panel espaco="lg" className="space-y-4">

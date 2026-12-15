@@ -16,7 +16,7 @@ import { VisaoMes } from './agenda/VisaoMes';
 import { VisaoSemana } from './agenda/VisaoSemana';
 
 /** Agenda: barra, visões Dia/Semana/Mês, a busca do período e as ações (agendar, bloquear, chegou, remarcar, reservas). */
-export function Agenda({ empresaId, oficinaNome, onNavigateTab }: { empresaId: string; oficinaNome?: string; onNavigateTab?: (tab: string, status?: undefined, osId?: string) => void }) {
+export function Agenda({ empresaId, oficinaNome, diaInicial, onNavigateTab }: { empresaId: string; oficinaNome?: string; diaInicial?: string; onNavigateTab?: (tab: string, status?: undefined, osId?: string) => void }) {
   const [calendario, setCalendario] = useState<CalendarioResposta | null>(null);
   const [config, setConfig] = useState<AgendaConfig | null>(null);
   const [tipos, setTipos] = useState<TipoAtendimento[]>([]);
@@ -24,8 +24,8 @@ export function Agenda({ empresaId, oficinaNome, onNavigateTab }: { empresaId: s
   const [agendando, setAgendando] = useState<{ evento: EventoAgenda | null; inicial: { dia: string; hora: string; fim?: string } | null } | null>(null);
   const [bloqueando, setBloqueando] = useState(false);
   const [chegando, setChegando] = useState<EventoAgenda | null>(null);
-  const [visao, setVisao] = useState<VisaoAgenda>('semana');
-  const [referencia, setReferencia] = useState(() => dataLocalISO(hojeBR()));
+  const [visao, setVisao] = useState<VisaoAgenda>(diaInicial ? 'dia' : 'semana');
+  const [referencia, setReferencia] = useState(() => diaInicial ?? dataLocalISO(hojeBR()));
   // +Sáb/+Dom: null = o que a configuração da oficina manda; depois do clique, a escolha de quem está olhando (só na tela).
   const [sabEscolhido, setSabEscolhido] = useState<boolean | null>(null);
   const [domEscolhido, setDomEscolhido] = useState<boolean | null>(null);

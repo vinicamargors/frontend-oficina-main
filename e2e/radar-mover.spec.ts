@@ -103,6 +103,8 @@ async function arrastarSemSoltar(page: Page, id: string, sobre: StatusOS) {
 }
 
 test.describe('radar: arrastar o card para mudar a etapa (desktop)', () => {
+  // com a prévia da agenda no topo o quadro começa mais abaixo; a tela alta mantém as colunas inteiras à vista (o dragTo não rola no meio do arrasto)
+  test.use({ viewport: { width: 1440, height: 1300 } });
   test.beforeEach(({}, info) => {
     test.skip(contextoDoProjeto(info).largura < 1024, 'arrastar é só no quadro do desktop');
   });
