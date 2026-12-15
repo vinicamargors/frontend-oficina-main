@@ -88,6 +88,7 @@ test.describe('shell desktop', () => {
     const nomes = await menu.getByRole('navigation').getByRole('button').allInnerTexts();
     expect(nomes.map((n) => n.trim())).toEqual([
       'Radar do pátio',
+      'Agenda',
       'Ordens de serviço',
       'Clientes & veículos',
       'Estoque de peças',

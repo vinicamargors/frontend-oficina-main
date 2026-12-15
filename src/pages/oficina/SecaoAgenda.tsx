@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Copy, Plus, Trash2 } from 'lucide-react';
 import { api } from '../../api/client';
 import { Button, Field, Panel, Skeleton } from '../../components/ui';
 import { CLASSE_CAMPO } from '../../components/ui/campo';
@@ -20,7 +20,17 @@ const SEM_ALMOCO = { almoco_inicio: null, almoco_fim: null };
 type LinhaTipo = { id: string | null; nome: string; duracao: string; removido: boolean };
 
 /** Aba "Agenda" da Oficina (só dono/master): vagas, expediente de cada dia, +Sáb/+Dom e os tipos de atendimento. */
-export function SecaoAgenda({ empresaId }: { empresaId: string }) {
+const slugDe = (nome: string) =>
+  nome
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+const SLUG_OK = /^[a-z0-9-]{3,60}$/;
+
+export function SecaoAgenda({ empresaId, nomeOficina = '' }: { empresaId: string; nomeOficina?: string }) {
   const [carregando, setCarregando] = useState(true);
   const [erroCarga, setErroCarga] = useState<string | null>(null);
   const [config, setConfig] = useState<AgendaConfig | null>(null);
@@ -28,6 +38,10 @@ export function SecaoAgenda({ empresaId }: { empresaId: string }) {
   const [grade, setGrade] = useState<Record<string, DiaGradeAgenda>>({});
   const [sab, setSab] = useState(false);
   const [dom, setDom] = useState(false);
+  const [linkAtivo, setLinkAtivo] = useState(false);
+  const [slug, setSlug] = useState('');
+  const [mensagem, setMensagem] = useState('');
+  const [copiado, setCopiado] = useState(false);
   const [tipos, setTipos] = useState<LinhaTipo[]>([]);
   const [originais, setOriginais] = useState<TipoAtendimento[]>([]);
   const [salvando, setSalvando] = useState(false);
@@ -40,6 +54,9 @@ export function SecaoAgenda({ empresaId }: { empresaId: string }) {
     setGrade(c.grade_semanal);
     setSab(c.exibir_sabado);
     setDom(c.exibir_domingo);
+    setLinkAtivo(c.link_publico_ativo);
+    setSlug(c.slug_publico ?? '');
+    setMensagem(c.mensagem_confirmacao ?? '');
     setOriginais(t);
     setTipos(t.filter((x) => x.ativo).map((x) => ({ id: x.id, nome: x.nome, duracao: String(x.duracao_min), removido: false })));
   }, []);
@@ -84,9 +101,18 @@ export function SecaoAgenda({ empresaId }: { empresaId: string }) {
       const dur = Number(t.duracao);
       if (t.nome.trim().length < 2 || !Number.isInteger(dur) || dur < 15 || dur > 1440) return setErro('Tipos de atendimento: nome com 2+ letras e duração de 15 a 1440 minutos.');
     }
+    if (linkAtivo && !SLUG_OK.test(slug)) return setErro('Link do cliente: o endereço usa de 3 a 60 letras minúsculas, números ou hífen.');
     setSalvando(true);
     try {
-      await api.salvarAgendaConfig(empresaId, { vagas: n, grade_semanal: grade, exibir_sabado: sab, exibir_domingo: dom });
+      await api.salvarAgendaConfig(empresaId, {
+        vagas: n,
+        grade_semanal: grade,
+        exibir_sabado: sab,
+        exibir_domingo: dom,
+        link_publico_ativo: linkAtivo,
+        slug_publico: slug || null,
+        mensagem_confirmacao: mensagem.trim() || null,
+      });
       for (const [i, t] of tipos.entries()) {
         const dur = Number(t.duracao);
         if (t.id && t.removido) await api.desativarTipoAgenda(empresaId, t.id);
@@ -104,6 +130,16 @@ export function SecaoAgenda({ empresaId }: { empresaId: string }) {
       setErro(e instanceof Error ? e.message : 'Não foi possível salvar.');
     } finally {
       setSalvando(false);
+    }
+  };
+
+  const linkCompleto = `${window.location.origin}/?modo=agendar&oficina=${slug}`;
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(linkCompleto);
+      setCopiado(true);
+    } catch {
+      setErro('Não foi possível copiar. Selecione o endereço e copie manualmente.');
     }
   };
 
@@ -203,6 +239,47 @@ export function SecaoAgenda({ empresaId }: { empresaId: string }) {
         <Button variante="secundario" tamanho="sm" icone={Plus} onClick={() => (setSalvo(false), setTipos((l) => [...l, { id: null, nome: '', duracao: '60', removido: false }]))}>
           Adicionar tipo
         </Button>
+      </Panel>
+
+      <Panel espaco="lg" className="space-y-4">
+        <div>
+          <h3 className="text-base font-semibold text-ink">Link para o cliente agendar</h3>
+          <p className="text-sm text-ink-muted text-pretty">O cliente escolhe só entre os horários com vaga livre e o agendamento já nasce confirmado. Fora do expediente, no almoço ou lotado, o link não oferece.</p>
+        </div>
+        <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-ink md:min-h-10">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-brand"
+            checked={linkAtivo}
+            onChange={(e) => {
+              setSalvo(false);
+              setLinkAtivo(e.target.checked);
+              if (e.target.checked && !slug) setSlug(slugDe(nomeOficina));
+            }}
+          />
+          Ligar o link de agendamento
+        </label>
+        {linkAtivo && (
+          <div className="space-y-4">
+            <Field rotulo="Endereço do link" dica="Só letras minúsculas, números e hífen.">
+              <input className={CLASSE_CAMPO} value={slug} maxLength={60} onChange={(e) => (setSalvo(false), setCopiado(false), setSlug(e.target.value.toLowerCase()))} />
+            </Field>
+            {SLUG_OK.test(slug) && (
+              <div className="flex items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded-lg bg-sunken px-3 py-2 text-xs text-ink-muted" title={linkCompleto}>
+                  {linkCompleto}
+                </code>
+                <Button variante="secundario" tamanho="sm" icone={Copy} onClick={() => void copiar()}>
+                  {copiado ? 'Copiado' : 'Copiar'}
+                </Button>
+              </div>
+            )}
+            <p className="text-xs text-ink-muted">O link só passa a valer depois de salvar a agenda.</p>
+            <Field rotulo="Mensagem de confirmação (opcional)" dica="Aparece para o cliente depois de agendar. Ex.: o que levar, onde estacionar.">
+              <textarea className={`${CLASSE_CAMPO} h-20 py-2`} maxLength={500} value={mensagem} onChange={(e) => (setSalvo(false), setMensagem(e.target.value))} />
+            </Field>
+          </div>
+        )}
       </Panel>
 
       {erro && (

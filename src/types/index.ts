@@ -1049,7 +1049,7 @@ export interface EventoAgendaCreateInput {
 export interface EventoAgendaUpdateInput {
   inicio?: string;
   fim?: string;
-  status?: Exclude<StatusEventoAgenda, 'REVOGADO'>;
+  status?: StatusEventoAgenda;
   cliente_nome?: string;
   carro?: string;
   problema?: string;
@@ -1147,4 +1147,42 @@ export interface SessaoTVAberta {
   id: string;
   pareado_em: string | null;
   ultimo_acesso: string | null;
+}
+
+/** Link público de agendamento (sem login): só o que o cliente precisa saber da oficina. */
+export interface OficinaPublica {
+  nome: string;
+  endereco: string | null;
+  /** Só dígitos, com DDD (pode vir sem o 55). */
+  whatsapp: string;
+  tipos: { id: string; nome: string; duracao_min: number }[];
+  janela_max_dias: number;
+}
+
+export type StatusDiaPublico = 'LIVRE' | 'LOTADO' | 'FECHADO' | 'FERIADO';
+
+export interface AgendarPublicoInput {
+  tipo_id?: string;
+  /** `AAAA-MM-DD` */
+  data: string;
+  /** `HH:MM` (Brasília) */
+  hora: string;
+  cliente_nome: string;
+  telefone: string;
+  carro: string;
+  problema: string;
+  placa?: string;
+}
+
+export interface AgendarPublicoResposta {
+  id: string;
+  inicio: string;
+  fim: string;
+  oficina_whatsapp: string;
+  mensagem_confirmacao: string;
+}
+
+export interface NovosAgenda {
+  total: number;
+  eventos: EventoAgenda[];
 }

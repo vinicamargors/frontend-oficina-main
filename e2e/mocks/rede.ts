@@ -166,6 +166,7 @@ const GET: Array<[RegExp, Handler]> = [
   [/^\/veiculos\/[^/]+\/paginado$/, ({ q, cenario }) => paginar(listaVeiculos(cenario).filter((v) => !q.get('cliente_id') || v.cliente_id === q.get('cliente_id')), q, ['placa', 'modelo', 'marca'], 'placa')],
   [/^\/agenda\/[^/]+\/config$/, () => ({ config: agendaConfig, tipos: [] })],
   [/^\/agenda\/[^/]+\/calendario$/, ({ cenario }) => calendarioAgenda(cenario)],
+  [/^\/agenda\/[^/]+\/novos$/, () => ({ total: 0, eventos: [] })],
   [/^\/estoque\/[^/]+\/paginado$/, ({ q, cenario }) => paginar(listaEstoque(cenario, q.get('categoria')).itens, q, ['nome', 'codigo'], 'nome')],
   [/^\/estoque\/[^/]+\/resumo$/, ({ q, cenario }) => listaEstoque(cenario, q.get('categoria')).stats],
   [/^\/clientes\/[^/]+$/, ({ cenario }) => listaClientes(cenario)],

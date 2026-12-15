@@ -45,6 +45,11 @@ import {
   CancelarAssinaturaPayload,
   AssinaturaAdminItem,
   AgendaConfig,
+  AgendarPublicoInput,
+  AgendarPublicoResposta,
+  NovosAgenda,
+  OficinaPublica,
+  StatusDiaPublico,
   AgendaConfigUpdateInput,
   TipoAtendimento,
   TipoAtendimentoInput,
@@ -543,6 +548,25 @@ export const api = {
   /** Sem `sessaoId`, desconecta todas as TVs da oficina. */
   revogarTV: (empresaId: string, sessaoId?: string) =>
     post<{ sessoes: SessaoTVAberta[] }>(`/agenda/${empresaId}/tv/revogar`, sessaoId ? { sessao_id: sessaoId } : {}),
+
+  /** Chegadas marcadas pelo link público que esta pessoa ainda não viu. */
+  novosAgenda: (empresaId: string) => request<NovosAgenda>(`/agenda/${empresaId}/novos`),
+
+  novosAgendaVistos: (empresaId: string) => post<NovosAgenda>(`/agenda/${empresaId}/novos/visto`, {}),
+
+  // Link público (sem login): a API aceita as chamadas sem token.
+  oficinaPublica: (slug: string) => request<OficinaPublica>(`/agenda/publico/${encodeURIComponent(slug)}`),
+
+  diasPublico: (slug: string, mes: string, tipoId?: string) =>
+    request<Record<string, StatusDiaPublico>>(
+      `/agenda/publico/${encodeURIComponent(slug)}/dias?mes=${mes}${tipoId ? `&tipo_id=${tipoId}` : ''}`
+    ),
+
+  horariosPublico: (slug: string, data: string, tipoId?: string) =>
+    request<string[]>(`/agenda/publico/${encodeURIComponent(slug)}/horarios?data=${data}${tipoId ? `&tipo_id=${tipoId}` : ''}`),
+
+  agendarPublico: (slug: string, dados: AgendarPublicoInput) =>
+    post<AgendarPublicoResposta>(`/agenda/publico/${encodeURIComponent(slug)}/agendar`, dados),
 
   agendaCalendario: (empresaId: string, inicio: string, fim: string) =>
     request<CalendarioResposta>(

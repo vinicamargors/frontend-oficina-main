@@ -16,7 +16,7 @@ import { VisaoMes } from './agenda/VisaoMes';
 import { VisaoSemana } from './agenda/VisaoSemana';
 
 /** Agenda: barra, visões Dia/Semana/Mês, a busca do período e as ações (agendar, bloquear, chegou, remarcar, reservas). */
-export function Agenda({ empresaId, onNavigateTab }: { empresaId: string; onNavigateTab?: (tab: string, status?: undefined, osId?: string) => void }) {
+export function Agenda({ empresaId, oficinaNome, onNavigateTab }: { empresaId: string; oficinaNome?: string; onNavigateTab?: (tab: string, status?: undefined, osId?: string) => void }) {
   const [calendario, setCalendario] = useState<CalendarioResposta | null>(null);
   const [config, setConfig] = useState<AgendaConfig | null>(null);
   const [tipos, setTipos] = useState<TipoAtendimento[]>([]);
@@ -168,6 +168,7 @@ export function Agenda({ empresaId, onNavigateTab }: { empresaId: string; onNavi
       <AcoesEvento
         evento={aberto}
         empresaId={empresaId}
+        oficinaNome={oficinaNome}
         hoje={hoje}
         aoFechar={() => setAberto(null)}
         aoMudou={() => {

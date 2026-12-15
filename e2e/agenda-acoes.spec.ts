@@ -8,7 +8,7 @@ import type { EventoAgenda } from '../src/types';
 const TIPOS = [{ id: 'tipo-1', empresa_id: agendaConfig.empresa_id, nome: 'Atendimento', duracao_min: 60, ativo: true, ordem: 0 }];
 type Escrita = { metodo: string; caminho: string; corpo: Record<string, unknown> };
 
-async function abrir(page: Page, tema: 'claro' | 'escuro', opcoes: { lotarSabado?: boolean; vagas?: number; tela?: 'agenda' | 'bancada' | 'oficina'; cargo?: 'DONO' | 'MECANICO'; eventos?: EventoAgenda[] } = {}) {
+async function abrir(page: Page, tema: 'claro' | 'escuro', opcoes: { lotarSabado?: boolean; vagas?: number; tela?: 'agenda' | 'bancada' | 'oficina'; cargo?: 'DONO' | 'MECANICO'; eventos?: EventoAgenda[]; novos?: number } = {}) {
   await page.clock.setFixedTime(AGORA_AGENDA);
   await simularBackend(page, 'cheio');
   const base = calendarioAgenda('cheio');
@@ -16,6 +16,7 @@ async function abrir(page: Page, tema: 'claro' | 'escuro', opcoes: { lotarSabado
   const escritas: Escrita[] = [];
   const cfg = { ...agendaConfig, vagas: opcoes.vagas ?? agendaConfig.vagas };
   let seq = 100;
+  let novos = opcoes.novos ?? 0;
 
   await page.route(/mock\.api\.local\/api\/v1\/agenda\//, async (route: Route) => {
     const req = route.request();
@@ -25,9 +26,14 @@ async function abrir(page: Page, tema: 'claro' | 'escuro', opcoes: { lotarSabado
     if (req.method() === 'OPTIONS') return route.fallback();
     if (req.method() === 'GET' && caminho === '/config') return json({ config: cfg, tipos: TIPOS });
     if (caminho.startsWith('/calendario')) return json({ ...base, eventos });
+    if (req.method() === 'GET' && caminho === '/novos') return json({ total: novos, eventos: [] });
     const corpo = (req.postDataJSON() ?? {}) as Record<string, unknown>;
     escritas.push({ metodo: req.method(), caminho, corpo });
     if (req.method() === 'PUT' && caminho === '/config') return json(Object.assign(cfg, corpo));
+    if (req.method() === 'POST' && caminho === '/novos/visto') {
+      novos = 0;
+      return json({ total: 0, eventos: [] });
+    }
 
     if (req.method() === 'POST' && caminho === '/eventos') {
       if (opcoes.lotarSabado && !corpo.forcar && String(corpo.inicio).startsWith('2026-12-19')) {
@@ -313,5 +319,70 @@ test.describe('agenda: reservas sobrepostas', () => {
     expect(t.y - g.y).toBeLessThan(80);
     expect(Math.abs(t.y + t.height - (g.y + g.height))).toBeLessThanOrEqual(3);
     expect(t.y + t.height).toBeLessThanOrEqual(box.y + box.height + 1);
+  });
+});
+
+test.describe('agenda: link público (lado da oficina)', () => {
+  const doLink = (): EventoAgenda =>
+    ({ ...calendarioAgenda('cheio').eventos[2], id: 'link-1', tipo: 'CHEGADA', status: 'CONFIRMADO', origem: 'LINK_PUBLICO', cliente_nome: 'Joana Link',
+       carro: 'Gol 2015', problema: 'Freio', telefone: '11988887777', placa: null, os_id: null, os_numero: null,
+       inicio: '2026-12-17T14:00:00-03:00', fim: '2026-12-17T15:00:00-03:00' }) as EventoAgenda;
+
+  test('badge aparece e some ao abrir a agenda', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    const erros = coletarErros(page);
+    const { escritas } = await abrir(page, tema, { tela: 'bancada', novos: 2 });
+
+    await expect(page.getByRole('status', { name: '2 novos agendamentos pelo link' })).toBeVisible();
+    await abrirTela(page, 'agenda');
+    await expect(page.getByRole('heading', { level: 2, name: '14–18 de dezembro' })).toBeVisible();
+    await expect(page.getByRole('status', { name: /novos? agendamentos? pelo link/ })).toHaveCount(0);
+    expect(escritas.some((e) => e.metodo === 'POST' && e.caminho === '/novos/visto')).toBe(true);
+    if (erros.length) expect(erros).toEqual([]);
+  });
+
+  test('revogar libera a vaga e abre o WhatsApp com a mensagem', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    await page.addInitScript(() => {
+      (window as unknown as { __abertas: string[] }).__abertas = [];
+      window.open = ((url?: string | URL) => {
+        (window as unknown as { __abertas: string[] }).__abertas.push(String(url));
+        return null;
+      }) as typeof window.open;
+    });
+    const base = calendarioAgenda('cheio').eventos;
+    const { escritas } = await abrir(page, tema, { eventos: [...base, doLink()] });
+
+    await dia(page, '2026-12-17').getByRole('button', { name: /Joana Link/ }).click();
+    const f = folha(page, 'Agendamento');
+    await expect(f).toContainText('Link de agendamento');
+    await f.getByRole('button', { name: 'Revogar agendamento' }).click();
+    await f.getByRole('button', { name: /Confirmar: liberar a vaga e avisar no WhatsApp/ }).click();
+    await expect(f).toBeHidden();
+
+    expect(escritas.find((e) => e.metodo === 'PUT' && e.caminho === '/eventos/link-1')!.corpo).toEqual({ status: 'REVOGADO' });
+    const abertas = await page.evaluate(() => (window as unknown as { __abertas: string[] }).__abertas);
+    expect(abertas).toHaveLength(1);
+    const url = new URL(abertas[0]);
+    expect(url.origin + url.pathname).toBe('https://wa.me/5511988887777');
+    expect(url.searchParams.get('text')).toBe('Olá Joana Link, aqui é da Oficina Modelo Mecanify. Não vamos conseguir te atender dia 17/12 às 14:00. Podemos combinar outro horário?');
+  });
+
+  test('dono liga o link, o endereço sai do nome da oficina e a configuração vai para a API', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    const { escritas } = await abrir(page, tema, { tela: 'oficina' });
+
+    await page.getByRole('tab', { name: 'Agenda' }).click();
+    await page.getByLabel('Ligar o link de agendamento').check();
+    const endereco = page.getByLabel('Endereço do link');
+    await expect(endereco).toHaveValue(/^[a-z0-9-]{3,60}$/);
+    await endereco.fill('oficina-teste');
+    await expect(page.getByText(/\/\?modo=agendar&oficina=oficina-teste$/)).toBeVisible();
+    await page.getByLabel(/Mensagem de confirmação/).fill('Traga o documento do carro.');
+    await page.getByRole('button', { name: 'Salvar agenda' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'salvas' })).toBeVisible();
+
+    const put = escritas.find((e) => e.metodo === 'PUT' && e.caminho === '/config')!;
+    expect(put.corpo).toMatchObject({ link_publico_ativo: true, slug_publico: 'oficina-teste', mensagem_confirmacao: 'Traga o documento do carro.' });
   });
 });
