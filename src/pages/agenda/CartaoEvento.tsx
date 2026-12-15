@@ -116,7 +116,7 @@ export function CartaoEvento({
   return (
     <button
       {...comum}
-      className={`relative flex w-full flex-col items-stretch justify-start overflow-clip [&>*]:shrink-0 border-l-[3px] ${estreito ? 'px-1' : 'px-2'} py-1 text-left ${texto} leading-snug transition-colors hover:brightness-95 dark:hover:brightness-110 ${foco} ${cantos} ${classesDoEvento(evento)} ${className}`}
+      className={`${/\babsolute\b/.test(className) ? '' : 'relative '}flex w-full flex-col items-stretch justify-start overflow-clip [&>*]:shrink-0 border-l-[3px] ${estreito ? 'px-1' : 'px-2'} py-1 text-left ${texto} leading-snug transition-colors hover:brightness-95 dark:hover:brightness-110 ${foco} ${cantos} ${classesDoEvento(evento)} ${className}`}
     >
       {estreito && IconeStatus && <IconeStatus size={12} className={`absolute right-0.5 top-0.5 ${corIcone}`} aria-hidden="true" />}
       {/* texto gruda abaixo do cabeçalho dos dias enquanto o cartão alto rola (overflow-clip não cria rolagem própria) */}
