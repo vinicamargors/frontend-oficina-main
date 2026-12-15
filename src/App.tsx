@@ -14,6 +14,7 @@ import { Agenda } from './pages/Agenda';
 import { AssinaturasAdmin } from './pages/AssinaturasAdmin';
 import { CheckoutAssinatura } from './pages/CheckoutAssinatura';
 import { AvaliacaoPublicaOS } from './pages/AvaliacaoPublicaOS';
+import { ModoTV } from './pages/ModoTV';
 import { ContadorPublico } from './pages/ContadorPublico';
 import { ConviteEquipe } from './pages/ConviteEquipe';
 import { NotasFiscais } from './pages/NotasFiscais';
@@ -352,6 +353,9 @@ function AppShell() {
   const modoPublico = searchParams.get('modo');
   const tokenPublico = searchParams.get('token');
 
+  if (modoPublico === 'tv' && tokenPublico) {
+    return <ModoTV token={tokenPublico} />;
+  }
   if (modoPublico === 'avaliar' && tokenPublico) {
     return <AvaliacaoPublicaOS token={tokenPublico} />;
   }

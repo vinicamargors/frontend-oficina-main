@@ -49,6 +49,7 @@ import {
   TipoAtendimento,
   TipoAtendimentoInput,
   EventoAgenda,
+  PayloadTV,
   EventoAgendaCreateInput,
   EventoAgendaUpdateInput,
   ChegouAgendaInput,
@@ -526,6 +527,13 @@ export const api = {
   /** Desativa o tipo (não apaga). */
   desativarTipoAgenda: (empresaId: string, id: string) =>
     request<TipoAtendimento>(`/agenda/${empresaId}/tipos/${id}`, { method: 'DELETE' }),
+
+  /** Gera (devolve a URL uma única vez) ou revoga o link da TV. */
+  tvTokenAgenda: (empresaId: string, acao: 'gerar' | 'revogar') =>
+    post<{ url?: string; ok?: boolean }>(`/agenda/${empresaId}/tv-token`, { acao }),
+
+  /** Tela pública da TV: sem login, pelo token do link. */
+  tvPublica: (token: string) => request<PayloadTV>(`/tv/${encodeURIComponent(token)}`),
 
   agendaCalendario: (empresaId: string, inicio: string, fim: string) =>
     request<CalendarioResposta>(
