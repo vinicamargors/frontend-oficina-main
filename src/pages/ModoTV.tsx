@@ -141,7 +141,41 @@ function Relogio() {
 }
 
 /** Tela da TV da oficina (sem login): pátio por etapa à esquerda, chegadas de hoje e da semana à direita. Tema escuro sempre. */
+/**
+ * O navegador só entra em tela cheia depois de um gesto (regra de todos os navegadores, inclusive TV e Fire Stick):
+ * o primeiro OK do controle, tecla ou toque já pede a tela cheia. Enquanto não estiver, mostra a dica.
+ */
+function useTelaCheia() {
+  const suporta = typeof document !== 'undefined' && !!document.documentElement.requestFullscreen;
+  const [cheia, setCheia] = useState(() => !!document.fullscreenElement);
+  useEffect(() => {
+    if (!suporta) return;
+    const pedir = () => {
+      if (!document.fullscreenElement) void document.documentElement.requestFullscreen().catch(() => {});
+    };
+    const mudou = () => setCheia(!!document.fullscreenElement);
+    window.addEventListener('keydown', pedir);
+    window.addEventListener('pointerdown', pedir);
+    document.addEventListener('fullscreenchange', mudou);
+    return () => {
+      window.removeEventListener('keydown', pedir);
+      window.removeEventListener('pointerdown', pedir);
+      document.removeEventListener('fullscreenchange', mudou);
+    };
+  }, [suporta]);
+  return suporta && !cheia;
+}
+
+function DicaTelaCheia() {
+  return (
+    <p className="fixed bottom-4 left-4 rounded-lg bg-muted/80 px-3 py-1.5 text-base text-ink-muted">
+      Aperte OK no controle (ou F11) para tela cheia
+    </p>
+  );
+}
+
 export function ModoTV() {
+  const dicaTelaCheia = useTelaCheia();
   const { codigo, dados, reconectando, proximaEm } = useSessaoTV();
 
   // escuro sempre: a classe vai no <main> (os tokens de .dark valem por escopo), sem mexer no tema salvo da pessoa
@@ -149,7 +183,13 @@ export function ModoTV() {
     document.title = 'Mecanify · TV';
   }, []);
 
-  if (!dados) return <TelaDeCodigo codigo={codigo} />;
+  if (!dados)
+    return (
+      <>
+        <TelaDeCodigo codigo={codigo} />
+        {dicaTelaCheia && <DicaTelaCheia />}
+      </>
+    );
 
   const agora = Date.now();
   const chaveNovo = (e: ChegadaTV) => `${e.inicio}|${e.cliente_primeiro_nome}`;
@@ -222,6 +262,7 @@ export function ModoTV() {
         </section>
       </div>
       <Contagem proximaEm={proximaEm} reconectando={reconectando} />
+      {dicaTelaCheia && <DicaTelaCheia />}
     </main>
   );
 }
