@@ -1,7 +1,7 @@
 import { formatarNumeroOS, formatBRL, linkWhatsApp } from '../lib/format';
 import { useEffect, useState, useCallback, useRef, useId, type DragEvent, type ReactNode } from 'react';
 import { api } from '../api/client';
-import { ItemCritico, StatusOS, UltimaOS } from '../types';
+import { FiltroOSInicial, ItemCritico, StatusOS, UltimaOS } from '../types';
 import { AlertOctagon, AlertTriangle, ChevronDown, CircleCheck, FileText, MessageCircle, Move, RefreshCw, Search } from 'lucide-react';
 import { Button, CLASSE_CAMPO, PageHeader, Panel, PlateChip, Skeleton, StatusBadge, STATUS_OS, formatarPlaca } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
@@ -34,7 +34,8 @@ interface DashboardProps {
     osId?: string,
     substituir?: boolean,
     guia?: string,
-    critico?: boolean
+    critico?: boolean,
+    filtroOS?: FiltroOSInicial
   ) => void;
 }
 
@@ -848,12 +849,21 @@ export function DashboardOperacional({ empresaId, onNavigateTab }: DashboardProp
         )}
 
         {antigas.total > 0 && (
-          <AvisoAntigas antigas={antigas} aoAbrir={(id) => onNavigateTab('os', undefined, id)} aoVerTodas={() => onNavigateTab('os', antigas.status)} />
+          <AvisoAntigas antigas={antigas} aoAbrir={(id) => onNavigateTab('os', undefined, id)} aoVerTodas={() =>
+              onNavigateTab('os', undefined, undefined, false, undefined, false, {
+                status: ABERTAS.join(','),
+                rotulo: 'Abertas',
+                dataFim: diaAnterior(intervaloDoPeriodo(periodo).inicio),
+              })
+            } />
         )}
 
         {pagas > 0 && (
           <p className="mt-2">
-            <Button variante="fantasma" tamanho="sm" onClick={() => onNavigateTab('os', 'PAGO')}>
+            <Button variante="fantasma" tamanho="sm" onClick={() => {
+                const { inicio, fim } = intervaloDoPeriodo(periodo);
+                onNavigateTab('os', 'PAGO', undefined, false, undefined, false, { dataInicio: inicio, dataFim: fim });
+              }}>
               {pagas}{' '}
               {pagas === 1 ? 'ordem aberta no período já paga e entregue' : 'ordens abertas no período já pagas e entregues'}
             </Button>
