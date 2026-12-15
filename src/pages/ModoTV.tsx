@@ -3,7 +3,8 @@ import { Logo } from '../components/ui';
 import { STATUS_OS } from '../components/ui/status';
 import type { CartaoTV, ChegadaTV, EtapaTV } from '../types';
 import { horaBR, rotuloCurto } from './agenda/grade';
-import { usePollingTV } from './tv/usePollingTV';
+import { QrCodePix } from '../components/QrCodePix';
+import { INTERVALO_TV_MS, useSessaoTV } from './tv/useSessaoTV';
 
 const ETAPAS: EtapaTV[] = ['ORCAMENTO', 'AGUARDANDO_PECA', 'EXECUCAO', 'FINALIZADO'];
 const STATUS_CHEGADA: Record<string, string> = { CONFIRMADO: 'Confirmado', CHEGOU: 'Chegou', NAO_COMPARECEU: 'Não veio' };
@@ -77,6 +78,59 @@ function Chegada({ e, novo }: { e: ChegadaTV; novo: boolean }) {
   );
 }
 
+/** Rodinha no canto: quanto falta para a próxima atualização (45 s). */
+function Contagem({ proximaEm, reconectando }: { proximaEm: number | null; reconectando: boolean }) {
+  const [agora, setAgora] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setAgora(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const resta = proximaEm ? Math.max(0, Math.ceil((proximaEm - agora) / 1000)) : 0;
+  const frac = Math.min(1, resta / (INTERVALO_TV_MS / 1000));
+  const r = 16;
+  const volta = 2 * Math.PI * r;
+  return (
+    <div className="fixed bottom-4 right-4 flex items-center gap-2 text-base text-ink-subtle" role="status" aria-label={reconectando ? 'Reconectando' : `Atualiza em ${resta} segundos`}>
+      {reconectando && <span>Reconectando…</span>}
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true" className="-rotate-90">
+        <circle cx="20" cy="20" r={r} fill="none" strokeWidth="3" className="stroke-line" />
+        <circle cx="20" cy="20" r={r} fill="none" strokeWidth="3" strokeLinecap="round" className={reconectando ? 'stroke-warning' : 'stroke-brand'}
+          strokeDasharray={volta} strokeDashoffset={volta * (1 - frac)} style={{ transition: 'stroke-dashoffset 1s linear' }} />
+      </svg>
+      <span className="w-6 tabular-nums">{resta}</span>
+    </div>
+  );
+}
+
+/** Antes de parear: código grande e QR que abre o Mecanify no celular já com o código. */
+function TelaDeCodigo({ codigo }: { codigo: string | null }) {
+  const link = codigo ? `${window.location.origin}/?parear_tv=${codigo}` : '';
+  return (
+    <main className="dark flex min-h-dvh flex-col items-center justify-center gap-8 bg-canvas p-10 text-center text-ink">
+      <Logo tamanho={56} />
+      <h1 className="text-5xl font-semibold text-balance">Conecte-se com o seu sistema</h1>
+      {codigo ? (
+        <div className="flex flex-wrap items-center justify-center gap-12">
+          <div className="rounded-2xl bg-white p-4">
+            <QrCodePix payload={link} rotulo="QR para conectar esta TV pelo celular" tamanho={240} />
+          </div>
+          <div className="space-y-3">
+            <p className="text-2xl text-ink-muted">Código</p>
+            <p className="font-mono text-8xl font-bold tracking-[0.3em] tabular-nums">
+              {codigo}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <p className="text-2xl text-ink-muted">Gerando o código…</p>
+      )}
+      <p className="max-w-2xl text-2xl text-ink-muted text-pretty">
+        No Mecanify, abra <strong className="text-ink">Radar do pátio › Modo TV</strong> e digite o código, ou leia o QR com o celular.
+      </p>
+    </main>
+  );
+}
+
 function Relogio() {
   const [agora, setAgora] = useState(() => new Date());
   useEffect(() => {
@@ -87,31 +141,15 @@ function Relogio() {
 }
 
 /** Tela da TV da oficina (sem login): pátio por etapa à esquerda, chegadas de hoje e da semana à direita. Tema escuro sempre. */
-export function ModoTV({ token }: { token: string }) {
-  const { dados, reconectando, expirado, atualizadoEm } = usePollingTV(token);
+export function ModoTV() {
+  const { codigo, dados, reconectando, proximaEm } = useSessaoTV();
 
   // escuro sempre: a classe vai no <main> (os tokens de .dark valem por escopo), sem mexer no tema salvo da pessoa
   useEffect(() => {
     document.title = 'Mecanify · TV';
   }, []);
 
-  if (expirado && !dados) {
-    return (
-      <main className="dark flex min-h-dvh flex-col items-center justify-center gap-6 bg-canvas p-10 text-center text-ink">
-        <Logo tamanho={56} />
-        <h1 className="text-4xl font-semibold text-balance">Link da TV expirado</h1>
-        <p className="max-w-xl text-2xl text-ink-muted text-pretty">Gere um novo link no botão Modo TV, na Agenda do Mecanify, e abra-o nesta tela.</p>
-      </main>
-    );
-  }
-  if (!dados) {
-    return (
-      <main className="dark flex min-h-dvh flex-col items-center justify-center gap-6 bg-canvas text-ink">
-        <Logo tamanho={56} />
-        <p className="text-2xl text-ink-muted">{reconectando ? 'Reconectando…' : 'Abrindo a TV…'}</p>
-      </main>
-    );
-  }
+  if (!dados) return <TelaDeCodigo codigo={codigo} />;
 
   const agora = Date.now();
   const chaveNovo = (e: ChegadaTV) => `${e.inicio}|${e.cliente_primeiro_nome}`;
@@ -133,9 +171,6 @@ export function ModoTV({ token }: { token: string }) {
           <Relogio />
         </div>
       </header>
-      <p className="-mt-3 text-base text-ink-subtle" role="status">
-        {reconectando ? 'Reconectando…' : atualizadoEm ? `Atualizado às ${horaBR(atualizadoEm.toISOString())}` : ''}
-      </p>
 
       <div className="grid min-h-0 flex-1 grid-cols-[65fr_35fr] gap-6">
         <section aria-label="Pátio" className="grid min-h-0 grid-cols-4 gap-4">
@@ -186,6 +221,7 @@ export function ModoTV({ token }: { token: string }) {
           </AutoRolagem>
         </section>
       </div>
+      <Contagem proximaEm={proximaEm} reconectando={reconectando} />
     </main>
   );
 }

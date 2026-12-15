@@ -2,7 +2,8 @@ import { formatarNumeroOS, formatBRL, linkWhatsApp } from '../lib/format';
 import { useEffect, useState, useCallback, useRef, useId, type DragEvent, type ReactNode } from 'react';
 import { api } from '../api/client';
 import { FiltroOSInicial, ItemCritico, StatusOS, UltimaOS } from '../types';
-import { AlertOctagon, AlertTriangle, ChevronDown, CircleCheck, FileText, MessageCircle, Move, RefreshCw, Search } from 'lucide-react';
+import { AlertOctagon, AlertTriangle, ChevronDown, CircleCheck, FileText, MessageCircle, Move, RefreshCw, Search, Tv } from 'lucide-react';
+import { ModalTV } from './tv/ModalTV';
 import { Button, CLASSE_CAMPO, PageHeader, Panel, PlateChip, Skeleton, StatusBadge, STATUS_OS, formatarPlaca } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { MenuAcoes, type ItemMenu } from './clientes/MenuAcoes';
@@ -473,6 +474,16 @@ export function DashboardOperacional({ empresaId, onNavigateTab }: DashboardProp
 
   // Mover card de etapa (arrastar no desktop, menu "…" em todas as larguras); sempre com confirmação
   const { user } = useAuth();
+  const podeTV = user?.cargo === 'DONO' || user?.cargo === 'master' || user?.cargo === 'MECANICO';
+  // o QR da TV abre /?parear_tv=1234: já abre o Modo TV com o código preenchido
+  const [codigoTV] = useState(() => new URLSearchParams(window.location.search).get('parear_tv') ?? '');
+  const [modalTV, setModalTV] = useState(() => !!codigoTV);
+  useEffect(() => {
+    if (!codigoTV) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('parear_tv');
+    window.history.replaceState(window.history.state, '', url);
+  }, [codigoTV]);
   const podeMover = podeMudarEtapa(user?.cargo);
   const idDica = useId();
   const [arrasto, setArrasto] = useState<{ osId: string; de: StatusOS } | null>(null);
@@ -671,6 +682,11 @@ export function DashboardOperacional({ empresaId, onNavigateTab }: DashboardProp
             <RefreshCw size={16} className={loading ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
             <span className="hidden md:inline">Atualizar</span>
           </Button>
+          {podeTV && (
+            <Button variante="fantasma" icone={Tv} className="w-11 shrink-0 px-0 md:w-auto md:px-4" aria-label="Modo TV" title="Modo TV" onClick={() => setModalTV(true)}>
+              <span className="hidden md:inline">Modo TV</span>
+            </Button>
+          )}
           {quadro && !error && (
             <Button className="shrink-0" aria-label="Nova ordem de serviço" data-tour="radar-nova-os" onClick={novaOS}>
               <span className="sm:hidden">Nova OS</span>
@@ -685,6 +701,7 @@ export function DashboardOperacional({ empresaId, onNavigateTab }: DashboardProp
   // A região viva fica sempre montada no mesmo lugar (o erro ou o esqueleto não cortam o anúncio de sucesso)
   const comRegiaoViva = (corpo: ReactNode) => (
     <>
+      {podeTV && modalTV && <ModalTV empresaId={empresaId} aberto aoFechar={() => setModalTV(false)} codigoInicial={codigoTV} />}
       <p role="status" aria-live="polite" className="sr-only">
         {anuncio}
       </p>

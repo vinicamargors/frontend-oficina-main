@@ -63,6 +63,12 @@ async function abrir(page: Page, tema: 'claro' | 'escuro', opcoes: { lotarSabado
   return { escritas, eventos };
 }
 
+const fundoDaGrade = async (page: Page) => {
+  await page.locator('[data-grade-rolagem]').evaluate((el) => {
+    el.scrollIntoView({ block: 'start' });
+    el.scrollTop = el.scrollHeight;
+  });
+};
 const topoDaGrade = async (page: Page) => {
   await page.locator('[data-grade-rolagem]').evaluate((el) => {
     el.scrollIntoView({ block: 'start' });
@@ -103,18 +109,17 @@ test.describe('agenda: agendar, chegou e bloqueio', () => {
     const { tema } = contextoDoProjeto(info);
     const { escritas } = await abrir(page, tema);
 
-    await topoDaGrade(page);
+    await fundoDaGrade(page);
     const col = dia(page, '2026-12-18');
     const box = (await col.boundingBox())!;
     const faixaPx = 2.5 * (await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize)));
-    const y = (i: number) => box.y + faixaPx * (i + 0.5);
-    // da 3ª à 6ª faixa (abaixo do cabeçalho fixo)
+    // contando do fim do dia (18:00), livre na sexta: das 16:00 às 18:00 = 4 faixas de 30 min
+    const y = (iDoFim: number) => box.y + box.height - faixaPx * (iDoFim + 0.5);
     const x = box.x + box.width / 2;
-    // da 2ª à 5ª faixa de 30 min do dia: 2 h
-    await page.mouse.move(x, y(2));
+    await page.mouse.move(x, y(3));
     await page.mouse.down();
-    await page.mouse.move(x, y(4), { steps: 4 });
-    await page.mouse.move(x, y(5), { steps: 4 });
+    await page.mouse.move(x, y(1), { steps: 4 });
+    await page.mouse.move(x, y(0), { steps: 4 });
     const sel = page.getByTestId('selecao-faixa');
     await expect(sel).toBeVisible();
     const faixa = (await sel.textContent())!.trim();

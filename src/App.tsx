@@ -353,8 +353,9 @@ function AppShell() {
   const modoPublico = searchParams.get('modo');
   const tokenPublico = searchParams.get('token');
 
-  if (modoPublico === 'tv' && tokenPublico) {
-    return <ModoTV token={tokenPublico} />;
+  // a TV abre app.mecanify.com.br/tv (sem login) e pareia por código
+  if (window.location.pathname.replace(/\/+$/, '') === '/tv') {
+    return <ModoTV />;
   }
   if (modoPublico === 'avaliar' && tokenPublico) {
     return <AvaliacaoPublicaOS token={tokenPublico} />;
