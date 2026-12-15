@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diasDesde, nivelAtraso } from '../../src/pages/radar/diasNaEtapa';
+import { diasDesde, diasNaEtapa, nivelAtraso, textoNaEtapa } from '../../src/pages/radar/diasNaEtapa';
 
 describe('diasDesde', () => {
   it('conta dias inteiros completos desde a abertura', () => {
@@ -33,5 +33,27 @@ describe('nivelAtraso', () => {
     expect(nivelAtraso('EXECUCAO', 30)).toBe('ok');
     expect(nivelAtraso('FINALIZADO', 30)).toBe('ok');
     expect(nivelAtraso('PAGO', 30)).toBe('ok');
+  });
+});
+
+describe('tempo na etapa', () => {
+  const agora = new Date('2026-11-20T12:00:00Z');
+  it('conta da mudança de etapa, não da abertura', () => {
+    // aberta há 10 dias, mudou de etapa há 1 dia
+    expect(diasNaEtapa({ data_abertura: '2026-11-10T12:00:00Z', etapa_alterada_em: '2026-11-19T12:00:00Z' }, agora)).toBe(1);
+  });
+  it('sem etapa_alterada_em (resposta antiga) cai na abertura', () => {
+    expect(diasNaEtapa({ data_abertura: '2026-11-10T12:00:00Z' }, agora)).toBe(10);
+    expect(diasNaEtapa({ data_abertura: '2026-11-10T12:00:00Z', etapa_alterada_em: null }, agora)).toBe(10);
+  });
+  it('a pílula usa o tempo na etapa: aberta há 10 dias mas parada há 1 não é atrasada', () => {
+    const os = { data_abertura: '2026-11-10T12:00:00Z', etapa_alterada_em: '2026-11-19T12:00:00Z' };
+    expect(nivelAtraso('AGUARDANDO_PECA', diasNaEtapa(os, agora))).toBe('ok');
+    expect(nivelAtraso('AGUARDANDO_PECA', diasDesde(os.data_abertura, agora))).toBe('atrasado');
+  });
+  it('o texto diz há quanto tempo e em qual etapa', () => {
+    expect(textoNaEtapa(0, 'Orçamento')).toBe('parada hoje em Orçamento');
+    expect(textoNaEtapa(1, 'Em execução')).toBe('parada há 1 dia em execução');
+    expect(textoNaEtapa(3, 'Finalizado')).toBe('parada há 3 dias em Finalizado');
   });
 });

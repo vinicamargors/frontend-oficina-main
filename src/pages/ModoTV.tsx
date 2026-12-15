@@ -56,7 +56,7 @@ function Cartao({ c, agora }: { c: CartaoTV; agora: number }) {
       </div>
       <p className="truncate text-xl text-ink">{[c.modelo, c.cliente_primeiro_nome].filter(Boolean).join(' · ') || '—'}</p>
       <p className="truncate text-lg text-ink-muted">
-        {[c.mecanico_nome, haQuanto(c.desde, agora)].filter(Boolean).join(' · ')}
+        {[c.mecanico_nome, c.desde && `parada ${haQuanto(c.desde, agora)}`].filter(Boolean).join(' · ')}
       </p>
     </li>
   );

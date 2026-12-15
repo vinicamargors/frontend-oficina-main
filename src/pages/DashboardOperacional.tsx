@@ -1,8 +1,8 @@
 import { formatarNumeroOS, formatBRL, linkWhatsApp } from '../lib/format';
 import { useEffect, useState, useCallback, useRef, useId, type DragEvent, type ReactNode } from 'react';
 import { api } from '../api/client';
-import { FiltroOSInicial, ItemCritico, StatusOS, UltimaOS } from '../types';
-import { AlertOctagon, AlertTriangle, ChevronDown, CircleCheck, FileText, MessageCircle, Move, RefreshCw, Search, Tv } from 'lucide-react';
+import { CargaMecanico, FiltroOSInicial, ItemCritico, LotacaoPatio, StatusOS, UltimaOS } from '../types';
+import { AlertOctagon, AlertTriangle, CalendarOff, ChevronDown, CircleCheck, FileText, MessageCircle, Move, RefreshCw, Search, Tv } from 'lucide-react';
 import { ModalTV } from './tv/ModalTV';
 import { Button, CLASSE_CAMPO, PageHeader, Panel, PlateChip, Skeleton, StatusBadge, STATUS_OS, formatarPlaca } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
@@ -19,7 +19,7 @@ import {
   type EtapaQuadro,
 } from './radar/mover';
 import { ConfirmarMovimento, type PedidoMovimento } from './radar/ConfirmarMovimento';
-import { diasDesde, nivelAtraso, textoDias, textoParada } from './radar/diasNaEtapa';
+import { diasNaEtapa, nivelAtraso, textoNaEtapa, textoParada } from './radar/diasNaEtapa';
 import { ABERTAS, maisAntigas, type Antigas } from './radar/antigas';
 import { MarcaAtraso } from '../components/MarcaAtraso';
 import { SeletorPeriodo } from './radar/SeletorPeriodo';
@@ -76,6 +76,18 @@ interface Quadro {
   antigas: Antigas;
   itensCriticos: ItemCritico[];
   criticosCount: number;
+  carga: CargaMecanico[];
+  lotacao: LotacaoPatio | null;
+}
+
+type Visao = 'etapa' | 'mecanico';
+
+/** Uma coluna da visão por mecânico: quem é, se está de folga hoje e os cards dele (de todas as etapas). */
+interface GrupoMecanico {
+  chave: string;
+  nome: string;
+  deFolga: boolean;
+  cards: { os: UltimaOS; st: StatusOS }[];
 }
 
 /** O que o quadro precisa para mover cards de etapa (arrastar no desktop, menu "…" em todas as larguras). */
@@ -84,6 +96,8 @@ interface ControleMover {
   pode: boolean;
   /** Uma gravação em andamento: nada mais arrasta e os itens "Mover para" ficam inativos. */
   gravando: boolean;
+  /** Visão por mecânico: as colunas não são etapas, então o card não arrasta (o menu "…" segue valendo). */
+  semArrasto?: boolean;
   /** O quadro está recarregando: idem (o teclado alcança o menu mesmo com o quadro esmaecido). */
   carregando: boolean;
   /** Id do elemento com a dica para leitor de tela (`aria-describedby` do card). */
@@ -141,18 +155,19 @@ function CardOS({ os, onAbrir, mover }: { os: UltimaOS; onAbrir: () => void; mov
   const modelo = os.veiculos?.modelo || 'Veículo';
   const clienteNome = os.clientes?.nome || 'Cliente';
   const foneLimpo = (os.clientes?.telefone || '').replace(/\D/g, '');
-  const dias = diasDesde(os.data_abertura);
+  const dias = diasNaEtapa(os);
   const nivel = nivelAtraso(st, dias);
   const arrastando = mover.arrastandoId === os.id;
+  const arrastavel = mover.pode && !mover.semArrasto;
 
   return (
     // O `li` é o que arrasta; dentro dele o card continua um botão que abre a OS e os ícones são irmãos
     <li
       data-os-id={os.id}
       data-arrastando={arrastando || undefined}
-      draggable={mover.pode ? !mover.gravando && !mover.carregando : undefined}
-      onDragStart={mover.pode ? (e) => mover.aoIniciarArrasto(os, st, e) : undefined}
-      onDragEnd={mover.pode ? mover.aoFimArrasto : undefined}
+      draggable={arrastavel ? !mover.gravando && !mover.carregando : undefined}
+      onDragStart={arrastavel ? (e) => mover.aoIniciarArrasto(os, st, e) : undefined}
+      onDragEnd={arrastavel ? mover.aoFimArrasto : undefined}
       className={`relative transition-opacity motion-reduce:transition-none ${arrastando ? 'opacity-50' : ''}`}
     >
       <Panel espaco="nenhum">
@@ -161,7 +176,7 @@ function CardOS({ os, onAbrir, mover }: { os: UltimaOS; onAbrir: () => void; mov
           onClick={onAbrir}
           aria-describedby={mover.pode ? mover.idDica : undefined}
           className={`block w-full rounded-2xl p-4 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-            mover.pode && !mover.gravando && !mover.carregando ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+            arrastavel && !mover.gravando && !mover.carregando ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
           }`}
         >
           <span className={`flex flex-wrap items-center justify-between gap-2 ${mover.pode ? 'pr-10' : ''}`}>
@@ -169,13 +184,13 @@ function CardOS({ os, onAbrir, mover }: { os: UltimaOS; onAbrir: () => void; mov
               <PlateChip placa={placa} />
               <span className="shrink-0 font-mono text-xs text-ink-subtle">{formatarNumeroOS(os.numero)}</span>
             </span>
-            {nivel !== 'ok' && <MarcaAtraso nivel={nivel} />}
+            {nivel !== 'ok' && <MarcaAtraso nivel={nivel} dias={dias} />}
           </span>
           <span className="mt-3 block truncate text-sm font-medium text-ink">{modelo}</span>
           <span className="block truncate text-sm text-ink-muted">{clienteNome}</span>
           <span className="mt-3 block pr-11">
             <span className="block text-base font-semibold tabular-nums text-ink">{formatBRL(os.total_geral)}</span>
-            <span className="block text-xs text-ink-muted">{textoDias(dias)}</span>
+            <span className="block text-xs text-ink-muted">{textoNaEtapa(dias, STATUS_OS[st].rotulo)}</span>
           </span>
         </button>
         {mover.pode && (
@@ -189,13 +204,13 @@ function CardOS({ os, onAbrir, mover }: { os: UltimaOS; onAbrir: () => void; mov
   );
 }
 
-function LinhaOS({ os, onAbrir, mover }: { os: UltimaOS; onAbrir: () => void; mover: ControleMover }) {
+function LinhaOS({ os, onAbrir, mover, comEtapa = false }: { os: UltimaOS; onAbrir: () => void; mover: ControleMover; comEtapa?: boolean }) {
   const st = (os.status as StatusOS) || 'ORCAMENTO';
   const placa = os.veiculos?.placa || 'SEM-PLACA';
   const modelo = os.veiculos?.modelo || 'Veículo';
   const clienteNome = os.clientes?.nome || 'Cliente';
   const foneLimpo = (os.clientes?.telefone || '').replace(/\D/g, '');
-  const dias = diasDesde(os.data_abertura);
+  const dias = diasNaEtapa(os);
   const nivel = nivelAtraso(st, dias);
   const controles = (foneLimpo ? 1 : 0) + (mover.pode ? 1 : 0);
 
@@ -219,10 +234,11 @@ function LinhaOS({ os, onAbrir, mover }: { os: UltimaOS; onAbrir: () => void; mo
             <span className="shrink-0 font-mono text-ink-subtle">{formatarNumeroOS(os.numero)} ·</span>
             <span className="truncate">{clienteNome}</span>
           </span>
+          {comEtapa && <span className="mt-0.5 block truncate text-xs text-ink-subtle">{STATUS_OS[st].rotulo}</span>}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
           <span className="text-sm font-semibold tabular-nums text-ink">{formatBRL(os.total_geral)}</span>
-          {nivel !== 'ok' ? <MarcaAtraso nivel={nivel} /> : <span className="text-xs text-ink-muted">{textoDias(dias)}</span>}
+          {nivel !== 'ok' ? <MarcaAtraso nivel={nivel} dias={dias} /> : <span className="text-xs text-ink-muted">{textoParada(dias)}</span>}
         </span>
       </button>
       {controles > 0 && (
@@ -357,7 +373,7 @@ function LinhaAntiga({ os, onAbrir }: { os: UltimaOS; onAbrir: () => void }) {
   const placa = os.veiculos?.placa || 'SEM-PLACA';
   const modelo = os.veiculos?.modelo || 'Veículo';
   const clienteNome = os.clientes?.nome || 'Cliente';
-  const dias = diasDesde(os.data_abertura);
+  const dias = diasNaEtapa(os);
   const nivel = nivelAtraso(st, dias);
 
   return (
@@ -380,7 +396,7 @@ function LinhaAntiga({ os, onAbrir }: { os: UltimaOS; onAbrir: () => void }) {
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
           <span className="text-xs tabular-nums text-ink-muted">{textoParada(dias)}</span>
-          {nivel !== 'ok' && <MarcaAtraso nivel={nivel} />}
+          {nivel !== 'ok' && <MarcaAtraso nivel={nivel} dias={dias} />}
         </span>
       </button>
     </li>
@@ -437,6 +453,126 @@ function AvisoAntigas({
   );
 }
 
+/** Faixa de hoje: carros no pátio, agendados (quantos já chegaram) e vagas ocupadas agora. */
+function FaixaLotacao({ l }: { l: LotacaoPatio }) {
+  const n = 'font-semibold tabular-nums text-ink';
+  return (
+    <div
+      role="group"
+      aria-label="Lotação de hoje"
+      data-testid="faixa-lotacao"
+      className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted"
+    >
+      <span>
+        No pátio <span className={n}>{l.no_patio}</span>
+      </span>
+      <span aria-hidden="true">·</span>
+      <span>
+        Agendados hoje <span className={n}>{l.agendados_hoje}</span> ({l.chegaram_hoje} {l.chegaram_hoje === 1 ? 'chegou' : 'chegaram'})
+      </span>
+      <span aria-hidden="true">·</span>
+      <span>
+        Vagas <span className={n}>{l.vagas_ocupadas_agora}/{l.vagas_total}</span>
+      </span>
+    </div>
+  );
+}
+
+function AlternadorVisao({ visao, aoEscolher }: { visao: Visao; aoEscolher: (v: Visao) => void }) {
+  const opcoes: [Visao, string][] = [
+    ['etapa', 'Por etapa'],
+    ['mecanico', 'Por mecânico'],
+  ];
+  return (
+    <div role="group" aria-label="Agrupar o quadro" className="inline-flex rounded-full bg-muted p-1">
+      {opcoes.map(([v, rotulo]) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={visao === v}
+          onClick={() => aoEscolher(v)}
+          className={`min-h-9 cursor-pointer rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+            visao === v ? 'bg-surface text-ink' : 'text-ink-muted hover:text-ink'
+          }`}
+        >
+          {rotulo}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Quem tem carro no pátio, na ordem da API (nome; "Sem mecânico" por último). Quem está de folga hoje aparece mesmo sem carro. */
+function agruparPorMecanico(quadro: Quadro, passa: (os: UltimaOS) => boolean, filtrando: boolean): GrupoMecanico[] {
+  const grupos = new Map<string, GrupoMecanico>();
+  for (const c of quadro.carga) {
+    grupos.set(c.usuario_id ?? 'sem', { chave: c.usuario_id ?? 'sem', nome: c.nome, deFolga: c.de_folga_hoje, cards: [] });
+  }
+  for (const st of ETAPAS) {
+    for (const os of quadro.etapas[st].items) {
+      if (!passa(os)) continue;
+      const chave = os.mecanico_responsavel_id || 'sem';
+      let g = grupos.get(chave);
+      if (!g) {
+        // mecânico que a API não listou: ainda assim o carro dele não pode sumir do quadro
+        g = { chave, nome: chave === 'sem' ? 'Sem mecânico' : 'Mecânico', deFolga: false, cards: [] };
+        grupos.set(chave, g);
+      }
+      g.cards.push({ os, st });
+    }
+  }
+  return [...grupos.values()].filter((g) => g.cards.length > 0 || (g.deFolga && !filtrando));
+}
+
+function ColunaMecanico({
+  grupo,
+  onNavigateTab,
+  mover,
+  compacto = false,
+}: {
+  grupo: GrupoMecanico;
+  onNavigateTab: DashboardProps['onNavigateTab'];
+  mover: ControleMover;
+  compacto?: boolean;
+}) {
+  const abrir = (id: string) => onNavigateTab('os', undefined, id);
+  return (
+    <section aria-label={grupo.nome} data-mecanico={grupo.chave} className="min-w-0">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+        <h3 className="text-sm font-semibold text-ink">{grupo.nome}</h3>
+        <span className="flex items-center gap-2">
+          {grupo.deFolga && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-ink-muted">
+              <CalendarOff size={12} aria-hidden="true" />
+              De folga hoje
+            </span>
+          )}
+          <span data-testid="contagem-mecanico" className="text-sm font-medium tabular-nums text-ink-muted">
+            {grupo.cards.length}
+          </span>
+        </span>
+      </div>
+      {grupo.cards.length === 0 ? (
+        <p className="px-1 text-sm text-ink-muted">Nenhum veículo</p>
+      ) : compacto ? (
+        <Panel espaco="nenhum">
+          <ul className="divide-y divide-line">
+            {grupo.cards.map(({ os }) => (
+              <LinhaOS key={os.id} os={os} onAbrir={() => abrir(os.id)} mover={mover} comEtapa />
+            ))}
+          </ul>
+        </Panel>
+      ) : (
+        <ul className="space-y-3">
+          {grupo.cards.map(({ os }) => (
+            <CardOS key={os.id} os={os} onAbrir={() => abrir(os.id)} mover={mover} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function Numero({
   rotulo,
   valor,
@@ -467,6 +603,7 @@ function Numero({
 export function DashboardOperacional({ empresaId, onNavigateTab }: DashboardProps) {
   const [periodo, setPeriodo] = useState<Periodo>(() => ({ tipo: lerPresetSalvo() }));
   const [quadro, setQuadro] = useState<Quadro | null>(null);
+  const [visao, setVisao] = useState<Visao>('etapa');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const seqRadar = useRef(0);
@@ -535,6 +672,8 @@ export function DashboardOperacional({ empresaId, onNavigateTab }: DashboardProp
         antigas: maisAntigas(respostasAntigas, LIMITE_ANTIGAS),
         itensCriticos: dash.itens_criticos || [],
         criticosCount: dash.estoque_critico_count || 0,
+        carga: dash.carga_por_mecanico ?? [],
+        lotacao: dash.lotacao ?? null,
       });
     } catch (err: unknown) {
       if (minha !== seqRadar.current) return;
@@ -766,6 +905,8 @@ export function DashboardOperacional({ empresaId, onNavigateTab }: DashboardProp
         </p>
       )}
 
+      {quadro.lotacao && <FaixaLotacao l={quadro.lotacao} />}
+
       {/* Durante a troca de período o quadro anterior fica na tela, esmaecido, em vez de piscar vazio */}
       <div
         data-testid="radar-conteudo"
@@ -819,31 +960,56 @@ export function DashboardOperacional({ empresaId, onNavigateTab }: DashboardProp
                   className={`${CLASSE_CAMPO} pl-9`}
                 />
               </div>
-              {podeMover && !dicaVista && (
-                <p className="hidden items-center gap-1.5 text-xs text-ink-muted lg:flex">
-                  <Move size={14} aria-hidden="true" />
-                  Arraste um card para outra etapa para mudar o status
-                </p>
-              )}
+              <div className="flex items-center gap-4">
+                <AlternadorVisao visao={visao} aoEscolher={setVisao} />
+                {visao === 'etapa' && podeMover && !dicaVista && (
+                  <p className="hidden items-center gap-1.5 text-xs text-ink-muted xl:flex">
+                    <Move size={14} aria-hidden="true" />
+                    Arraste um card para outra etapa para mudar o status
+                  </p>
+                )}
+              </div>
             </div>
             {(() => {
               const termoLimpo = filtroQuadro.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
               const termoBruto = filtroQuadro.trim().toLowerCase();
+              const passa = (os: UltimaOS) => {
+                if (!termoBruto) return true;
+                const placa = (os.veiculos?.placa || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                return (
+                  (termoLimpo.length > 0 && placa.includes(termoLimpo)) ||
+                  (os.veiculos?.modelo || '').toLowerCase().includes(termoBruto) ||
+                  (os.clientes?.nome || '').toLowerCase().includes(termoBruto)
+                );
+              };
               const etapaFiltrada = (st: StatusOS): Etapa => {
                 const orig = quadro.etapas[st];
                 if (!termoBruto) return orig;
-                const itens = orig.items.filter((os) => {
-                  const placa = (os.veiculos?.placa || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-                  const modelo = (os.veiculos?.modelo || '').toLowerCase();
-                  const cli = (os.clientes?.nome || '').toLowerCase();
-                  return (
-                    (termoLimpo.length > 0 && placa.includes(termoLimpo)) ||
-                    modelo.includes(termoBruto) ||
-                    cli.includes(termoBruto)
-                  );
-                });
+                const itens = orig.items.filter(passa);
                 return { items: itens, total: itens.length };
               };
+              if (visao === 'mecanico') {
+                const grupos = agruparPorMecanico(quadro, passa, !!termoBruto);
+                const semArrasto = { ...controleMover, semArrasto: true };
+                return (
+                  <>
+                    <div
+                      data-testid="quadro-mecanicos"
+                      data-tour="radar-quadro"
+                      className="hidden gap-4 overflow-x-auto pb-2 lg:grid lg:auto-cols-[minmax(17rem,1fr)] lg:grid-flow-col"
+                    >
+                      {grupos.map((g) => (
+                        <ColunaMecanico key={g.chave} grupo={g} onNavigateTab={onNavigateTab} mover={semArrasto} />
+                      ))}
+                    </div>
+                    <div data-testid="mecanicos-lista" data-tour="radar-quadro" className="space-y-6 lg:hidden">
+                      {grupos.map((g) => (
+                        <ColunaMecanico key={g.chave} grupo={g} onNavigateTab={onNavigateTab} mover={semArrasto} compacto />
+                      ))}
+                    </div>
+                  </>
+                );
+              }
               return (
                 <>
                   {/* Desktop: quadro em 4 colunas com cards. Cada coluna tem p-2 (área de soltar), daí o -mx-2 e sem gap */}
