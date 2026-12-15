@@ -386,3 +386,21 @@ test.describe('agenda: link público (lado da oficina)', () => {
     expect(put.corpo).toMatchObject({ link_publico_ativo: true, slug_publico: 'oficina-teste', mensagem_confirmacao: 'Traga o documento do carro.' });
   });
 });
+
+test.describe('agenda: eventos muito curtos', () => {
+  test('uma chegada de 1 minuto aparece como cartão legível, não como uma linha', async ({ page }, info) => {
+    test.skip(info.project.name.includes('390'), 'no celular a semana é uma lista');
+    const { tema } = contextoDoProjeto(info);
+    const base = calendarioAgenda('cheio').eventos;
+    const fina = { ...base[4], id: 'fina-1', tipo: 'CHEGADA', status: 'CONFIRMADO', cliente_nome: 'Fina Teste', carro: 'Fiat Uno', problema: 'Revisão',
+                   inicio: '2026-12-18T13:20:00-03:00', fim: '2026-12-18T13:21:00-03:00' } as EventoAgenda;
+    await abrir(page, tema, { eventos: [...base, fina] });
+
+    const cartao = dia(page, '2026-12-18').getByRole('button', { name: /Fina Teste/ });
+    await cartao.scrollIntoViewIfNeeded();
+    const caixa = (await cartao.boundingBox())!;
+    const faixaPx = 2.5 * (await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize)));
+    expect(caixa.height).toBeGreaterThanOrEqual(faixaPx - 4);
+    await expect(cartao).toContainText('Fina Teste');
+  });
+});

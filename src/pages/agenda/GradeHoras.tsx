@@ -139,12 +139,14 @@ export function GradeHoras({
         </div>
         {dias.map((d) => {
           const exp = expedienteDoDia(d, config);
-          const itens = eventosDoDia(eventos, d).map(({ evento, seg }) => ({
-            evento,
-            seg,
-            topo: Math.max(seg.topoMin, iniMin),
-            fim: Math.min(seg.topoMin + seg.alturaMin, fimMin),
-          }));
+          // Evento de 1 minuto (chegou antes da hora, reserva liberada na hora) vira uma linha invisível: desenha com 1 faixa (30 min).
+          const itens = eventosDoDia(eventos, d).map(({ evento, seg }) => {
+            const topoReal = Math.max(seg.topoMin, iniMin);
+            const fimReal = Math.min(seg.topoMin + seg.alturaMin, fimMin);
+            if (fimReal <= topoReal) return { evento, seg, topo: topoReal, fim: fimReal };
+            const topo = Math.min(topoReal, fimMin - SLOT_MIN);
+            return { evento, seg, topo, fim: Math.min(fimMin, Math.max(fimReal, topo + SLOT_MIN)) };
+          });
           const validos = itens.filter((i) => i.fim > i.topo);
           const fundos = validos.filter((i) => eFundo(i.evento));
           const longos = validos.filter((i) => !eFundo(i.evento) && eTrilho(i.evento, i.seg));
