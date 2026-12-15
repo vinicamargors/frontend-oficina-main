@@ -49,7 +49,8 @@ import {
   TipoAtendimento,
   TipoAtendimentoInput,
   EventoAgenda,
-  PayloadTV,
+  SessaoTV,
+  SessaoTVAberta,
   EventoAgendaCreateInput,
   EventoAgendaUpdateInput,
   ChegouAgendaInput,
@@ -528,12 +529,20 @@ export const api = {
   desativarTipoAgenda: (empresaId: string, id: string) =>
     request<TipoAtendimento>(`/agenda/${empresaId}/tipos/${id}`, { method: 'DELETE' }),
 
-  /** Gera (devolve a URL uma única vez) ou revoga o link da TV. */
-  tvTokenAgenda: (empresaId: string, acao: 'gerar' | 'revogar') =>
-    post<{ url?: string; ok?: boolean }>(`/agenda/${empresaId}/tv-token`, { acao }),
+  /** TV (sem login): pede um código de 4 dígitos; o token volta uma única vez e fica só na TV. */
+  tvPareamento: () => post<{ codigo: string; token: string; expira_em: string }>('/tv/pareamento', {}),
 
-  /** Tela pública da TV: sem login, pelo token do link. */
-  tvPublica: (token: string) => request<PayloadTV>(`/tv/${encodeURIComponent(token)}`),
+  /** O que a TV mostra: aguardando o código ou o painel. 404 = desconectada; 410 = o código venceu. */
+  tvSessao: (token: string) => request<SessaoTV>('/tv/sessao', { headers: { 'X-TV-Token': token } }),
+
+  /** Logado: digita o código da TV e ela passa a mostrar esta oficina. */
+  parearTV: (empresaId: string, codigo: string) => post<{ id: string }>(`/agenda/${empresaId}/tv/parear`, { codigo }),
+
+  sessoesTV: (empresaId: string) => request<{ sessoes: SessaoTVAberta[] }>(`/agenda/${empresaId}/tv/sessoes`),
+
+  /** Sem `sessaoId`, desconecta todas as TVs da oficina. */
+  revogarTV: (empresaId: string, sessaoId?: string) =>
+    post<{ sessoes: SessaoTVAberta[] }>(`/agenda/${empresaId}/tv/revogar`, sessaoId ? { sessao_id: sessaoId } : {}),
 
   agendaCalendario: (empresaId: string, inicio: string, fim: string) =>
     request<CalendarioResposta>(

@@ -3,11 +3,12 @@ import QRCode from 'qrcode';
 
 interface QrCodePixProps {
   payload: string;
+  rotulo?: string;
   tamanho?: number;
   className?: string;
 }
 
-export function QrCodePix({ payload, tamanho = 132, className = '' }: QrCodePixProps) {
+export function QrCodePix({ payload, rotulo = 'QR Code PIX para pagamento', tamanho = 132, className = '' }: QrCodePixProps) {
   const qr = useMemo(() => {
     if (!payload) return null;
     try {
@@ -40,7 +41,7 @@ export function QrCodePix({ payload, tamanho = 132, className = '' }: QrCodePixP
         viewBox={`0 0 ${qr.size} ${qr.size}`}
         shapeRendering="crispEdges"
         role="img"
-        aria-label="QR Code PIX para pagamento"
+        aria-label={rotulo}
       >
         <path d={qr.path} fill="currentColor" />
       </svg>

@@ -1139,3 +1139,12 @@ export interface PayloadTV {
   semana: { dia: string; chegadas: ChegadaTV[] }[];
   novos: ChegadaTV[];
 }
+
+export type SessaoTV =
+  | { estado: 'PENDENTE'; codigo: string; expira_em: string }
+  | { estado: 'CONECTADA'; dados: PayloadTV };
+export interface SessaoTVAberta {
+  id: string;
+  pareado_em: string | null;
+  ultimo_acesso: string | null;
+}
