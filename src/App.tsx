@@ -10,6 +10,7 @@ import { Estoque } from './pages/Estoque';
 import { Financeiro } from './pages/Financeiro';
 import { Equipe } from './pages/Equipe';
 import { Oficina } from './pages/Oficina';
+import { Agenda } from './pages/Agenda';
 import { AssinaturasAdmin } from './pages/AssinaturasAdmin';
 import { CheckoutAssinatura } from './pages/CheckoutAssinatura';
 import { AvaliacaoPublicaOS } from './pages/AvaliacaoPublicaOS';
@@ -24,6 +25,7 @@ import { FolhaPonto } from './components/FolhaPonto';
 import { LembretePontoToast, usuarioBatePonto } from './components/LembretePontoToast';
 import {
   AlertTriangle,
+  CalendarDays,
   CreditCard,
   Ellipsis,
   LayoutDashboard,
@@ -41,6 +43,7 @@ import {
 
 type NavTab =
   | 'patio'
+  | 'agenda'
   | 'os'
   | 'veiculos'
   | 'clientes'
@@ -390,6 +393,13 @@ function AppShell() {
       visible: true,
     },
     {
+      id: 'agenda',
+      label: 'Agenda',
+      shortLabel: 'Agenda',
+      icon: CalendarDays,
+      visible: true,
+    },
+    {
       id: 'os',
       label: 'Ordens de serviço',
       shortLabel: 'Ordens',
@@ -662,6 +672,8 @@ function AppShell() {
                 Sua conta Master está autenticada. Escolha uma oficina no seletor para carregar os dados.
               </p>
             </div>
+          ) : activeTab === 'agenda' ? (
+            <Agenda empresaId={effectiveEmpresaId} />
           ) : activeTab === 'os' ? (
             <OrdensServico
               empresaId={effectiveEmpresaId}

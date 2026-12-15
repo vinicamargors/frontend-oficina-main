@@ -936,3 +936,175 @@ export interface FiltroOSInicial {
   dataInicio?: string;
   dataFim?: string;
 }
+
+// ===== Agenda (espelha modules/agenda: schemas.py e service.py) =====
+export type VisaoAgenda = 'dia' | 'semana' | 'mes';
+
+/** Chaves "0".."6" (0 = domingo); horários "HH:MM". */
+export interface DiaGradeAgenda {
+  ativo: boolean;
+  inicio: string | null;
+  fim: string | null;
+  almoco_inicio: string | null;
+  almoco_fim: string | null;
+}
+
+export interface AgendaConfig {
+  id: string;
+  empresa_id: string;
+  vagas: number;
+  grade_semanal: Record<string, DiaGradeAgenda>;
+  exibir_sabado: boolean;
+  exibir_domingo: boolean;
+  antecedencia_min_horas: number;
+  janela_max_dias: number;
+  trabalhar_feriados: boolean;
+  link_publico_ativo: boolean;
+  slug_publico: string | null;
+  mensagem_confirmacao: string | null;
+  tv_ativo: boolean;
+  updated_at: string;
+}
+
+export type AgendaConfigUpdateInput = Partial<
+  Pick<
+    AgendaConfig,
+    | 'vagas'
+    | 'grade_semanal'
+    | 'exibir_sabado'
+    | 'exibir_domingo'
+    | 'antecedencia_min_horas'
+    | 'janela_max_dias'
+    | 'trabalhar_feriados'
+    | 'link_publico_ativo'
+    | 'slug_publico'
+    | 'mensagem_confirmacao'
+  >
+>;
+
+export interface TipoAtendimento {
+  id: string;
+  empresa_id: string;
+  nome: string;
+  duracao_min: number;
+  ativo: boolean;
+  ordem: number;
+}
+
+export interface TipoAtendimentoInput {
+  nome: string;
+  duracao_min: number;
+  ordem?: number;
+}
+
+export type TipoEventoAgenda = 'CHEGADA' | 'RESERVA' | 'BLOQUEIO' | 'ABERTURA';
+export type StatusEventoAgenda = 'CONFIRMADO' | 'CHEGOU' | 'CANCELADO' | 'NAO_COMPARECEU' | 'REVOGADO';
+
+export interface EventoAgenda {
+  id: string;
+  empresa_id: string;
+  tipo: TipoEventoAgenda;
+  /** ISO com fuso. */
+  inicio: string;
+  fim: string;
+  status: StatusEventoAgenda;
+  origem: 'OFICINA' | 'LINK_PUBLICO';
+  cliente_nome: string | null;
+  carro: string | null;
+  problema: string | null;
+  telefone: string | null;
+  placa: string | null;
+  tipo_atendimento_id: string | null;
+  mecanico_id: string | null;
+  cliente_id: string | null;
+  veiculo_id: string | null;
+  os_id: string | null;
+  motivo: string | null;
+  criado_por: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Corpo de POST /agenda/{empresa}/eventos. CHEGADA exige cliente_nome, carro e problema; RESERVA, os_id e fim; BLOQUEIO/ABERTURA, fim. */
+export interface EventoAgendaCreateInput {
+  tipo: TipoEventoAgenda;
+  inicio: string;
+  fim?: string;
+  tipo_atendimento_id?: string;
+  cliente_nome?: string;
+  carro?: string;
+  problema?: string;
+  telefone?: string;
+  placa?: string;
+  mecanico_id?: string;
+  os_id?: string;
+  motivo?: string;
+  /** Confirma o que o 409 avisou (lotado, fora do horário, bloqueado). */
+  forcar?: boolean;
+}
+
+/** Corpo de PUT /agenda/{empresa}/eventos/{id}. `liberar_agora`: encerra a reserva neste instante (ainda não começou = cancela). */
+export interface EventoAgendaUpdateInput {
+  inicio?: string;
+  fim?: string;
+  status?: Exclude<StatusEventoAgenda, 'REVOGADO'>;
+  cliente_nome?: string;
+  carro?: string;
+  problema?: string;
+  telefone?: string | null;
+  placa?: string | null;
+  mecanico_id?: string | null;
+  tipo_atendimento_id?: string | null;
+  motivo?: string | null;
+  liberar_agora?: boolean;
+  forcar?: boolean;
+}
+
+export interface ChegouAgendaInput {
+  telefone: string;
+  placa: string;
+  ocupar_vaga?: 'FIM_DO_DIA' | 'MAIS_1_DIA' | 'NAO';
+}
+
+export interface ChegouAgendaResposta {
+  os_id: string;
+  numero: number;
+  reaproveitada: boolean;
+  /** Ex.: "Veículo cadastrado em nome de Fulano". */
+  aviso: string | null;
+}
+
+export interface AgendaFolga {
+  id: string;
+  usuario_id: string;
+  usuario_nome: string | null;
+  /** ATESTADO já chega como "AUSENTE". */
+  tipo: 'FERIAS' | 'FOLGA' | 'AUSENTE' | 'PLANTAO';
+  data_inicio: string;
+  data_fim: string;
+}
+
+/** OS aberta no período sem chegada vinculada. Sem campos financeiros. */
+export interface AgendaOSSemAgendamento {
+  id: string;
+  numero: number;
+  placa: string | null;
+  modelo: string | null;
+  cliente_nome: string | null;
+  status: StatusOS;
+  data_abertura: string;
+}
+
+export interface CalendarioResposta {
+  eventos: EventoAgenda[];
+  sem_agendamento: AgendaOSSemAgendamento[];
+  folgas: AgendaFolga[];
+  /** Sempre [] na Fase 1 (formato definido na fase dos feriados). */
+  feriados: unknown[];
+}
+
+/** `detail` do 409 de criar/atualizar evento: reenviar com `forcar: true` para confirmar. */
+export interface ConflitoAgenda {
+  avisos: ('LOTADO' | 'FECHADO' | 'BLOQUEADO' | 'FERIADO')[];
+  mensagem: string;
+}
