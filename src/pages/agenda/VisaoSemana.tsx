@@ -35,7 +35,7 @@ function ListaDeDias({ dias, eventos, config, hoje, onAbrir }: Props) {
               <button
                 type="button"
                 aria-expanded={aberto}
-                aria-controls={`lista-${d}`}
+                aria-controls={aberto ? `lista-${d}` : undefined}
                 onClick={() => alternar(d)}
                 className="flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl px-4 py-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
               >

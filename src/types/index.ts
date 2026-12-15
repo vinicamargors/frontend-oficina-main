@@ -1019,6 +1019,8 @@ export interface EventoAgenda {
   cliente_id: string | null;
   veiculo_id: string | null;
   os_id: string | null;
+  /** Número da OS vinculada (reserva); null sem OS. */
+  os_numero: number | null;
   motivo: string | null;
   criado_por: string | null;
   created_at: string;

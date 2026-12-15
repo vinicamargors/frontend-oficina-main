@@ -16,10 +16,16 @@ describe('grade da agenda', () => {
   it('horas: do expediente mais cedo ao mais tarde, padrão 8–18, e um evento fora do expediente estica a grade', () => {
     expect(faixaDeHoras(['2026-12-14', '2026-12-15'], config, [])).toEqual({ iniMin: 480, fimMin: 1080 });
     expect(faixaDeHoras(['2026-12-20'], config, [])).toEqual({ iniMin: 480, fimMin: 1080 }); // domingo fechado: padrão
-    const noite = { inicio: '2026-12-14T07:15:00-03:00', fim: '2026-12-14T19:10:00-03:00' };
+    const noite = { tipo: 'CHEGADA' as const, status: 'CONFIRMADO' as const, inicio: '2026-12-14T07:15:00-03:00', fim: '2026-12-14T19:10:00-03:00' };
     expect(faixaDeHoras(['2026-12-14'], config, [noite])).toEqual({ iniMin: 420, fimMin: 1170 });
+    // bloqueio (até o dia inteiro) e evento encerrado são recortados: nunca alargam a grade
+    const bloqueio = { tipo: 'BLOQUEIO' as const, status: 'CONFIRMADO' as const, inicio: '2026-12-14T00:00:00-03:00', fim: '2026-12-15T00:00:00-03:00' };
+    const cancelado = { tipo: 'CHEGADA' as const, status: 'CANCELADO' as const, inicio: '2026-12-14T07:00:00-03:00', fim: '2026-12-14T08:30:00-03:00' };
+    expect(faixaDeHoras(['2026-12-14'], config, [bloqueio, cancelado])).toEqual({ iniMin: 480, fimMin: 1080 });
+    const ativo = { ...cancelado, status: 'CONFIRMADO' as const };
+    expect(faixaDeHoras(['2026-12-14'], config, [bloqueio, ativo])).toEqual({ iniMin: 420, fimMin: 1080 });
     // a continuação de um evento de vários dias não estica a grade
-    const longo = { inicio: '2026-12-14T08:00:00-03:00', fim: '2026-12-16T18:00:00-03:00' };
+    const longo = { tipo: 'RESERVA' as const, status: 'CHEGOU' as const, inicio: '2026-12-14T08:00:00-03:00', fim: '2026-12-16T18:00:00-03:00' };
     expect(faixaDeHoras(['2026-12-15'], config, [longo])).toEqual({ iniMin: 540, fimMin: 1020 });
   });
 

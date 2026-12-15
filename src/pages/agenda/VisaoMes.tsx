@@ -1,15 +1,14 @@
 import { Ban } from 'lucide-react';
 import type { AgendaConfig, EventoAgenda } from '../../types';
-import { classesDoEvento, encerrado, nomeDoEvento } from './CartaoEvento';
+import { classesDoEvento, nomeDoEvento } from './CartaoEvento';
 import { ocupacaoMaxDoDia } from './datas';
-import { dataDeISO, diaEMes, eventosDoDia, horaBR } from './grade';
+import { dataDeISO, diaEMes, encerrado, eventosDoDia, horaBR } from './grade';
 
 const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const MAX_PILULAS = 3;
 
 /** No celular a pílula vira uma barrinha: cor cheia por situação (as mesmas da grade). */
 function corSolida(e: EventoAgenda): string {
-  if (encerrado(e)) return 'bg-ink-subtle';
   if (e.tipo === 'BLOQUEIO') return 'bg-line-strong';
   if (e.tipo === 'RESERVA' || e.tipo === 'ABERTURA') return 'bg-brand';
   return e.status === 'CHEGOU' ? 'bg-success' : 'bg-info';
@@ -42,7 +41,9 @@ export function VisaoMes({
       </div>
       <div className="grid grid-cols-7 gap-px sm:gap-1">
         {dias.map((d) => {
-          const doDia = eventosDoDia(eventos, d).map((x) => x.evento);
+          // encerrados (cancelado, não compareceu, revogado) não entram nas pílulas nem no "+N": ficam no Dia
+          const itens = eventosDoDia(eventos, d).filter((x) => !encerrado(x.evento));
+          const doDia = itens.map((x) => x.evento);
           const vagas = config?.vagas ?? null;
           const lotado = vagas != null && ocupacaoMaxDoDia(eventos, d) >= vagas;
           const bloqueado = doDia.some((e) => e.tipo === 'BLOQUEIO' && !encerrado(e));
@@ -55,7 +56,7 @@ export function VisaoMes({
               aria-label={rotulo}
               aria-current={d === hoje ? 'date' : undefined}
               onClick={() => aoAbrirDia(d)}
-              className={`flex min-h-16 min-w-0 flex-col gap-1 rounded-lg p-1 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand sm:min-h-28 sm:p-1.5 ${
+              className={`flex min-h-16 min-w-0 flex-col gap-1 rounded-lg p-1 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink sm:min-h-28 sm:p-1.5 ${
                 d.startsWith(mes) ? 'bg-canvas hover:bg-muted' : 'bg-transparent text-ink-subtle hover:bg-muted'
               }`}
             >
@@ -74,11 +75,11 @@ export function VisaoMes({
                 </span>
               </span>
               <span className="flex min-w-0 flex-col gap-0.5" aria-hidden="true">
-                {doDia.slice(0, MAX_PILULAS).map((e) => (
+                {itens.slice(0, MAX_PILULAS).map(({ evento: e, seg }) => (
                   <span key={e.id} className="min-w-0">
                     <span className={`block h-1.5 rounded-full sm:hidden ${corSolida(e)}`} />
                     <span className={`hidden truncate rounded-md border-l-[3px] px-1.5 py-px text-xs sm:block ${classesDoEvento(e)}`}>
-                      {e.tipo === 'BLOQUEIO' || e.tipo === 'ABERTURA' ? nomeDoEvento(e) : `${horaBR(e.inicio)} ${nomeDoEvento(e)}`}
+                      {e.tipo === 'BLOQUEIO' || e.tipo === 'ABERTURA' ? nomeDoEvento(e) : `${seg.continuaAntes ? '…' : horaBR(e.inicio)} ${nomeDoEvento(e)}`}
                     </span>
                   </span>
                 ))}

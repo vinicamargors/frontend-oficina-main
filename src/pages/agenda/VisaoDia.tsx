@@ -2,13 +2,7 @@ import { useEffect, useState } from 'react';
 import { formatarPlaca } from '../../components/ui';
 import type { AgendaConfig, AgendaOSSemAgendamento, EventoAgenda } from '../../types';
 import { GradeHoras } from './GradeHoras';
-import { diaBR } from './grade';
-
-const FMT_MIN = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-const minutosAgoraBR = (): number => {
-  const [h, m] = FMT_MIN.format(new Date()).split(':').map(Number);
-  return h * 60 + m;
-};
+import { diaBR, minutosAgoraBR } from './grade';
 
 export function VisaoDia({
   dia,

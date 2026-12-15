@@ -1,5 +1,14 @@
-import type { AgendaConfig, EventoAgenda, VisaoAgenda } from '../../types';
+import type { AgendaConfig, EventoAgenda, StatusEventoAgenda, VisaoAgenda } from '../../types';
 import { instanteBR, segmentosDoEvento, type SegmentoEvento } from './datas';
+
+const ENCERRADOS: StatusEventoAgenda[] = ['NAO_COMPARECEU', 'CANCELADO', 'REVOGADO'];
+export const encerrado = (e: Pick<EventoAgenda, 'status'>): boolean => ENCERRADOS.includes(e.status);
+/** BLOQUEIO e ABERTURA não ocupam vaga: ficam atrás dos carros, na largura toda. */
+export const eFundo = (e: Pick<EventoAgenda, 'tipo'>): boolean => e.tipo === 'BLOQUEIO' || e.tipo === 'ABERTURA';
+/** Reserva que atravessa o dia (começou antes ou termina depois) ou passa de 6 h: vira um trilho estreito, fora das faixas dos carros. */
+export function eTrilho(e: Pick<EventoAgenda, 'tipo' | 'inicio' | 'fim'>, seg: Pick<SegmentoEvento, 'continuaAntes' | 'continuaDepois'>): boolean {
+  return e.tipo === 'RESERVA' && (seg.continuaAntes || seg.continuaDepois || instanteBR(e.fim) - instanteBR(e.inicio) > 6 * 3600_000);
+}
 
 /** Granularidade da grade (minutos) e altura de cada faixa dela (rem). */
 export const SLOT_MIN = 30;
@@ -26,6 +35,12 @@ const FMT_HORA = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo
 export const diaBR = (iso: string): string => FMT_DIA.format(instanteBR(iso));
 export const horaBR = (iso: string): string => FMT_HORA.format(instanteBR(iso));
 
+/** Minutos desde 00:00 de agora em Brasília. */
+export function minutosAgoraBR(agora: Date = new Date()): number {
+  const [h, m] = FMT_HORA.format(agora).split(':').map(Number);
+  return h * 60 + m;
+}
+
 /** "Quarta, 16 de dezembro" | "14–18 de dezembro" | "Dezembro de 2026". `dias` é o que a visão mostra; `referencia`, o dia âncora. */
 export function tituloDaVisao(visao: VisaoAgenda, referencia: string, dias: string[]): string {
   if (visao === 'dia') return rotuloLongo(referencia);
@@ -42,10 +57,10 @@ export function tituloDaVisao(visao: VisaoAgenda, referencia: string, dias: stri
 
 /**
  * Horas da grade: da abertura mais cedo ao fechamento mais tarde dos dias visíveis (padrão 08:00–18:00).
- * Um evento fora do expediente (aviso forçado, ABERTURA) estica a grade, para nunca ficar escondido; só as pontas reais
- * contam, a continuação de um evento de vários dias não estica nada.
+ * Só carro ativo (CHEGADA/RESERVA confirmada ou chegou) e ABERTURA fora do expediente esticam a grade; BLOQUEIO e eventos
+ * encerrados são recortados nela e nunca a alargam. Só as pontas reais contam: a continuação de um evento de vários dias não estica nada.
  */
-export function faixaDeHoras(dias: string[], config: AgendaConfig | null, eventos: Pick<EventoAgenda, 'inicio' | 'fim'>[]): { iniMin: number; fimMin: number } {
+export function faixaDeHoras(dias: string[], config: AgendaConfig | null, eventos: Pick<EventoAgenda, 'inicio' | 'fim' | 'tipo' | 'status'>[]): { iniMin: number; fimMin: number } {
   let ini = Infinity;
   let fim = -Infinity;
   for (const d of dias) {
@@ -57,6 +72,7 @@ export function faixaDeHoras(dias: string[], config: AgendaConfig | null, evento
   }
   if (ini === Infinity) [ini, fim] = [480, 1080];
   for (const e of eventos) {
+    if (e.tipo === 'BLOQUEIO' || encerrado(e)) continue;
     for (const d of dias) {
       const s = segmentosDoEvento(e, d);
       if (!s) continue;

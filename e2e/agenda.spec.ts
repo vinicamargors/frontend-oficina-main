@@ -41,13 +41,31 @@ test.describe('agenda: visões', () => {
     for (const d of ['2026-12-14', '2026-12-15', '2026-12-16']) await expect(dia(page, d).getByRole('button', { name: /^Reserva/ })).toHaveCount(1);
     await expect(dia(page, '2026-12-17').getByRole('button', { name: /^Reserva/ })).toHaveCount(0);
 
+    // a reserva traz o número da OS; nos dias do meio ela avisa que continua antes e depois
+    await expect(reservas.first()).toContainText('OS #1042');
+    const reservaDo = (d: string) => dia(page, d).getByRole('button', { name: /^Reserva/ });
+    await expect(reservaDo('2026-12-14')).not.toHaveAttribute('data-continua-antes');
+    await expect(reservaDo('2026-12-14')).toHaveAttribute('data-continua-depois');
+    await expect(reservaDo('2026-12-15')).toHaveAttribute('data-continua-antes');
+    await expect(reservaDo('2026-12-15')).toHaveAttribute('data-continua-depois');
+    await expect(reservaDo('2026-12-16')).toHaveAttribute('data-continua-antes');
+    await expect(reservaDo('2026-12-16')).not.toHaveAttribute('data-continua-depois');
+    // só hoje (quarta) leva aria-current="date"
+    await expect(page.locator('[aria-current="date"]')).toHaveCount(1);
+    await expect(page.locator('[aria-current="date"]')).toHaveText('Qua 16');
+
     // no desktop a barra é contínua: em cada dia coberto ela ocupa a altura toda da coluna
     if (largura > 640) {
       for (const d of ['2026-12-14', '2026-12-15', '2026-12-16']) {
         const coluna = (await dia(page, d).boundingBox())!;
         const barra = (await dia(page, d).getByRole('button', { name: /^Reserva/ }).boundingBox())!;
         expect(Math.abs(barra.height - coluna.height)).toBeLessThanOrEqual(3);
+        expect(barra.width, 'reserva de vários dias é um trilho estreito').toBeLessThanOrEqual(16);
       }
+      // o trilho não divide a coluna: o carro de quarta às 14h segue com quase a largura toda
+      const col = (await dia(page, '2026-12-16').boundingBox())!;
+      const carro = (await dia(page, '2026-12-16').getByRole('button', { name: /Diego Teste/ }).boundingBox())!;
+      expect(carro.width).toBeGreaterThan(col.width * 0.8);
     }
 
     // bloqueio e não comparecimento
@@ -103,6 +121,8 @@ test.describe('agenda: visões', () => {
     await expect(sab).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByText(/^Sáb 19/)).toBeVisible();
     await expect(titulo(page, '14–19 de dezembro')).toBeVisible();
+    // sábado lotado (4/4): contagem em `warning`
+    await expect(page.getByText(/^\s*·\s*4\/4$/)).toHaveClass(/text-warning/);
     await expect(page.getByRole('button', { name: '+Dom' })).toHaveAttribute('aria-pressed', 'false');
     // os toggles só existem na Semana
     await visao(page, 'Dia').click();
@@ -110,7 +130,7 @@ test.describe('agenda: visões', () => {
   });
 
   test('sem rolagem lateral em 390px', async ({ page }, info) => {
-    const { tema } = contextoDoProjeto(info);
+    const { tema, largura } = contextoDoProjeto(info);
     await abrir(page, tema);
 
     await page.getByRole('button', { name: '+Sáb' }).click();
@@ -120,9 +140,37 @@ test.describe('agenda: visões', () => {
       await expect(visao(page, nome)).toHaveAttribute('aria-selected', 'true');
       await page.waitForLoadState('networkidle');
       expect(await semRolagemLateral(page), `visão ${nome}`).toBeLessThanOrEqual(0);
-      // a grade rola na vertical dentro da página, nunca na horizontal
-      const rolagem = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-grade-rolagem]')].map((e) => e.scrollWidth - e.clientWidth));
-      for (const sobra of rolagem) expect(sobra, `grade em ${nome}`).toBeLessThanOrEqual(0);
+      // a grade rola na vertical dentro da página, nunca na horizontal; no celular a Semana é a lista de dias, cada seção também
+      const sobras = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('[data-grade-rolagem], [data-testid^="dia-"]')].map((e) => [e.getAttribute('data-testid') ?? 'grade', e.scrollWidth - e.clientWidth] as const)
+      );
+      if (nome !== 'Mês') expect(sobras.length, `elementos medidos em ${nome}`).toBeGreaterThan(0);
+      for (const [quem, sobra] of sobras) expect(sobra, `${quem} em ${nome}`).toBeLessThanOrEqual(0);
     }
+    if (largura <= 640) {
+      await visao(page, 'Semana').click();
+      await expect(page.locator('section[data-testid^="dia-"]')).toHaveCount(7);
+    } else {
+      // entre 641 e ~1100px as colunas não cabem: a grade rola dentro do próprio quadro, a página não
+      await page.setViewportSize({ width: 800, height: 900 });
+      await visao(page, 'Semana').click();
+      await expect(page.getByTestId('dia-2026-12-14')).toBeVisible();
+      expect(await semRolagemLateral(page)).toBeLessThanOrEqual(0);
+    }
+  });
+});
+
+// Navegador em Tóquio, onde já é quinta 17/12 00:00: a agenda continua no dia de Brasília (quarta 16).
+test.describe('agenda: fuso do navegador', () => {
+  test.use({ timezoneId: 'Asia/Tokyo' });
+  test('semana mostra os dias de Brasília com o navegador em Tóquio', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    await abrir(page, tema);
+    await expect(page.locator('[aria-current="date"]')).toHaveText('Qua 16');
+    await expect(page.getByText('Qui 17 · 3/4')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Reserva/ })).toHaveCount(3);
+    await visao(page, 'Dia').click();
+    await expect(titulo(page, 'Quarta, 16 de dezembro')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Diego Teste/ })).toBeVisible();
   });
 });

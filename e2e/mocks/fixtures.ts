@@ -738,6 +738,7 @@ const evento = (n: number, e: Partial<EventoAgenda> & Pick<EventoAgenda, 'tipo' 
   cliente_id: null,
   veiculo_id: null,
   os_id: null,
+  os_numero: null,
   motivo: null,
   criado_por: null,
   created_at: '2026-12-10T12:00:00-03:00',
@@ -750,13 +751,18 @@ export function calendarioAgenda(cenario: Cenario): CalendarioResposta {
   return {
     eventos: [
       // reserva de vaga de segunda 08:00 a quarta 18:00: barra contínua em três dias
-      evento(1, { tipo: 'RESERVA', inicio: '2026-12-14T08:00:00-03:00', fim: '2026-12-16T18:00:00-03:00', cliente_nome: 'Paulo Teste', carro: 'Fiat Toro', placa: 'QRS4T56', os_id: uuid(9, 1), problema: 'Peça importada' }),
+      evento(1, { tipo: 'RESERVA', inicio: '2026-12-14T08:00:00-03:00', fim: '2026-12-16T18:00:00-03:00', cliente_nome: 'Paulo Teste', carro: 'Fiat Toro', placa: 'QRS4T56', os_id: uuid(9, 1), os_numero: 1042, problema: 'Peça importada' }),
       // quinta: três carros ao mesmo tempo = 3/4
       evento(2, { tipo: 'CHEGADA', inicio: '2026-12-17T09:00:00-03:00', fim: '2026-12-17T10:00:00-03:00', status: 'CHEGOU', cliente_nome: 'Ana Teste', carro: 'VW Gol 1.0', placa: 'BRA2E19', problema: 'Barulho na suspensão dianteira ao passar em lombadas' }),
       evento(3, { tipo: 'CHEGADA', inicio: '2026-12-17T09:00:00-03:00', fim: '2026-12-17T10:00:00-03:00', cliente_nome: 'Bruno Teste', carro: 'Honda Civic', placa: 'ABC1D23', problema: 'Revisão dos 40 mil' }),
       evento(4, { tipo: 'CHEGADA', inicio: '2026-12-17T09:30:00-03:00', fim: '2026-12-17T10:30:00-03:00', cliente_nome: 'Carla Teste', carro: 'Chevrolet Onix', problema: 'Troca de óleo' }),
       evento(5, { tipo: 'CHEGADA', inicio: '2026-12-16T14:00:00-03:00', fim: '2026-12-16T15:00:00-03:00', cliente_nome: 'Diego Teste', carro: 'Renault Kwid', problema: 'Freio' }),
       evento(6, { tipo: 'CHEGADA', inicio: '2026-12-18T09:00:00-03:00', fim: '2026-12-18T10:00:00-03:00', status: 'NAO_COMPARECEU', cliente_nome: 'Elisa Teste', carro: 'Ford Ka', problema: 'Embreagem' }),
+      // sábado: quatro carros ao mesmo tempo = 4/4 (lotado)
+      evento(8, { tipo: 'CHEGADA', inicio: '2026-12-19T09:00:00-03:00', fim: '2026-12-19T10:00:00-03:00', cliente_nome: 'Fábio Teste', carro: 'Fiat Argo', problema: 'Revisão' }),
+      evento(9, { tipo: 'CHEGADA', inicio: '2026-12-19T09:00:00-03:00', fim: '2026-12-19T10:00:00-03:00', cliente_nome: 'Gisele Teste', carro: 'Jeep Renegade', problema: 'Alinhamento' }),
+      evento(10, { tipo: 'CHEGADA', inicio: '2026-12-19T09:00:00-03:00', fim: '2026-12-19T10:00:00-03:00', cliente_nome: 'Heitor Teste', carro: 'Toyota Etios', problema: 'Bateria' }),
+      evento(11, { tipo: 'CHEGADA', inicio: '2026-12-19T09:00:00-03:00', fim: '2026-12-19T10:00:00-03:00', cliente_nome: 'Iara Teste', carro: 'Hyundai HB20', problema: 'Ar-condicionado' }),
       evento(7, { tipo: 'BLOQUEIO', inicio: '2026-12-18T14:00:00-03:00', fim: '2026-12-18T16:00:00-03:00', motivo: 'Manutenção do elevador 2' }),
     ],
     sem_agendamento: [{ id: uuid(9, 2), numero: 1234, placa: 'BRA2E19', modelo: 'VW Gol 1.0', cliente_nome: 'Marcos Teste', status: 'ORCAMENTO', data_abertura: '2026-12-16T09:30:00-03:00' }],

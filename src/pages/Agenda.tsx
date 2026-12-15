@@ -27,14 +27,15 @@ export function Agenda({ empresaId }: { empresaId: string }) {
   const geracao = useRef(0);
   const configRef = useRef<AgendaConfig | null>(null);
 
-  const carregar = useCallback(async () => {
+  // `atualizar`: pedido explícito (Atualizar, Tentar novamente) também tenta de novo a configuração que falhou.
+  const carregar = useCallback(async (atualizar = false) => {
     const minha = ++geracao.current;
     const valida = () => geracao.current === minha;
     setCarregando(true);
     setErro(null);
     try {
       // Sem a configuração (ou com erro nela) a semana segue o padrão da oficina nova: com sábado, sem domingo.
-      if (!configCarregada.current) {
+      if (!configCarregada.current || (atualizar && !configRef.current)) {
         const cfg = await api.agendaConfig(empresaId).then((r) => r.config).catch(() => null);
         if (!valida()) return;
         configRef.current = cfg;
@@ -72,7 +73,7 @@ export function Agenda({ empresaId }: { empresaId: string }) {
     <PageHeader
       titulo="Agenda"
       acoes={
-        <Button variante="fantasma" aria-label="Atualizar" title="Atualizar" onClick={() => void carregar()}>
+        <Button variante="fantasma" aria-label="Atualizar" title="Atualizar" onClick={() => void carregar(true)}>
           <RefreshCw size={16} className={carregando ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
           <span className="hidden md:inline">Atualizar</span>
         </Button>
@@ -92,7 +93,7 @@ export function Agenda({ empresaId }: { empresaId: string }) {
               <p className="mt-1 text-sm text-ink-muted text-pretty">{erro}</p>
             </div>
           </div>
-          <Button onClick={() => void carregar()} icone={RefreshCw}>
+          <Button onClick={() => void carregar(true)} icone={RefreshCw}>
             Tentar novamente
           </Button>
         </Panel>
