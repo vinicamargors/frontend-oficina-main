@@ -8,12 +8,13 @@ import type { EventoAgenda } from '../src/types';
 const TIPOS = [{ id: 'tipo-1', empresa_id: agendaConfig.empresa_id, nome: 'Atendimento', duracao_min: 60, ativo: true, ordem: 0 }];
 type Escrita = { metodo: string; caminho: string; corpo: Record<string, unknown> };
 
-async function abrir(page: Page, tema: 'claro' | 'escuro', opcoes: { lotarSabado?: boolean } = {}) {
+async function abrir(page: Page, tema: 'claro' | 'escuro', opcoes: { lotarSabado?: boolean; vagas?: number; tela?: 'agenda' | 'bancada' | 'oficina'; cargo?: 'DONO' | 'MECANICO' } = {}) {
   await page.clock.setFixedTime(AGORA_AGENDA);
   await simularBackend(page, 'cheio');
   const base = calendarioAgenda('cheio');
   const eventos: EventoAgenda[] = [...base.eventos];
   const escritas: Escrita[] = [];
+  const cfg = { ...agendaConfig, vagas: opcoes.vagas ?? agendaConfig.vagas };
   let seq = 100;
 
   await page.route(/mock\.api\.local\/api\/v1\/agenda\//, async (route: Route) => {
@@ -22,10 +23,11 @@ async function abrir(page: Page, tema: 'claro' | 'escuro', opcoes: { lotarSabado
     const json = (corpo: unknown, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(corpo) });
     if (req.method() === 'OPTIONS') return route.fallback();
-    if (caminho === '/config') return json({ config: agendaConfig, tipos: TIPOS });
+    if (req.method() === 'GET' && caminho === '/config') return json({ config: cfg, tipos: TIPOS });
     if (caminho.startsWith('/calendario')) return json({ ...base, eventos });
     const corpo = (req.postDataJSON() ?? {}) as Record<string, unknown>;
     escritas.push({ metodo: req.method(), caminho, corpo });
+    if (req.method() === 'PUT' && caminho === '/config') return json(Object.assign(cfg, corpo));
 
     if (req.method() === 'POST' && caminho === '/eventos') {
       if (opcoes.lotarSabado && !corpo.forcar && String(corpo.inicio).startsWith('2026-12-19')) {
@@ -35,6 +37,7 @@ async function abrir(page: Page, tema: 'claro' | 'escuro', opcoes: { lotarSabado
       eventos.push(novo);
       return json(novo);
     }
+    if (req.method() === 'POST' && caminho === '/tipos') return json({ id: `tipo-${++seq}`, empresa_id: cfg.empresa_id, ativo: true, ...corpo });
     const chegou = caminho.match(/^\/eventos\/([^/]+)\/chegou$/);
     if (req.method() === 'POST' && chegou) {
       const ev = eventos.find((e) => e.id === chegou[1])!;
@@ -54,9 +57,9 @@ async function abrir(page: Page, tema: 'claro' | 'escuro', opcoes: { lotarSabado
     return json({ detail: `sem fixture da agenda: ${req.method()} ${caminho}` }, 599);
   });
 
-  await entrarComo(page, 'DONO', tema);
-  await abrirTela(page, 'agenda');
-  await expect(page.getByRole('heading', { level: 2, name: '14–18 de dezembro' })).toBeVisible();
+  await entrarComo(page, opcoes.cargo ?? 'DONO', tema);
+  await abrirTela(page, opcoes.tela ?? 'agenda');
+  if (!opcoes.tela || opcoes.tela === 'agenda') await expect(page.getByRole('heading', { level: 2, name: '14–18 de dezembro' })).toBeVisible();
   return { escritas, eventos };
 }
 
@@ -165,5 +168,61 @@ test.describe('agenda: agendar, chegou e bloqueio', () => {
     await expect(f).toBeHidden();
     expect(escritas.find((e) => e.metodo === 'POST')!.corpo).toMatchObject({ tipo: 'BLOQUEIO', inicio: '2026-12-16T14:00:00-03:00', fim: '2026-12-16T16:00:00-03:00', motivo: 'Curso de alinhamento' });
     await expect(dia(page, '2026-12-16').getByRole('button', { name: /Bloqueio: Curso de alinhamento/ })).toBeVisible();
+  });
+
+  test('reservar vaga na OS aparece na agenda como barra', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    const { escritas } = await abrir(page, tema, { tela: 'bancada' });
+
+    await page.getByRole('button', { name: 'Reservar vaga' }).click();
+    const f = folha(page, 'Reservar vaga');
+    await f.getByRole('button', { name: 'Até o fim do dia' }).click();
+    await expect(f.getByRole('status')).toContainText('Vaga reservada');
+
+    const post = escritas.find((e) => e.metodo === 'POST' && e.caminho === '/eventos')!;
+    // início agora (meio-dia em Brasília), fim no fechamento de quarta (18:00), ligada à OS da bancada
+    expect(post.corpo).toMatchObject({ tipo: 'RESERVA', fim: '2026-12-16T18:00:00-03:00', forcar: false });
+    expect(post.corpo.os_id).toBeTruthy();
+    expect(new Date(String(post.corpo.inicio)).toISOString()).toBe('2026-12-16T15:00:00.000Z');
+
+    await f.getByRole('button', { name: 'Fechar' }).click();
+    await abrirTela(page, 'agenda');
+    await expect(page.getByText('Qua 16 · 3/4')).toBeVisible();
+    await expect(dia(page, '2026-12-16').getByRole('button', { name: /^Reserva/ })).toHaveCount(2);
+  });
+});
+
+test.describe('agenda: configurações na Oficina', () => {
+  test('dono muda vagas para 4 e a ocupação passa a x/4', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    const { escritas } = await abrir(page, tema, { tela: 'oficina', vagas: 2 });
+
+    await page.getByRole('tab', { name: 'Agenda' }).click();
+    await expect(page.getByLabel('Vagas')).toHaveValue('2');
+    await page.getByLabel('Vagas').fill('4');
+    await page.getByRole('button', { name: 'Adicionar tipo' }).click();
+    await page.getByLabel('Nome do tipo').last().fill('Troca de óleo');
+    await page.getByLabel('Duração em minutos').last().fill('30');
+    await page.getByRole('button', { name: 'Salvar agenda' }).click();
+    await expect(page.getByRole('status')).toContainText('salvas');
+
+    const put = escritas.find((e) => e.metodo === 'PUT' && e.caminho === '/config')!;
+    expect(put.corpo).toMatchObject({ vagas: 4, exibir_sabado: false, exibir_domingo: false });
+    // o tipo novo vai para a API; o existente, que não mudou, não é regravado
+    expect(escritas.filter((e) => e.caminho.startsWith('/tipos')).map((e) => [e.metodo, e.corpo])).toEqual([['POST', { nome: 'Troca de óleo', duracao_min: 30, ordem: 1 }]]);
+    expect(Object.keys(put.corpo.grade_semanal as object).sort()).toEqual(['0', '1', '2', '3', '4', '5', '6']);
+
+    await abrirTela(page, 'agenda');
+    await expect(page.getByText('Qui 17 · 3/4')).toBeVisible();
+  });
+
+  test('mecânico não vê a aba Agenda em Oficina', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    await abrir(page, tema, { tela: 'oficina', cargo: 'MECANICO' });
+
+    // sem acesso à Oficina o app devolve ao pátio; a aba Agenda da Oficina nunca aparece
+    await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: 'Dados da oficina' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Dados da oficina' })).toHaveCount(0);
   });
 });
