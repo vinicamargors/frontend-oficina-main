@@ -60,7 +60,9 @@ test.describe('agenda: visões', () => {
         const coluna = (await dia(page, d).boundingBox())!;
         const barra = (await dia(page, d).getByRole('button', { name: /^Reserva/ }).boundingBox())!;
         expect(Math.abs(barra.height - coluna.height)).toBeLessThanOrEqual(3);
-        expect(barra.width, 'reserva de vários dias é um trilho estreito').toBeLessThanOrEqual(16);
+        // sozinha no dia vira cartão largo e legível; só é trilho estreito quando divide o horário com outro carro (quarta, Diego)
+        if (d === '2026-12-16') expect(barra.width, 'divide o dia com outro carro: trilho').toBeLessThanOrEqual(16);
+        else expect(barra.width, 'sozinha: cartão largo').toBeGreaterThan(coluna.width * 0.8);
       }
       // o trilho não divide a coluna: o carro de quarta às 14h segue com quase a largura toda
       const col = (await dia(page, '2026-12-16').boundingBox())!;

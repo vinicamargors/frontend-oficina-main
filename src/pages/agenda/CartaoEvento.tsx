@@ -110,15 +110,17 @@ export function CartaoEvento({
   const corIcone = evento.status === 'CHEGOU' ? 'text-success' : 'text-info';
   const nome = fundo ? nomeDoEvento(evento) : evento.tipo === 'RESERVA' ? nomeDoEvento(evento) : (evento.cliente_nome ?? nomeDoEvento(evento));
   const linha1 = fundo ? nome : estreito ? nome.split(' ')[0] : `${hora ?? (continuaAntes ? '…' : horaBR(evento.inicio))} ${nome}`;
-  const linha2 = evento.tipo === 'CHEGADA' ? evento.carro : evento.tipo === 'RESERVA' ? (evento.os_numero != null ? evento.carro : evento.cliente_nome) : null;
+  const linha2 = evento.tipo === 'CHEGADA' ? evento.carro : evento.tipo === 'RESERVA' ? (evento.os_numero != null ? [evento.cliente_nome, evento.carro].filter(Boolean).join(' · ') || null : evento.cliente_nome) : null;
   const linha3 = evento.tipo === 'CHEGADA' ? evento.problema : evento.tipo === 'RESERVA' ? `até ${rotuloCurto(diaBR(evento.fim))}, ${horaBR(evento.fim)}` : null;
   const texto = estreito ? 'text-[11px]' : 'text-xs';
   return (
     <button
       {...comum}
-      className={`relative flex w-full flex-col items-stretch justify-start overflow-hidden [&>*]:shrink-0 border-l-[3px] ${estreito ? 'px-1' : 'px-2'} py-1 text-left ${texto} leading-snug transition-colors hover:brightness-95 dark:hover:brightness-110 ${foco} ${cantos} ${classesDoEvento(evento)} ${className}`}
+      className={`relative flex w-full flex-col items-stretch justify-start overflow-clip [&>*]:shrink-0 border-l-[3px] ${estreito ? 'px-1' : 'px-2'} py-1 text-left ${texto} leading-snug transition-colors hover:brightness-95 dark:hover:brightness-110 ${foco} ${cantos} ${classesDoEvento(evento)} ${className}`}
     >
       {estreito && IconeStatus && <IconeStatus size={12} className={`absolute right-0.5 top-0.5 ${corIcone}`} aria-hidden="true" />}
+      {/* texto gruda abaixo do cabeçalho dos dias enquanto o cartão alto rola (overflow-clip não cria rolagem própria) */}
+      <span className="sticky top-11 flex flex-col">
       <span className={`flex items-start gap-1 font-medium ${estreito && IconeStatus ? 'pr-3.5' : ''}`}>
         {!estreito && IconeStatus && <IconeStatus size={12} className={`mt-0.5 shrink-0 ${corIcone}`} aria-hidden="true" />}
         <span className="truncate">{linha1}</span>
@@ -137,6 +139,7 @@ export function CartaoEvento({
           {linha3 && <span className={`block ${lista ? 'line-clamp-2' : 'truncate'}`}>{linha3}</span>}
         </>
       )}
+      </span>
     </button>
   );
 }
