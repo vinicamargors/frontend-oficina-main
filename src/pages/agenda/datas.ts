@@ -22,7 +22,8 @@ export function intervaloDaVisao(
     dias = [dataLocalISO(ref)];
   } else if (visao === 'semana') {
     const segunda = somaDias(ref, -((ref.getDay() + 6) % 7));
-    dias = lista(segunda, exibirDom ? 7 : exibirSab ? 6 : 5);
+    const semana = lista(segunda, 7); // seg..dom
+    dias = semana.filter((_, i) => i < 5 || (i === 5 && exibirSab) || (i === 6 && exibirDom));
   } else {
     const primeiro = new Date(ref.getFullYear(), ref.getMonth(), 1, 12);
     const ultimo = new Date(ref.getFullYear(), ref.getMonth() + 1, 0, 12);
@@ -40,16 +41,30 @@ export interface SegmentoEvento {
   continuaDepois: boolean;
 }
 
-/** Parte do evento que cai em `dia` (`AAAA-MM-DD`, local), ou null se não toca o dia. Evento de vários dias vira barra contínua. */
+const BR = 'America/Sao_Paulo';
+const TEM_FUSO = /(Z|[+-]\d{2}:?\d{2})$/;
+
+/** Instante de um ISO do backend. Sem fuso no texto = horário de Brasília (-03:00, sem horário de verão desde 2019). */
+const instanteBR = (iso: string): number => Date.parse(TEM_FUSO.test(iso) ? iso : `${iso}-03:00`);
+
+/** "Hoje" no calendário de Brasília como Date cujos campos locais (ano/mês/dia) são o dia de Brasília; para `intervaloDaVisao`. */
+export function hojeBR(agora: Date = new Date()): Date {
+  const [a, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: BR }).format(agora).split('-').map(Number);
+  return new Date(a, m - 1, d, 12);
+}
+
+/**
+ * Parte do evento que cai em `dia` (`AAAA-MM-DD`, dia de Brasília), ou null se não toca o dia.
+ * Evento de vários dias vira barra contínua. Não depende do fuso do navegador.
+ */
 export function segmentosDoEvento(
   evento: { inicio: string; fim: string },
   dia: string
 ): SegmentoEvento | null {
-  const [a, m, d] = dia.split('-').map(Number);
-  const abre = new Date(a, m - 1, d).getTime();
-  const fecha = new Date(a, m - 1, d + 1).getTime();
-  const ini = new Date(evento.inicio).getTime();
-  const fim = new Date(evento.fim).getTime();
+  const abre = Date.parse(`${dia}T00:00:00-03:00`);
+  const fecha = abre + DIA_MIN * 60000;
+  const ini = instanteBR(evento.inicio);
+  const fim = instanteBR(evento.fim);
   if (ini >= fecha || fim <= abre) return null;
   const topoMin = Math.max(0, Math.round((ini - abre) / 60000));
   const fimMin = Math.min(DIA_MIN, Math.round((fim - abre) / 60000));

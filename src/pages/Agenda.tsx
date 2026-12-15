@@ -1,40 +1,42 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertOctagon, CalendarDays, RefreshCw } from 'lucide-react';
 import { api } from '../api/client';
 import { Button, PageHeader, Panel, Skeleton } from '../components/ui';
 import type { CalendarioResposta } from '../types';
-import { intervaloDaVisao } from './agenda/datas';
+import { hojeBR, intervaloDaVisao } from './agenda/datas';
 
 /** Casca da Agenda: busca a semana atual. As visões, os diálogos e as ações entram nas próximas tarefas. */
 export function Agenda({ empresaId }: { empresaId: string }) {
   const [calendario, setCalendario] = useState<CalendarioResposta | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
+  // Cada carga (inicial, Atualizar, Tentar novamente) pega um número; trocar de oficina invalida todas as em voo.
+  const geracao = useRef(0);
 
-  const carregar = useCallback(
-    async (ativo: () => boolean = () => true) => {
-      setCarregando(true);
-      setErro(null);
-      try {
-        const { inicio, fim } = intervaloDaVisao('semana', new Date(), true, false);
-        const dados = await api.agendaCalendario(empresaId, inicio, fim);
-        if (ativo()) setCalendario(dados);
-      } catch (e) {
-        console.error('Agenda: falha ao carregar', e);
-        if (ativo()) setErro(e instanceof Error ? e.message : 'Não foi possível carregar a agenda.');
-      } finally {
-        if (ativo()) setCarregando(false);
-      }
-    },
-    [empresaId]
-  );
+  const carregar = useCallback(async () => {
+    const minha = ++geracao.current;
+    const valida = () => geracao.current === minha;
+    setCarregando(true);
+    setErro(null);
+    try {
+      // Sem a configuração (ou com erro nela) a semana segue o padrão da oficina nova: com sábado, sem domingo.
+      const cfg = await api.agendaConfig(empresaId).then((r) => r.config).catch(() => null);
+      const { inicio, fim } = intervaloDaVisao('semana', hojeBR(), cfg?.exibir_sabado ?? true, cfg?.exibir_domingo ?? false);
+      const dados = await api.agendaCalendario(empresaId, inicio, fim);
+      if (valida()) setCalendario(dados);
+    } catch (e) {
+      console.error('Agenda: falha ao carregar', e);
+      if (valida()) setErro(e instanceof Error ? e.message : 'Não foi possível carregar a agenda.');
+    } finally {
+      if (valida()) setCarregando(false);
+    }
+  }, [empresaId]);
 
   useEffect(() => {
-    let vivo = true;
     setCalendario(null);
-    void carregar(() => vivo);
+    void carregar();
     return () => {
-      vivo = false;
+      geracao.current++;
     };
   }, [carregar]);
 
