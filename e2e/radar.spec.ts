@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { abrirTela, entrarComo, exigirRedeCompleta, simularBackend } from './mocks';
+import { AGORA_AGENDA, abrirTela, entrarComo, exigirRedeCompleta, simularBackend } from './mocks';
 import { contextoDoProjeto } from './contexto';
 
 const ETAPAS = ['Orçamento', 'Aguardando peça', 'Em execução', 'Finalizado'];
@@ -230,6 +230,42 @@ test.describe('radar do pátio', () => {
     await expect(faixa).toContainText('No pátio 7');
     await expect(faixa).toContainText('Agendados hoje 3 (1 chegou)');
     await expect(faixa).toContainText('Vagas 1/2');
+    exigirRedeCompleta(page);
+  });
+
+  test('prévia da agenda: hoje ~70% e amanhã ~30%; no celular hoje em cima e amanhã recolhido; clique abre a Agenda no dia', async ({ page }, info) => {
+    const { tema, largura } = contextoDoProjeto(info);
+    await page.clock.setFixedTime(AGORA_AGENDA); // quarta 16/12/2026
+    await simularBackend(page, 'cheio');
+    await entrarComo(page, 'DONO', tema);
+    await abrirTela(page, 'radar');
+
+    const previa = page.getByTestId('previa-agenda');
+    const hoje = previa.getByRole('region', { name: 'Agenda: hoje' });
+    const amanha = previa.getByRole('region', { name: 'Agenda: amanhã' });
+    await expect(hoje).toContainText('Hoje');
+    await expect(hoje).toContainText('Qua 16');
+    await expect(hoje).toContainText('Diego'); // chegada de hoje 14:00
+    await expect(hoje).toContainText('OS #1042'); // reserva que atravessa a semana
+    await expect(hoje).toContainText('2 carros');
+    if (largura >= 1024) {
+      await expect(amanha).toContainText('Ana');
+      await expect(amanha).toContainText('Bruno');
+      const h = (await hoje.boundingBox())!;
+      const a = (await amanha.boundingBox())!;
+      expect(Math.abs(h.y - a.y)).toBeLessThan(2); // lado a lado
+      expect(h.width / (h.width + a.width)).toBeGreaterThan(0.64);
+      expect(h.width / (h.width + a.width)).toBeLessThan(0.76);
+    } else {
+      await expect(amanha).toBeHidden();
+      await previa.getByRole('button', { name: /Amanhã/ }).click();
+      await expect(amanha).toBeVisible();
+      expect((await amanha.boundingBox())!.y).toBeGreaterThan((await hoje.boundingBox())!.y); // pilha
+    }
+
+    await hoje.getByRole('button', { name: /Diego/ }).click();
+    await expect(page.getByRole('heading', { name: 'Agenda', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Dia' })).toHaveAttribute('aria-selected', 'true');
     exigirRedeCompleta(page);
   });
 });

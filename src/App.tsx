@@ -83,6 +83,11 @@ function AppShell() {
     return (params.get('status') as StatusOS) || undefined;
   });
 
+  // Dia clicado na prévia do Radar; vale só até sair da Agenda.
+  const [agendaDia, setAgendaDia] = useState<string | undefined>();
+  useEffect(() => {
+    if (activeTab !== 'agenda') setAgendaDia(undefined);
+  }, [activeTab]);
   const [selectedOsId, setSelectedOsId] = useState<string | undefined>(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('osId') || undefined;
@@ -685,7 +690,7 @@ function AppShell() {
               </p>
             </div>
           ) : activeTab === 'agenda' ? (
-            <Agenda empresaId={effectiveEmpresaId} oficinaNome={empresaAtual?.nome_fantasia} onNavigateTab={handleNavigateTab} />
+            <Agenda empresaId={effectiveEmpresaId} oficinaNome={empresaAtual?.nome_fantasia} diaInicial={agendaDia} onNavigateTab={handleNavigateTab} />
           ) : activeTab === 'os' ? (
             <OrdensServico
               empresaId={effectiveEmpresaId}
@@ -719,7 +724,14 @@ function AppShell() {
               onAbrirCheckout={irParaCheckout}
             />
           ) : (
-            <DashboardOperacional empresaId={effectiveEmpresaId} onNavigateTab={handleNavigateTab} />
+            <DashboardOperacional
+              empresaId={effectiveEmpresaId}
+              onNavigateTab={handleNavigateTab}
+              onAbrirAgenda={(dia) => {
+                setAgendaDia(dia);
+                handleNavigateTab('agenda');
+              }}
+            />
           )}
         </main>
       </div>
