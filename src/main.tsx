@@ -14,3 +14,9 @@ createRoot(document.getElementById('root')!).render(
     </TemaProvider>
   </StrictMode>
 );
+
+// A roda do mouse sobre um campo numérico focado altera o valor; tirar o foco antes impede isso em todo o app.
+document.addEventListener('wheel', () => {
+  const el = document.activeElement;
+  if (el instanceof HTMLInputElement && el.type === 'number') el.blur();
+}, { passive: true });
