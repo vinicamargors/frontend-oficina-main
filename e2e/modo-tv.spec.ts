@@ -55,6 +55,11 @@ test.describe('modo TV', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Conecte-se com o seu sistema' })).toBeVisible();
     await expect(page.getByText('4821', { exact: true })).toBeVisible();
     await expect(page.getByRole('img', { name: 'QR para conectar esta TV pelo celular' })).toBeVisible();
+    // primeira tecla do controle pede tela cheia e a dica some
+    await expect(page.getByText('Aperte OK no controle (ou F11) para tela cheia')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+    await expect(page.getByText('Aperte OK no controle (ou F11) para tela cheia')).toHaveCount(0);
     // a TV guarda o token que recebeu e é com ele que consulta o servidor
     const guardado = await page.evaluate(() => localStorage.getItem('mecanify_tv_token'));
     expect(guardado).toMatch(/^tok-\d$/);
