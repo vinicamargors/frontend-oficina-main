@@ -3,7 +3,7 @@ import { MessageCircle } from 'lucide-react';
 import type { StatusOS, UltimaOS } from '../../types';
 import { Button, PlateChip, StatusBadge } from '../../components/ui';
 import { MarcaAtraso } from '../../components/MarcaAtraso';
-import { diasDesde, nivelAtraso, textoDias } from '../radar/diasNaEtapa';
+import { diasNaEtapa, nivelAtraso, textoParada } from '../radar/diasNaEtapa';
 import { proximaEtapa } from './etapas';
 
 
@@ -25,7 +25,7 @@ export function LinhaOrdem({
   const modelo = os.veiculos?.modelo || 'Veículo';
   const clienteNome = os.clientes?.nome || 'Cliente';
   const fone = (os.clientes?.telefone || '').replace(/\D/g, '');
-  const dias = diasDesde(os.data_abertura);
+  const dias = diasNaEtapa(os);
   const nivel = nivelAtraso(st, dias);
   const prox = proximaEtapa(st);
   const defeito = os.descricao_problema?.trim() || '';
@@ -49,7 +49,7 @@ export function LinhaOrdem({
             <StatusBadge status={st} />
           </span>
           <span className="min-w-0 truncate text-xs text-ink-muted">
-            <span className="font-mono text-ink-subtle">{formatarNumeroOS(os.numero)}</span> · {clienteNome} · {textoDias(dias)}
+            <span className="font-mono text-ink-subtle">{formatarNumeroOS(os.numero)}</span> · {clienteNome} · {textoParada(dias)}
           </span>
           {defeito && (
             <span title={defeito} className="min-w-0 flex-[1_1_0%] truncate text-xs text-ink-subtle">

@@ -256,6 +256,9 @@ const PLANO_OS: Array<[StatusOS, number, number]> = [
   ['PAGO', 15, 2210], // a mais antiga usa a placa ABC1234 (veículo 0)
 ];
 
+// quem cuida de cada OS (índice em PLANO_OS): o resto fica "sem mecânico"
+const MECANICO_DE_OS: Record<number, string> = { 1: uuid(2, 4), 2: uuid(2, 4), 4: uuid(2, 4) };
+
 export const ordens: UltimaOS[] = PLANO_OS.map(([status, dias, total], i) => {
   // a OS mais antiga (i = 11) fica com o veículo 0 (ABC1234); a do nome de 60 caracteres é a 2ª (i = 1)
   const veiculo = i === 11 ? veiculos[0] : i === 1 ? veiculos[1] : veiculos[(i + 2) % veiculos.length];
@@ -268,6 +271,9 @@ export const ordens: UltimaOS[] = PLANO_OS.map(([status, dias, total], i) => {
     km_atual: veiculo.km_atual,
     status,
     data_abertura: diasAtras(dias, 8 + (i % 8)),
+    // a 3ª OS (aguardando peça, aberta há 2 dias) entrou na etapa há 2 horas: o tempo na etapa é o que conta
+    etapa_alterada_em: i === 2 ? new Date(Date.now() - 2 * 3600_000).toISOString() : diasAtras(dias, 8 + (i % 8)),
+    mecanico_responsavel_id: MECANICO_DE_OS[i] ?? null,
     total_geral: total,
     descricao_problema: PROBLEMAS[i],
     clientes: { nome: cliente.nome, telefone: cliente.telefone },
@@ -401,7 +407,18 @@ export function dashboard(cenario: Cenario): DashboardOperacional {
   }
   const contagem: Record<string, number> = { ORCAMENTO: 0, AGUARDANDO_PECA: 0, EXECUCAO: 0, FINALIZADO: 0, PAGO: 0 };
   ordens.forEach((o) => (contagem[o.status] += 1));
+  const abertas = ordens.filter((o) => o.status !== 'PAGO');
+  const mecanico = usuarios[3];
+  const doMecanico = abertas.filter((o) => o.mecanico_responsavel_id === mecanico.id);
+  const semMecanico = abertas.filter((o) => !o.mecanico_responsavel_id);
+  const porStatus = (lista: UltimaOS[]) =>
+    Object.fromEntries(['ORCAMENTO', 'AGUARDANDO_PECA', 'EXECUCAO', 'FINALIZADO'].map((st) => [st, lista.filter((o) => o.status === st).length]));
   return {
+    carga_por_mecanico: [
+      { usuario_id: mecanico.id, nome: mecanico.nome, total: doMecanico.length, por_status: porStatus(doMecanico), de_folga_hoje: true },
+      { usuario_id: null, nome: 'Sem mecânico', total: semMecanico.length, por_status: porStatus(semMecanico), de_folga_hoje: false },
+    ],
+    lotacao: { no_patio: abertas.filter((o) => o.status !== 'ORCAMENTO').length, agendados_hoje: 3, chegaram_hoje: 1, vagas_ocupadas_agora: 1, vagas_total: 2 },
     total_abertas: ordens.filter((o) => o.status !== 'PAGO').length,
     estoque_critico_count: estoque.filter(abaixoDoMinimo).length,
     status_counts: contagem,

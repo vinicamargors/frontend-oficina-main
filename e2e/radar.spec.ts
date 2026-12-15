@@ -20,13 +20,18 @@ test.describe('radar do pátio', () => {
     const cards = orcamento.getByRole('button').filter({ has: page.getByRole('img', { name: /^Placa / }) });
     expect(await cards.count()).toBeGreaterThanOrEqual(2);
     await expect(cards.first().getByRole('img', { name: /^Placa / })).toBeVisible();
-    await expect(cards.first()).toContainText(/aberta (há \d+ dias?|hoje)/);
+    await expect(cards.first()).toContainText(/parada (há \d+ dias?|hoje)/);
+    // o card do desktop diz também em que etapa a OS está parada; a linha do celular já está sob o título da etapa
+    if (info.project.name.includes('1440')) await expect(cards.first()).toContainText(/em Orçamento/);
 
     // o orçamento de 9 dias está atrasado e o texto diz isso (não só a cor)
     await expect(orcamento.getByText('Atrasado')).toHaveCount(1);
     await expect(orcamento.getByRole('button', { name: /Atrasado/ })).toHaveCount(1);
     // o aguardando peça de 6 dias pede atenção
-    await expect(page.getByRole('region', { name: 'Aguardando peça', exact: true }).getByText('Atenção')).toHaveCount(1);
+    const aguardando = page.getByRole('region', { name: 'Aguardando peça', exact: true });
+    await expect(aguardando.getByText('Atenção')).toHaveCount(1);
+    // ...e o outro foi aberto há 2 dias mas entrou na etapa há 2 horas: o card conta o tempo na etapa
+    if (info.project.name.includes('1440')) await expect(aguardando).toContainText('parada hoje em Aguardando peça');
     exigirRedeCompleta(page);
   });
 
@@ -102,7 +107,9 @@ test.describe('radar do pátio', () => {
       const regiao = page.getByRole('region', { name: etapa, exact: true });
       await expect(regiao).toBeVisible();
       const c = await regiao.boundingBox();
-      caixas.push({ x: c!.x, y: c!.y, w: c!.width });
+      // y relativo à lista: a posição na janela muda a cada rolagem
+      const y = await regiao.evaluate((el) => el.getBoundingClientRect().top - el.closest('[data-testid="patio-lista"]')!.getBoundingClientRect().top);
+      caixas.push({ x: c!.x, y, w: c!.width });
       // primeira linha da etapa alcançável só por rolagem vertical
       const linha = regiao.getByRole('button').first();
       await linha.scrollIntoViewIfNeeded();
@@ -163,6 +170,66 @@ test.describe('radar do pátio', () => {
     await expect(page.getByRole('region', { name: 'Orçamento', exact: true })).toHaveCount(0);
     await acao.click();
     await expect(page).toHaveURL(/tab=os/);
+    exigirRedeCompleta(page);
+  });
+
+  test('alternar para Por mecânico mostra Sem mecânico e folga', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    await simularBackend(page, 'cheio');
+    await entrarComo(page, 'DONO', tema);
+    await abrirTela(page, 'radar');
+
+    await expect(page.getByRole('button', { name: 'Por etapa' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Por mecânico' }).click();
+    await expect(page.getByRole('button', { name: 'Por mecânico' })).toHaveAttribute('aria-pressed', 'true');
+
+    const tiago = page.getByRole('region', { name: 'Tiago Ferreira', exact: true });
+    await expect(tiago).toBeVisible();
+    await expect(tiago.getByText('De folga hoje')).toBeVisible();
+    await expect(tiago.getByTestId('contagem-mecanico')).toHaveText('3');
+
+    // "Sem mecânico" vem por último e traz os carros sem responsável (cada card diz em que etapa está)
+    const sem = page.getByRole('region', { name: 'Sem mecânico', exact: true });
+    await expect(sem).toBeVisible();
+    await expect(sem.getByTestId('contagem-mecanico')).toHaveText('4');
+    await expect(sem.getByText('De folga hoje')).toHaveCount(0);
+    const nomes = await page.getByRole('region').evaluateAll((els) =>
+      els.map((e) => e.getAttribute('aria-label')).filter((n) => n === 'Tiago Ferreira' || n === 'Sem mecânico'));
+    expect(nomes).toEqual(['Tiago Ferreira', 'Sem mecânico']);
+
+    // voltar: as quatro etapas de novo
+    await page.getByRole('button', { name: 'Por etapa' }).click();
+    await expect(page.getByRole('region', { name: 'Em execução', exact: true })).toBeVisible();
+    exigirRedeCompleta(page);
+  });
+
+  test('na visão por mecânico o card não arrasta, e o filtro vale também ali', async ({ page }, info) => {
+    test.skip(info.project.name.includes('390'), 'no celular não há arrasto');
+    const { tema } = contextoDoProjeto(info);
+    await simularBackend(page, 'cheio');
+    await entrarComo(page, 'DONO', tema);
+    await abrirTela(page, 'radar');
+    await expect(page.locator('[data-os-id][draggable="true"]').first()).toBeVisible();
+
+    await page.getByRole('button', { name: 'Por mecânico' }).click();
+    await expect(page.getByRole('region', { name: 'Sem mecânico', exact: true })).toBeVisible();
+    await expect(page.locator('[data-os-id][draggable="true"]')).toHaveCount(0);
+
+    await page.getByRole('searchbox', { name: /Filtrar veículos/ }).fill('zzzz-nada');
+    await expect(page.getByRole('region', { name: 'Sem mecânico', exact: true })).toHaveCount(0);
+  });
+
+  test('faixa de lotação no topo', async ({ page }, info) => {
+    const { tema } = contextoDoProjeto(info);
+    await simularBackend(page, 'cheio');
+    await entrarComo(page, 'DONO', tema);
+    await abrirTela(page, 'radar');
+
+    const faixa = page.getByTestId('faixa-lotacao');
+    await expect(faixa).toBeVisible();
+    await expect(faixa).toContainText('No pátio 7');
+    await expect(faixa).toContainText('Agendados hoje 3 (1 chegou)');
+    await expect(faixa).toContainText('Vagas 1/2');
     exigirRedeCompleta(page);
   });
 });

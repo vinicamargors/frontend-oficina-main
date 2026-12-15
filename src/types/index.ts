@@ -226,6 +226,9 @@ export interface UltimaOS {
   km_atual?: number | null;
   status: StatusOS;
   data_abertura: string;
+  /** Quando a OS entrou na etapa (status) atual; o Radar conta "parada há X" daqui. */
+  etapa_alterada_em?: string | null;
+  mecanico_responsavel_id?: string | null;
   total_geral: number;
   descricao_problema?: string | null;
   clientes?: {
@@ -355,7 +358,26 @@ export interface OSDossie {
   };
 }
 
+/** OS abertas de um mecânico; `usuario_id` null é o grupo "Sem mecânico". */
+export interface CargaMecanico {
+  usuario_id: string | null;
+  nome: string;
+  total: number;
+  por_status: Record<string, number>;
+  de_folga_hoje: boolean;
+}
+
+export interface LotacaoPatio {
+  no_patio: number;
+  agendados_hoje: number;
+  chegaram_hoje: number;
+  vagas_ocupadas_agora: number;
+  vagas_total: number;
+}
+
 export interface DashboardOperacional {
+  carga_por_mecanico?: CargaMecanico[];
+  lotacao?: LotacaoPatio;
   total_abertas: number;
   estoque_critico_count: number;
   status_counts: Record<StatusOS | string, number>;

@@ -75,6 +75,7 @@ test.describe('modo TV', () => {
 
     await expect(page.getByRole('heading', { level: 1, name: 'Oficina Modelo Mecanify' })).toBeVisible({ timeout: 8000 });
     await expect(page.getByText('ABC1D23')).toBeVisible();
+    await expect(page.getByText('Carlos · parada há 3 h')).toBeVisible(); // desde a entrada na etapa
     await expect(page.getByText('Gol · Maria')).toBeVisible();
     await expect(page.getByLabel('Vagas ocupadas: 3 de 4')).toHaveText('Vagas 3/4');
     await expect(page.getByText(/Ana \(novo\)/)).toBeVisible();
