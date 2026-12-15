@@ -45,7 +45,7 @@ const BR = 'America/Sao_Paulo';
 const TEM_FUSO = /(Z|[+-]\d{2}:?\d{2})$/;
 
 /** Instante de um ISO do backend. Sem fuso no texto = horário de Brasília (-03:00, sem horário de verão desde 2019). */
-const instanteBR = (iso: string): number => Date.parse(TEM_FUSO.test(iso) ? iso : `${iso}-03:00`);
+export const instanteBR = (iso: string): number => Date.parse(TEM_FUSO.test(iso) ? iso : `${iso}-03:00`);
 
 /** "Hoje" no calendário de Brasília como Date cujos campos locais (ano/mês/dia) são o dia de Brasília; para `intervaloDaVisao`. */
 export function hojeBR(agora: Date = new Date()): Date {

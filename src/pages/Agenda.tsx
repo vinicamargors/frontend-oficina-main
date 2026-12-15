@@ -1,17 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertOctagon, CalendarDays, RefreshCw } from 'lucide-react';
+import { AlertOctagon, RefreshCw } from 'lucide-react';
 import { api } from '../api/client';
 import { Button, PageHeader, Panel, Skeleton } from '../components/ui';
-import type { CalendarioResposta } from '../types';
+import { dataLocalISO } from '../lib/data';
+import type { AgendaConfig, CalendarioResposta, VisaoAgenda } from '../types';
+import { BarraAgenda } from './agenda/BarraAgenda';
 import { hojeBR, intervaloDaVisao } from './agenda/datas';
+import { dataDeISO, tituloDaVisao } from './agenda/grade';
+import { VisaoDia } from './agenda/VisaoDia';
+import { VisaoMes } from './agenda/VisaoMes';
+import { VisaoSemana } from './agenda/VisaoSemana';
 
-/** Casca da Agenda: busca a semana atual. As visões, os diálogos e as ações entram nas próximas tarefas. */
+/** Agenda: barra, visões Dia/Semana/Mês e a busca do período. Os diálogos e as ações (+ Agendar, Bloquear, abrir evento) entram na próxima tarefa. */
 export function Agenda({ empresaId }: { empresaId: string }) {
   const [calendario, setCalendario] = useState<CalendarioResposta | null>(null);
+  const [config, setConfig] = useState<AgendaConfig | null>(null);
+  const [visao, setVisao] = useState<VisaoAgenda>('semana');
+  const [referencia, setReferencia] = useState(() => dataLocalISO(hojeBR()));
+  // +Sáb/+Dom: null = o que a configuração da oficina manda; depois do clique, a escolha de quem está olhando (só na tela).
+  const [sabEscolhido, setSabEscolhido] = useState<boolean | null>(null);
+  const [domEscolhido, setDomEscolhido] = useState<boolean | null>(null);
+  const configCarregada = useRef(false);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   // Cada carga (inicial, Atualizar, Tentar novamente) pega um número; trocar de oficina invalida todas as em voo.
   const geracao = useRef(0);
+  const configRef = useRef<AgendaConfig | null>(null);
 
   const carregar = useCallback(async () => {
     const minha = ++geracao.current;
@@ -20,8 +34,15 @@ export function Agenda({ empresaId }: { empresaId: string }) {
     setErro(null);
     try {
       // Sem a configuração (ou com erro nela) a semana segue o padrão da oficina nova: com sábado, sem domingo.
-      const cfg = await api.agendaConfig(empresaId).then((r) => r.config).catch(() => null);
-      const { inicio, fim } = intervaloDaVisao('semana', hojeBR(), cfg?.exibir_sabado ?? true, cfg?.exibir_domingo ?? false);
+      if (!configCarregada.current) {
+        const cfg = await api.agendaConfig(empresaId).then((r) => r.config).catch(() => null);
+        if (!valida()) return;
+        configRef.current = cfg;
+        configCarregada.current = true;
+        setConfig(cfg);
+      }
+      const cfg = configRef.current;
+      const { inicio, fim } = intervaloDaVisao(visao, dataDeISO(referencia), sabEscolhido ?? cfg?.exibir_sabado ?? true, domEscolhido ?? cfg?.exibir_domingo ?? false);
       const dados = await api.agendaCalendario(empresaId, inicio, fim);
       if (valida()) setCalendario(dados);
     } catch (e) {
@@ -30,10 +51,17 @@ export function Agenda({ empresaId }: { empresaId: string }) {
     } finally {
       if (valida()) setCarregando(false);
     }
+  }, [empresaId, visao, referencia, sabEscolhido, domEscolhido]);
+
+  // Trocar de oficina descarta a configuração e o calendário da anterior.
+  useEffect(() => {
+    configCarregada.current = false;
+    configRef.current = null;
+    setConfig(null);
+    setCalendario(null);
   }, [empresaId]);
 
   useEffect(() => {
-    setCalendario(null);
     void carregar();
     return () => {
       geracao.current++;
@@ -83,18 +111,39 @@ export function Agenda({ empresaId }: { empresaId: string }) {
     );
   }
 
-  const vazio = !calendario.eventos.length && !calendario.sem_agendamento.length && !calendario.folgas.length;
+  const sab = sabEscolhido ?? config?.exibir_sabado ?? true;
+  const dom = domEscolhido ?? config?.exibir_domingo ?? false;
+  const hoje = dataLocalISO(hojeBR());
+  const { dias } = intervaloDaVisao(visao, dataDeISO(referencia), sab, dom);
+  const navegar = (passo: -1 | 1) => {
+    const d = dataDeISO(referencia);
+    const novo = visao === 'mes' ? new Date(d.getFullYear(), d.getMonth() + passo, 1, 12) : new Date(d.getFullYear(), d.getMonth(), d.getDate() + passo * (visao === 'semana' ? 7 : 1), 12);
+    setReferencia(dataLocalISO(novo));
+  };
+  const abrirDia = (dia: string) => {
+    setReferencia(dia);
+    setVisao('dia');
+  };
+
   return (
     <div>
       {cabecalho}
-      <Panel espaco="lg" className="flex items-center gap-4">
-        <CalendarDays className="h-6 w-6 shrink-0 text-ink-muted" aria-hidden="true" />
-        <p className="text-sm text-ink-muted text-pretty">
-          {vazio
-            ? 'Nada agendado nesta semana.'
-            : `${calendario.eventos.length} ${calendario.eventos.length === 1 ? 'evento' : 'eventos'} nesta semana.`}
-        </p>
-      </Panel>
+      <BarraAgenda
+        visao={visao}
+        titulo={tituloDaVisao(visao, referencia, dias)}
+        aoMudarVisao={setVisao}
+        aoNavegar={navegar}
+        aoIrParaHoje={() => setReferencia(hoje)}
+        exibirSab={sab}
+        exibirDom={dom}
+        aoAlternarSab={() => setSabEscolhido(!sab)}
+        aoAlternarDom={() => setDomEscolhido(!dom)}
+      />
+      <div role="tabpanel" id="painel-agenda" aria-labelledby={`aba-${visao}`} aria-busy={carregando} className={carregando ? 'opacity-70 transition-opacity motion-reduce:transition-none' : ''}>
+        {visao === 'semana' && <VisaoSemana dias={dias} eventos={calendario.eventos} config={config} hoje={hoje} />}
+        {visao === 'dia' && <VisaoDia dia={referencia} eventos={calendario.eventos} semAgendamento={calendario.sem_agendamento} config={config} hoje={hoje} />}
+        {visao === 'mes' && <VisaoMes dias={dias} referencia={referencia} eventos={calendario.eventos} config={config} hoje={hoje} aoAbrirDia={abrirDia} />}
+      </div>
     </div>
   );
 }
