@@ -6,6 +6,7 @@ import { dataLocalISO } from '../lib/data';
 import type { AgendaConfig, CalendarioResposta, ChegouAgendaResposta, EventoAgenda, TipoAtendimento, VisaoAgenda } from '../types';
 import { AcoesEvento } from './agenda/AcoesEvento';
 import { ModalAgendar } from './agenda/ModalAgendar';
+import { ModalTV } from './agenda/ModalTV';
 import { ModalBloquear } from './agenda/ModalBloquear';
 import { ModalChegou } from './agenda/ModalChegou';
 import { BarraAgenda } from './agenda/BarraAgenda';
@@ -23,6 +24,7 @@ export function Agenda({ empresaId, onNavigateTab }: { empresaId: string; onNavi
   const [aberto, setAberto] = useState<EventoAgenda | null>(null);
   const [agendando, setAgendando] = useState<{ evento: EventoAgenda | null; inicial: { dia: string; hora: string; fim?: string } | null } | null>(null);
   const [bloqueando, setBloqueando] = useState(false);
+  const [tv, setTv] = useState(false);
   const [chegando, setChegando] = useState<EventoAgenda | null>(null);
   const [visao, setVisao] = useState<VisaoAgenda>('semana');
   const [referencia, setReferencia] = useState(() => dataLocalISO(hojeBR()));
@@ -158,6 +160,7 @@ export function Agenda({ empresaId, onNavigateTab }: { empresaId: string; onNavi
         aoAlternarDom={() => setDomEscolhido(!dom)}
         onAgendar={() => setAgendando({ evento: null, inicial: { dia: visao === 'dia' ? referencia : hoje, hora: '08:00' } })}
         onBloquear={() => setBloqueando(true)}
+        onModoTV={() => setTv(true)}
       />
       <div role="tabpanel" id="painel-agenda" aria-labelledby={`aba-${visao}`} aria-busy={carregando} className={carregando ? 'opacity-70 transition-opacity motion-reduce:transition-none' : ''}>
         {visao === 'semana' && <VisaoSemana dias={dias} eventos={calendario.eventos} config={config} hoje={hoje} onAbrir={setAberto} onVazio={novoNoHorario} />}
@@ -216,6 +219,7 @@ export function Agenda({ empresaId, onNavigateTab }: { empresaId: string; onNavi
           onNavigateTab?.('os', undefined, r.os_id);
         }}
       />
+      <ModalTV empresaId={empresaId} aberto={tv} aoFechar={() => setTv(false)} />
     </div>
   );
 }

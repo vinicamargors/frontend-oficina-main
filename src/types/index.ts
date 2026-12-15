@@ -1110,3 +1110,32 @@ export interface ConflitoAgenda {
   avisos: ('LOTADO' | 'FECHADO' | 'BLOQUEADO' | 'FERIADO')[];
   mensagem: string;
 }
+
+// ---- Modo TV (payload público, só lista branca: sem valores nem contato) ----
+export type EtapaTV = 'ORCAMENTO' | 'AGUARDANDO_PECA' | 'EXECUCAO' | 'FINALIZADO';
+export interface CartaoTV {
+  numero: number | null;
+  placa: string | null;
+  modelo: string | null;
+  cliente_primeiro_nome: string | null;
+  mecanico_nome: string | null;
+  desde: string | null;
+}
+export interface ChegadaTV {
+  inicio: string;
+  cliente_primeiro_nome: string | null;
+  carro: string | null;
+  problema: string | null;
+  placa: string | null;
+  status: StatusEventoAgenda;
+  origem: 'OFICINA' | 'LINK_PUBLICO';
+}
+export interface PayloadTV {
+  oficina: { nome: string };
+  agora: string;
+  vagas: { ocupadas: number; total: number };
+  patio: Record<EtapaTV, CartaoTV[]>;
+  hoje: ChegadaTV[];
+  semana: { dia: string; chegadas: ChegadaTV[] }[];
+  novos: ChegadaTV[];
+}

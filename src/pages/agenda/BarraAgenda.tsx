@@ -1,4 +1,4 @@
-import { Ban, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Ban, ChevronLeft, ChevronRight, Tv } from 'lucide-react';
 import { Button, Tabs } from '../../components/ui';
 import type { VisaoAgenda } from '../../types';
 
@@ -25,7 +25,6 @@ function Alternar({ rotulo, ligado, aoAlternar }: { rotulo: string; ligado: bool
 
 /**
  * Barra da Agenda: ‹ Hoje ›, título do período, Dia/Semana/Mês, +Sáb/+Dom (só na Semana) e as ações.
- * O botão Modo TV entra na fase da TV, não aparece ainda.
  */
 export function BarraAgenda({
   visao,
@@ -39,6 +38,7 @@ export function BarraAgenda({
   aoAlternarDom,
   onAgendar,
   onBloquear,
+  onModoTV,
 }: {
   visao: VisaoAgenda;
   titulo: string;
@@ -51,6 +51,7 @@ export function BarraAgenda({
   aoAlternarDom: () => void;
   onAgendar?: () => void;
   onBloquear?: () => void;
+  onModoTV?: () => void;
 }) {
   return (
     <div className="mb-4 space-y-3">
@@ -72,6 +73,11 @@ export function BarraAgenda({
           </h2>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onModoTV && (
+            <Button variante="fantasma" icone={Tv} onClick={onModoTV}>
+              Modo TV
+            </Button>
+          )}
           <Button variante="secundario" icone={Ban} onClick={onBloquear}>
             Bloquear
           </Button>
