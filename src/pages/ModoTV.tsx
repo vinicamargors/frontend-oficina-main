@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Logo } from '../components/ui';
 import { STATUS_OS } from '../components/ui/status';
 import type { CartaoTV, ChegadaTV, EtapaTV } from '../types';
@@ -92,7 +92,7 @@ function Contagem({ proximaEm, reconectando }: { proximaEm: number | null; recon
   return (
     <div className="fixed bottom-4 right-4 flex items-center gap-2 text-base text-ink-subtle" role="status" aria-label={reconectando ? 'Reconectando' : `Atualiza em ${resta} segundos`}>
       {reconectando && <span>Reconectando…</span>}
-      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true" className="-rotate-90">
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true" className="size-10 -rotate-90">
         <circle cx="20" cy="20" r={r} fill="none" strokeWidth="3" className="stroke-line" />
         <circle cx="20" cy="20" r={r} fill="none" strokeWidth="3" strokeLinecap="round" className={reconectando ? 'stroke-warning' : 'stroke-brand'}
           strokeDasharray={volta} strokeDashoffset={volta * (1 - frac)} style={{ transition: 'stroke-dashoffset 1s linear' }} />
@@ -103,16 +103,16 @@ function Contagem({ proximaEm, reconectando }: { proximaEm: number | null; recon
 }
 
 /** Antes de parear: código grande e QR que abre o Mecanify no celular já com o código. */
-function TelaDeCodigo({ codigo }: { codigo: string | null }) {
+function TelaDeCodigo({ codigo, logo }: { codigo: string | null; logo: number }) {
   const link = codigo ? `${window.location.origin}/?parear_tv=${codigo}` : '';
   return (
     <main className="dark flex min-h-dvh flex-col items-center justify-center gap-8 bg-canvas p-10 text-center text-ink">
-      <Logo tamanho={56} />
+      <Logo tamanho={logo} />
       <h1 className="text-5xl font-semibold text-balance">Conecte-se com o seu sistema</h1>
       {codigo ? (
         <div className="flex flex-wrap items-center justify-center gap-12">
           <div className="rounded-2xl bg-white p-4">
-            <QrCodePix payload={link} rotulo="QR para conectar esta TV pelo celular" tamanho={240} />
+            <QrCodePix payload={link} rotulo="QR para conectar esta TV pelo celular" tamanho={240} className="[&_svg]:size-[15rem]" />
           </div>
           <div className="space-y-3">
             <p className="text-2xl text-ink-muted">Código</p>
@@ -174,7 +174,30 @@ function DicaTelaCheia() {
   );
 }
 
+/**
+ * TVs mostram o site numa tela "virtual" que varia (960×540 numa de 55", 1920×1080 noutra, 4:3 nas antigas). Todo o
+ * painel é medido em rem, então basta a fonte da raiz acompanhar a tela: o mesmo desenho, maior ou menor, sem quebrar.
+ * 16px em 1440×900, a referência do layout.
+ */
+function useEscalaDaTela() {
+  const [rem, setRem] = useState(16);
+  useLayoutEffect(() => {
+    const raiz = document.documentElement;
+    const antes = raiz.style.fontSize;
+    raiz.style.fontSize = 'min(1.11vw, 1.78vh)';
+    const medir = () => setRem(parseFloat(getComputedStyle(raiz).fontSize) || 16);
+    medir();
+    window.addEventListener('resize', medir);
+    return () => {
+      window.removeEventListener('resize', medir);
+      raiz.style.fontSize = antes;
+    };
+  }, []);
+  return rem; // px de 1rem, para o que é medido em px (logo)
+}
+
 export function ModoTV() {
+  const rem = useEscalaDaTela();
   const dicaTelaCheia = useTelaCheia();
   const { codigo, dados, reconectando, proximaEm } = useSessaoTV();
 
@@ -186,7 +209,7 @@ export function ModoTV() {
   if (!dados)
     return (
       <>
-        <TelaDeCodigo codigo={codigo} />
+        <TelaDeCodigo codigo={codigo} logo={rem * 3.5} />
         {dicaTelaCheia && <DicaTelaCheia />}
       </>
     );
@@ -201,7 +224,7 @@ export function ModoTV() {
     <main className="dark flex h-dvh flex-col gap-5 overflow-hidden bg-canvas p-6 text-ink">
       <header className="flex items-center justify-between gap-6">
         <div className="flex min-w-0 items-center gap-4">
-          <Logo tamanho={40} />
+          <Logo tamanho={rem * 2.5} />
           <h1 className="truncate text-3xl font-semibold">{dados.oficina.nome}</h1>
         </div>
         <div className="flex items-center gap-8 text-3xl font-semibold">
