@@ -59,6 +59,7 @@ export function GradeHoras({
   hoje,
   agoraMin = null,
   onAbrir,
+  onVazio,
 }: {
   dias: string[];
   eventos: EventoAgenda[];
@@ -67,6 +68,8 @@ export function GradeHoras({
   /** Minutos desde 00:00 de Brasília: desenha a linha do "agora" no dia de hoje. */
   agoraMin?: number | null;
   onAbrir?: (e: EventoAgenda) => void;
+  /** Clique num horário livre da coluna: dia e `HH:MM` (arredondado para a faixa de 30 min). */
+  onVazio?: (dia: string, hora: string) => void;
 }) {
   const { iniMin, fimMin } = faixaDeHoras(dias, config, eventos);
   const alturaRem = ((fimMin - iniMin) / SLOT_MIN) * SLOT_REM;
@@ -129,7 +132,20 @@ export function GradeHoras({
           const carros = empacotarFaixas(validos.filter((i) => !eFundo(i.evento) && !eTrilho(i.evento, i.seg)));
           const recuo = trilhos.length ? TRILHO_PX + 2 : 0; // os carros ficam à direita do trilho
           return (
-            <div key={d} data-testid={`dia-${d}`} role="group" aria-label={rotuloLongo(d)} className="relative border-l border-line" style={{ height: `${alturaRem}rem`, ...LINHAS }}>
+            <div
+              key={d}
+              data-testid={`dia-${d}`}
+              role="group"
+              aria-label={rotuloLongo(d)}
+              className="relative border-l border-line"
+              style={{ height: `${alturaRem}rem`, ...LINHAS }}
+              onClick={(ev) => {
+                if (!onVazio || ev.target !== ev.currentTarget) return;
+                const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+                const faixa = Math.floor((ev.clientY - ev.currentTarget.getBoundingClientRect().top) / (SLOT_REM * remPx));
+                onVazio(d, hhmm(iniMin + faixa * SLOT_MIN));
+              }}
+            >
               {exp && !exp.aberto && (
                 <Faixa de={iniMin} ate={fimMin} iniMin={iniMin} fimMin={fimMin} className="bg-muted/60">
                   <span className="block p-2 text-xs text-ink-subtle">Fechado</span>

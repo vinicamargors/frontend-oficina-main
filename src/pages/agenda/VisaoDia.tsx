@@ -11,6 +11,7 @@ export function VisaoDia({
   config,
   hoje,
   onAbrir,
+  onVazio,
 }: {
   dia: string;
   eventos: EventoAgenda[];
@@ -18,6 +19,7 @@ export function VisaoDia({
   config: AgendaConfig | null;
   hoje: string;
   onAbrir?: (e: EventoAgenda) => void;
+  onVazio?: (dia: string, hora: string) => void;
 }) {
   // linha do "agora": só no dia de hoje, atualizada a cada minuto
   const [agoraMin, setAgoraMin] = useState(minutosAgoraBR);
@@ -30,7 +32,7 @@ export function VisaoDia({
   const chegaram = semAgendamento.filter((o) => diaBR(o.data_abertura) === dia);
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <GradeHoras dias={[dia]} eventos={eventos} config={config} hoje={hoje} agoraMin={dia === hoje ? agoraMin : null} onAbrir={onAbrir} />
+      <GradeHoras dias={[dia]} eventos={eventos} config={config} hoje={hoje} agoraMin={dia === hoje ? agoraMin : null} onAbrir={onAbrir} onVazio={onVazio} />
       {chegaram.length > 0 && (
         <section aria-labelledby="sem-agendamento" className="h-fit rounded-2xl bg-surface p-5">
           <h3 id="sem-agendamento" className="text-base font-semibold text-ink">

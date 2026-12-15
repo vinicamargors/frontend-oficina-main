@@ -673,7 +673,7 @@ function AppShell() {
               </p>
             </div>
           ) : activeTab === 'agenda' ? (
-            <Agenda empresaId={effectiveEmpresaId} />
+            <Agenda empresaId={effectiveEmpresaId} onNavigateTab={handleNavigateTab} />
           ) : activeTab === 'os' ? (
             <OrdensServico
               empresaId={effectiveEmpresaId}

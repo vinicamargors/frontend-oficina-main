@@ -3,7 +3,11 @@ import { AlertOctagon, RefreshCw } from 'lucide-react';
 import { api } from '../api/client';
 import { Button, PageHeader, Panel, Skeleton } from '../components/ui';
 import { dataLocalISO } from '../lib/data';
-import type { AgendaConfig, CalendarioResposta, VisaoAgenda } from '../types';
+import type { AgendaConfig, CalendarioResposta, ChegouAgendaResposta, EventoAgenda, TipoAtendimento, VisaoAgenda } from '../types';
+import { AcoesEvento } from './agenda/AcoesEvento';
+import { ModalAgendar } from './agenda/ModalAgendar';
+import { ModalBloquear } from './agenda/ModalBloquear';
+import { ModalChegou } from './agenda/ModalChegou';
 import { BarraAgenda } from './agenda/BarraAgenda';
 import { hojeBR, intervaloDaVisao } from './agenda/datas';
 import { dataDeISO, tituloDaVisao } from './agenda/grade';
@@ -11,10 +15,15 @@ import { VisaoDia } from './agenda/VisaoDia';
 import { VisaoMes } from './agenda/VisaoMes';
 import { VisaoSemana } from './agenda/VisaoSemana';
 
-/** Agenda: barra, visões Dia/Semana/Mês e a busca do período. Os diálogos e as ações (+ Agendar, Bloquear, abrir evento) entram na próxima tarefa. */
-export function Agenda({ empresaId }: { empresaId: string }) {
+/** Agenda: barra, visões Dia/Semana/Mês, a busca do período e as ações (agendar, bloquear, chegou, remarcar, reservas). */
+export function Agenda({ empresaId, onNavigateTab }: { empresaId: string; onNavigateTab?: (tab: string, status?: undefined, osId?: string) => void }) {
   const [calendario, setCalendario] = useState<CalendarioResposta | null>(null);
   const [config, setConfig] = useState<AgendaConfig | null>(null);
+  const [tipos, setTipos] = useState<TipoAtendimento[]>([]);
+  const [aberto, setAberto] = useState<EventoAgenda | null>(null);
+  const [agendando, setAgendando] = useState<{ evento: EventoAgenda | null; inicial: { dia: string; hora: string } | null } | null>(null);
+  const [bloqueando, setBloqueando] = useState(false);
+  const [chegando, setChegando] = useState<EventoAgenda | null>(null);
   const [visao, setVisao] = useState<VisaoAgenda>('semana');
   const [referencia, setReferencia] = useState(() => dataLocalISO(hojeBR()));
   // +Sáb/+Dom: null = o que a configuração da oficina manda; depois do clique, a escolha de quem está olhando (só na tela).
@@ -36,11 +45,13 @@ export function Agenda({ empresaId }: { empresaId: string }) {
     try {
       // Sem a configuração (ou com erro nela) a semana segue o padrão da oficina nova: com sábado, sem domingo.
       if (!configCarregada.current || (atualizar && !configRef.current)) {
-        const cfg = await api.agendaConfig(empresaId).then((r) => r.config).catch(() => null);
+        const resp = await api.agendaConfig(empresaId).catch(() => null);
         if (!valida()) return;
+        const cfg = resp?.config ?? null;
         configRef.current = cfg;
         configCarregada.current = true;
         setConfig(cfg);
+        setTipos(resp?.tipos ?? []);
       }
       const cfg = configRef.current;
       const { inicio, fim } = intervaloDaVisao(visao, dataDeISO(referencia), sabEscolhido ?? cfg?.exibir_sabado ?? true, domEscolhido ?? cfg?.exibir_domingo ?? false);
@@ -59,7 +70,12 @@ export function Agenda({ empresaId }: { empresaId: string }) {
     configCarregada.current = false;
     configRef.current = null;
     setConfig(null);
+    setTipos([]);
     setCalendario(null);
+    setAberto(null);
+    setAgendando(null);
+    setBloqueando(false);
+    setChegando(null);
   }, [empresaId]);
 
   useEffect(() => {
@@ -121,6 +137,7 @@ export function Agenda({ empresaId }: { empresaId: string }) {
     const novo = visao === 'mes' ? new Date(d.getFullYear(), d.getMonth() + passo, 1, 12) : new Date(d.getFullYear(), d.getMonth(), d.getDate() + passo * (visao === 'semana' ? 7 : 1), 12);
     setReferencia(dataLocalISO(novo));
   };
+  const novoNoHorario = (dia: string, hora: string) => setAgendando({ evento: null, inicial: { dia, hora } });
   const abrirDia = (dia: string) => {
     setReferencia(dia);
     setVisao('dia');
@@ -139,12 +156,66 @@ export function Agenda({ empresaId }: { empresaId: string }) {
         exibirDom={dom}
         aoAlternarSab={() => setSabEscolhido(!sab)}
         aoAlternarDom={() => setDomEscolhido(!dom)}
+        onAgendar={() => setAgendando({ evento: null, inicial: { dia: visao === 'dia' ? referencia : hoje, hora: '08:00' } })}
+        onBloquear={() => setBloqueando(true)}
       />
       <div role="tabpanel" id="painel-agenda" aria-labelledby={`aba-${visao}`} aria-busy={carregando} className={carregando ? 'opacity-70 transition-opacity motion-reduce:transition-none' : ''}>
-        {visao === 'semana' && <VisaoSemana dias={dias} eventos={calendario.eventos} config={config} hoje={hoje} />}
-        {visao === 'dia' && <VisaoDia dia={referencia} eventos={calendario.eventos} semAgendamento={calendario.sem_agendamento} config={config} hoje={hoje} />}
+        {visao === 'semana' && <VisaoSemana dias={dias} eventos={calendario.eventos} config={config} hoje={hoje} onAbrir={setAberto} onVazio={novoNoHorario} />}
+        {visao === 'dia' && <VisaoDia dia={referencia} eventos={calendario.eventos} semAgendamento={calendario.sem_agendamento} config={config} hoje={hoje} onAbrir={setAberto} onVazio={novoNoHorario} />}
         {visao === 'mes' && <VisaoMes dias={dias} referencia={referencia} eventos={calendario.eventos} config={config} hoje={hoje} aoAbrirDia={abrirDia} />}
       </div>
+      <AcoesEvento
+        evento={aberto}
+        empresaId={empresaId}
+        hoje={hoje}
+        aoFechar={() => setAberto(null)}
+        aoMudou={() => {
+          setAberto(null);
+          void carregar();
+        }}
+        aoRemarcar={(e) => {
+          setAberto(null);
+          setAgendando({ evento: e, inicial: null });
+        }}
+        aoChegou={(e) => {
+          setAberto(null);
+          setChegando(e);
+        }}
+        aoAbrirOS={(osId) => onNavigateTab?.('os', undefined, osId)}
+      />
+      <ModalAgendar
+        aberto={!!agendando}
+        empresaId={empresaId}
+        tipos={tipos}
+        evento={agendando?.evento}
+        inicial={agendando?.inicial}
+        aoFechar={() => setAgendando(null)}
+        aoSalvar={() => {
+          setAgendando(null);
+          void carregar();
+        }}
+      />
+      <ModalBloquear
+        aberto={bloqueando}
+        empresaId={empresaId}
+        diaInicial={visao === 'dia' ? referencia : hoje}
+        aoFechar={() => setBloqueando(false)}
+        aoSalvar={() => {
+          setBloqueando(false);
+          void carregar();
+        }}
+      />
+      <ModalChegou
+        aberto={!!chegando}
+        empresaId={empresaId}
+        evento={chegando}
+        aoFechar={() => setChegando(null)}
+        aoAbrirOS={(r: ChegouAgendaResposta) => {
+          setChegando(null);
+          void carregar();
+          onNavigateTab?.('os', undefined, r.os_id);
+        }}
+      />
     </div>
   );
 }
