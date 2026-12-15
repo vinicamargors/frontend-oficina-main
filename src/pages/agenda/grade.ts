@@ -129,3 +129,12 @@ export function eventosDoDia(eventos: EventoAgenda[], dia: string): { evento: Ev
     })
     .sort((a, b) => a.seg.topoMin - b.seg.topoMin);
 }
+
+/**
+ * Depois do "chegou" a chegada fica encurtada até a hora em que o carro chegou e uma RESERVA da mesma OS segura a vaga:
+ * mostra só a reserva, para o mesmo carro não aparecer duas vezes.
+ */
+export function semChegadaDuplicada<T extends Pick<EventoAgenda, 'tipo' | 'status' | 'os_id'>>(eventos: T[]): T[] {
+  const comReserva = new Set(eventos.filter((e) => e.tipo === 'RESERVA' && !encerrado(e) && e.os_id).map((e) => e.os_id));
+  return eventos.filter((e) => !(e.tipo === 'CHEGADA' && e.status === 'CHEGOU' && e.os_id && comReserva.has(e.os_id)));
+}

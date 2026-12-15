@@ -147,8 +147,12 @@ export function GradeHoras({
           }));
           const validos = itens.filter((i) => i.fim > i.topo);
           const fundos = validos.filter((i) => eFundo(i.evento));
-          const trilhos = validos.filter((i) => !eFundo(i.evento) && eTrilho(i.evento, i.seg));
-          const carros = empacotarFaixas(validos.filter((i) => !eFundo(i.evento) && !eTrilho(i.evento, i.seg)));
+          const longos = validos.filter((i) => !eFundo(i.evento) && eTrilho(i.evento, i.seg));
+          const curtos = validos.filter((i) => !eFundo(i.evento) && !eTrilho(i.evento, i.seg));
+          // reserva longa só vira trilho estreito se dividir o horário com outro carro; sozinha, é um cartão normal e legível
+          const cruza = (a: { topo: number; fim: number }) => curtos.some((b) => b.topo < a.fim && a.topo < b.fim);
+          const trilhos = longos.filter(cruza);
+          const carros = empacotarFaixas([...curtos, ...longos.filter((i) => !cruza(i))]);
           const recuo = trilhos.length ? TRILHO_PX + 2 : 0; // os carros ficam à direita do trilho
           return (
             <div

@@ -11,7 +11,7 @@ import { ModalBloquear } from './agenda/ModalBloquear';
 import { ModalChegou } from './agenda/ModalChegou';
 import { BarraAgenda } from './agenda/BarraAgenda';
 import { hojeBR, intervaloDaVisao } from './agenda/datas';
-import { dataDeISO, tituloDaVisao } from './agenda/grade';
+import { dataDeISO, semChegadaDuplicada, tituloDaVisao } from './agenda/grade';
 import { VisaoDia } from './agenda/VisaoDia';
 import { VisaoMes } from './agenda/VisaoMes';
 import { VisaoSemana } from './agenda/VisaoSemana';
@@ -139,6 +139,7 @@ export function Agenda({ empresaId, onNavigateTab }: { empresaId: string; onNavi
     const novo = visao === 'mes' ? new Date(d.getFullYear(), d.getMonth() + passo, 1, 12) : new Date(d.getFullYear(), d.getMonth(), d.getDate() + passo * (visao === 'semana' ? 7 : 1), 12);
     setReferencia(dataLocalISO(novo));
   };
+  const eventosVisiveis = semChegadaDuplicada(calendario.eventos);
   const novoNoHorario = (dia: string, hora: string, fim?: string) => setAgendando({ evento: null, inicial: { dia, hora, fim } });
   const abrirDia = (dia: string) => {
     setReferencia(dia);
@@ -163,9 +164,9 @@ export function Agenda({ empresaId, onNavigateTab }: { empresaId: string; onNavi
         onModoTV={() => setTv(true)}
       />
       <div role="tabpanel" id="painel-agenda" aria-labelledby={`aba-${visao}`} aria-busy={carregando} className={carregando ? 'opacity-70 transition-opacity motion-reduce:transition-none' : ''}>
-        {visao === 'semana' && <VisaoSemana dias={dias} eventos={calendario.eventos} config={config} hoje={hoje} onAbrir={setAberto} onVazio={novoNoHorario} />}
-        {visao === 'dia' && <VisaoDia dia={referencia} eventos={calendario.eventos} semAgendamento={calendario.sem_agendamento} config={config} hoje={hoje} onAbrir={setAberto} onVazio={novoNoHorario} />}
-        {visao === 'mes' && <VisaoMes dias={dias} referencia={referencia} eventos={calendario.eventos} config={config} hoje={hoje} aoAbrirDia={abrirDia} />}
+        {visao === 'semana' && <VisaoSemana dias={dias} eventos={eventosVisiveis} config={config} hoje={hoje} onAbrir={setAberto} onVazio={novoNoHorario} />}
+        {visao === 'dia' && <VisaoDia dia={referencia} eventos={eventosVisiveis} semAgendamento={calendario.sem_agendamento} config={config} hoje={hoje} onAbrir={setAberto} onVazio={novoNoHorario} />}
+        {visao === 'mes' && <VisaoMes dias={dias} referencia={referencia} eventos={eventosVisiveis} config={config} hoje={hoje} aoAbrirDia={abrirDia} />}
       </div>
       <AcoesEvento
         evento={aberto}
