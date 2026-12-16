@@ -19,6 +19,8 @@ export interface Usuario {
   ativo: boolean;
   bate_ponto?: boolean | null;
   empresa_id?: string | null;
+  /** Da empresa: oficina recém-cadastrada que ainda não respondeu o onboarding. */
+  onboarding_pendente?: boolean;
   salario_base?: number | null;
   comissao_servico_pct?: number | null;
   comissao_peca_pct?: number | null;
@@ -1215,4 +1217,17 @@ export interface AgendarPublicoResposta {
 export interface NovosAgenda {
   total: number;
   eventos: EventoAgenda[];
+}
+
+export type TipoOficina = 'MECANICA' | 'FUNILARIA' | 'ESTETICA' | 'ELETRICA' | 'VARIAS';
+
+/** Respostas do onboarding; tudo é opcional (pergunta pulada = padrão). `almoco: null` = sem almoço. */
+export interface OnboardingRespostas {
+  tipo_oficina?: TipoOficina;
+  vagas?: number;
+  dias?: 'SEG_SEX' | 'SEG_SAB' | 'TODOS';
+  horario?: { inicio: string; fim: string };
+  almoco?: { inicio: string; fim: string } | null;
+  trabalhar_feriados?: boolean;
+  link_publico?: boolean;
 }

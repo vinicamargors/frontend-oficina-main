@@ -30,6 +30,7 @@ import {
   TransacaoUpdateInput,
   UltimaOS,
   Usuario,
+  OnboardingRespostas,
   UsuarioCreateInput,
   UsuarioUpdateInput,
   AvaliacaoOS,
@@ -531,6 +532,9 @@ export const api = {
   ) => put<TipoAtendimento>(`/agenda/${empresaId}/tipos/${id}`, dados),
 
   /** Desativa o tipo (não apaga). */
+  concluirOnboarding: (empresaId: string, respostas: OnboardingRespostas) =>
+    post<{ concluido: boolean; ja_concluido?: boolean; slug_publico?: string | null }>(`/empresas/${empresaId}/onboarding`, respostas),
+
   trabalharNoFeriado: (empresaId: string, dia: string) =>
     post<{ data: string; nome: string; aberto: boolean }>(`/agenda/${empresaId}/feriados/${dia}/trabalhar`, {}),
 

@@ -231,3 +231,23 @@ input[type='number']::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
+
+/* Onboarding: a pergunta entra com um leve deslocamento; sem movimento para quem pede menos animação. */
+@keyframes onb-entra {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.onb-entra {
+  animation: onb-entra 260ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .onb-entra {
+    animation: none;
+  }
+}

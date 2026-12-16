@@ -11,6 +11,7 @@ import { Financeiro } from './pages/Financeiro';
 import { Equipe } from './pages/Equipe';
 import { Oficina } from './pages/Oficina';
 import { Agenda } from './pages/Agenda';
+import { Onboarding } from './pages/Onboarding';
 import { AssinaturasAdmin } from './pages/AssinaturasAdmin';
 import { CheckoutAssinatura } from './pages/CheckoutAssinatura';
 import { AvaliacaoPublicaOS } from './pages/AvaliacaoPublicaOS';
@@ -84,6 +85,7 @@ function AppShell() {
 
   // Dia clicado na prévia do Radar; vale só até sair da Agenda.
   const [agendaDia, setAgendaDia] = useState<string | undefined>();
+  const [onboardingFeito, setOnboardingFeito] = useState(false);
   useEffect(() => {
     if (activeTab !== 'agenda') setAgendaDia(undefined);
   }, [activeTab]);
@@ -543,6 +545,19 @@ function AppShell() {
       setActiveTab('checkout');
     });
   };
+
+  // Oficina recém-cadastrada: o dono responde o onboarding antes de ver o sistema (oficinas existentes nunca passam por aqui).
+  if (user.cargo === 'DONO' && user.onboarding_pendente && !onboardingFeito && user.empresa_id) {
+    return (
+      <Onboarding
+        empresaId={user.empresa_id}
+        aoConcluir={(destino) => {
+          setOnboardingFeito(true);
+          handleNavigateTab(destino ?? 'patio');
+        }}
+      />
+    );
+  }
 
   if (activeTab === 'checkout' && (canSeePlano || isMaster) && effectiveEmpresaId) {
     return (
