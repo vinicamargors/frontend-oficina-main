@@ -300,7 +300,7 @@ export function AgendamentoPublico({ slug }: { slug: string }) {
                             type="button"
                             disabled={!livre}
                             aria-pressed={dia === iso}
-                            aria-label={`${rotuloLongo(iso)}${status === 'LOTADO' ? ', lotado' : livre ? '' : ', indisponível'}`}
+                            aria-label={`${rotuloLongo(iso)}${status === 'LOTADO' ? ', lotado' : status === 'FERIADO' ? ', feriado' : livre ? '' : ', indisponível'}`}
                             onClick={() => escolherDia(iso)}
                             className={`min-h-11 rounded-lg text-sm tabular-nums ${
                               dia === iso ? 'bg-brand font-semibold text-on-brand' : livre ? 'bg-muted font-medium text-ink hover:bg-line' : 'cursor-not-allowed text-ink-subtle/60'

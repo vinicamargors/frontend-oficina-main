@@ -764,7 +764,7 @@ const evento = (n: number, e: Partial<EventoAgenda> & Pick<EventoAgenda, 'tipo' 
 });
 
 export function calendarioAgenda(cenario: Cenario): CalendarioResposta {
-  if (cenario === 'vazio') return { eventos: [], sem_agendamento: [], folgas: [], feriados: [] };
+  if (cenario === 'vazio') return { eventos: [], sem_agendamento: [], folgas: [], feriados: [], sem_cidade: false };
   return {
     eventos: [
       // reserva de vaga de segunda 08:00 a quarta 18:00: barra contínua em três dias
@@ -785,5 +785,6 @@ export function calendarioAgenda(cenario: Cenario): CalendarioResposta {
     sem_agendamento: [{ id: uuid(9, 2), numero: 1234, placa: 'BRA2E19', modelo: 'VW Gol 1.0', cliente_nome: 'Marcos Teste', status: 'ORCAMENTO', data_abertura: '2026-12-16T09:30:00-03:00' }],
     folgas: [],
     feriados: [],
+    sem_cidade: false,
   };
 }

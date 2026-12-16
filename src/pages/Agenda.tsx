@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertOctagon, RefreshCw } from 'lucide-react';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { Button, PageHeader, Panel, Skeleton } from '../components/ui';
 import { dataLocalISO } from '../lib/data';
-import type { AgendaConfig, CalendarioResposta, ChegouAgendaResposta, EventoAgenda, TipoAtendimento, VisaoAgenda } from '../types';
+import type { AgendaConfig, CalendarioResposta, ChegouAgendaResposta, EventoAgenda, FeriadoAgenda, TipoAtendimento, VisaoAgenda } from '../types';
 import { AcoesEvento } from './agenda/AcoesEvento';
 import { ModalAgendar } from './agenda/ModalAgendar';
 import { ModalBloquear } from './agenda/ModalBloquear';
@@ -17,6 +18,8 @@ import { VisaoSemana } from './agenda/VisaoSemana';
 
 /** Agenda: barra, visões Dia/Semana/Mês, a busca do período e as ações (agendar, bloquear, chegou, remarcar, reservas). */
 export function Agenda({ empresaId, oficinaNome, diaInicial, onNavigateTab }: { empresaId: string; oficinaNome?: string; diaInicial?: string; onNavigateTab?: (tab: string, status?: undefined, osId?: string) => void }) {
+  const { user } = useAuth();
+  const podeConfigurar = user?.cargo === 'DONO' || user?.cargo === 'master';
   const [calendario, setCalendario] = useState<CalendarioResposta | null>(null);
   const [config, setConfig] = useState<AgendaConfig | null>(null);
   const [tipos, setTipos] = useState<TipoAtendimento[]>([]);
@@ -31,6 +34,7 @@ export function Agenda({ empresaId, oficinaNome, diaInicial, onNavigateTab }: { 
   const [domEscolhido, setDomEscolhido] = useState<boolean | null>(null);
   const configCarregada = useRef(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [erroFeriado, setErroFeriado] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   // Cada carga (inicial, Atualizar, Tentar novamente) pega um número; trocar de oficina invalida todas as em voo.
   const geracao = useRef(0);
@@ -138,6 +142,17 @@ export function Agenda({ empresaId, oficinaNome, diaInicial, onNavigateTab }: { 
     setReferencia(dataLocalISO(novo));
   };
   const eventosVisiveis = semChegadaDuplicada(calendario.eventos);
+  const feriados: Record<string, FeriadoAgenda> = Object.fromEntries((calendario.feriados ?? []).map((f) => [f.data, f]));
+  const mudarFeriado = async (dia: string, trabalhar: boolean) => {
+    try {
+      if (trabalhar) await api.trabalharNoFeriado(empresaId, dia);
+      else await api.fecharFeriado(empresaId, dia);
+      setErroFeriado(null);
+      await carregar();
+    } catch (e) {
+      setErroFeriado(e instanceof Error ? e.message : 'Não foi possível mudar o feriado.');
+    }
+  };
   const novoNoHorario = (dia: string, hora: string, fim?: string) => setAgendando({ evento: null, inicial: { dia, hora, fim } });
   const abrirDia = (dia: string) => {
     setReferencia(dia);
@@ -160,10 +175,25 @@ export function Agenda({ empresaId, oficinaNome, diaInicial, onNavigateTab }: { 
         onAgendar={() => setAgendando({ evento: null, inicial: { dia: visao === 'dia' ? referencia : hoje, hora: '08:00' } })}
         onBloquear={() => setBloqueando(true)}
       />
+      {calendario.sem_cidade && (
+        <p role="note" data-testid="aviso-sem-cidade" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-muted px-4 py-3 text-sm text-ink-muted">
+          <span>Informe a cidade da oficina para a agenda marcar também os feriados municipais.</span>
+          {podeConfigurar && onNavigateTab && (
+            <Button variante="fantasma" tamanho="sm" onClick={() => onNavigateTab('oficina')}>
+              Abrir Dados da oficina
+            </Button>
+          )}
+        </p>
+      )}
+      {erroFeriado && (
+        <p role="alert" className="mb-4 rounded-xl bg-danger/15 px-4 py-3 text-sm font-medium text-danger">
+          {erroFeriado}
+        </p>
+      )}
       <div role="tabpanel" id="painel-agenda" aria-labelledby={`aba-${visao}`} aria-busy={carregando} className={carregando ? 'opacity-70 transition-opacity motion-reduce:transition-none' : ''}>
-        {visao === 'semana' && <VisaoSemana dias={dias} eventos={eventosVisiveis} config={config} hoje={hoje} onAbrir={setAberto} onVazio={novoNoHorario} />}
-        {visao === 'dia' && <VisaoDia dia={referencia} eventos={eventosVisiveis} semAgendamento={calendario.sem_agendamento} config={config} hoje={hoje} onAbrir={setAberto} onVazio={novoNoHorario} />}
-        {visao === 'mes' && <VisaoMes dias={dias} referencia={referencia} eventos={eventosVisiveis} config={config} hoje={hoje} aoAbrirDia={abrirDia} />}
+        {visao === 'semana' && <VisaoSemana dias={dias} eventos={eventosVisiveis} config={config} hoje={hoje} feriados={feriados} onAbrir={setAberto} onVazio={novoNoHorario} />}
+        {visao === 'dia' && <VisaoDia dia={referencia} eventos={eventosVisiveis} semAgendamento={calendario.sem_agendamento} config={config} hoje={hoje} feriado={feriados[referencia]} podeAbrirFeriado={podeConfigurar} aoMudarFeriado={mudarFeriado} onAbrir={setAberto} onVazio={novoNoHorario} />}
+        {visao === 'mes' && <VisaoMes dias={dias} referencia={referencia} eventos={eventosVisiveis} config={config} hoje={hoje} feriados={feriados} aoAbrirDia={abrirDia} />}
       </div>
       <AcoesEvento
         evento={aberto}

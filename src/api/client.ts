@@ -531,6 +531,12 @@ export const api = {
   ) => put<TipoAtendimento>(`/agenda/${empresaId}/tipos/${id}`, dados),
 
   /** Desativa o tipo (não apaga). */
+  trabalharNoFeriado: (empresaId: string, dia: string) =>
+    post<{ data: string; nome: string; aberto: boolean }>(`/agenda/${empresaId}/feriados/${dia}/trabalhar`, {}),
+
+  fecharFeriado: (empresaId: string, dia: string) =>
+    request<{ data: string; aberto: boolean }>(`/agenda/${empresaId}/feriados/${dia}/trabalhar`, { method: 'DELETE' }),
+
   desativarTipoAgenda: (empresaId: string, id: string) =>
     request<TipoAtendimento>(`/agenda/${empresaId}/tipos/${id}`, { method: 'DELETE' }),
 

@@ -38,6 +38,7 @@ export function SecaoAgenda({ empresaId, nomeOficina = '' }: { empresaId: string
   const [grade, setGrade] = useState<Record<string, DiaGradeAgenda>>({});
   const [sab, setSab] = useState(false);
   const [dom, setDom] = useState(false);
+  const [trabFeriados, setTrabFeriados] = useState(false);
   const [linkAtivo, setLinkAtivo] = useState(false);
   const [slug, setSlug] = useState('');
   const [mensagem, setMensagem] = useState('');
@@ -54,6 +55,7 @@ export function SecaoAgenda({ empresaId, nomeOficina = '' }: { empresaId: string
     setGrade(c.grade_semanal);
     setSab(c.exibir_sabado);
     setDom(c.exibir_domingo);
+    setTrabFeriados(c.trabalhar_feriados);
     setLinkAtivo(c.link_publico_ativo);
     setSlug(c.slug_publico ?? '');
     setMensagem(c.mensagem_confirmacao ?? '');
@@ -109,6 +111,7 @@ export function SecaoAgenda({ empresaId, nomeOficina = '' }: { empresaId: string
         grade_semanal: grade,
         exibir_sabado: sab,
         exibir_domingo: dom,
+        trabalhar_feriados: trabFeriados,
         link_publico_ativo: linkAtivo,
         slug_publico: slug || null,
         mensagem_confirmacao: mensagem.trim() || null,
@@ -214,6 +217,10 @@ export function SecaoAgenda({ empresaId, nomeOficina = '' }: { empresaId: string
           <label className="flex min-h-11 items-center gap-2 text-sm text-ink md:min-h-10">
             <input type="checkbox" className="h-4 w-4 accent-brand" checked={dom} onChange={(e) => (setSalvo(false), setDom(e.target.checked))} />
             Mostrar domingo na semana (+Dom)
+          </label>
+          <label className="flex min-h-11 items-center gap-2 text-sm text-ink md:min-h-10">
+            <input type="checkbox" className="h-4 w-4 accent-brand" checked={trabFeriados} onChange={(e) => (setSalvo(false), setTrabFeriados(e.target.checked))} />
+            Trabalhar em feriados (a agenda e o link não fecham nesses dias)
           </label>
         </div>
       </Panel>

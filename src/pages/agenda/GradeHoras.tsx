@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as PEvent, type ReactNode } from 'react';
 import { Ban } from 'lucide-react';
-import type { AgendaConfig, EventoAgenda } from '../../types';
+import type { AgendaConfig, EventoAgenda, FeriadoAgenda } from '../../types';
 import { ocupacaoMaxDoDia } from './datas';
 import { CartaoEvento } from './CartaoEvento';
 import { SLOT_MIN, SLOT_REM, eFundo, eTrilho, empacotarFaixas, encerrado, eventosDoDia, expedienteDoDia, faixaDeHoras, hhmm, minutosAgoraBR, rotuloCurto, rotuloLongo } from './grade';
@@ -17,7 +17,7 @@ const HACHURA: CSSProperties = {
 };
 
 /** "Seg 15 · 3/4": dia, ocupação máxima de vagas (âmbar ao lotar, vermelho acima) e marca de bloqueio. */
-export function RotuloDia({ dia, eventos, config, hoje }: { dia: string; eventos: EventoAgenda[]; config: AgendaConfig | null; hoje: string }) {
+export function RotuloDia({ dia, eventos, config, hoje, feriado }: { dia: string; eventos: EventoAgenda[]; config: AgendaConfig | null; hoje: string; feriado?: FeriadoAgenda }) {
   const ocup = ocupacaoMaxDoDia(eventos, dia);
   const vagas = config?.vagas ?? null;
   const cor = vagas == null ? 'text-ink-muted' : ocup > vagas ? 'text-danger' : ocup === vagas ? 'text-warning' : 'text-ink-muted';
@@ -33,6 +33,11 @@ export function RotuloDia({ dia, eventos, config, hoje }: { dia: string; eventos
         {vagas != null && `/${vagas}`}
       </span>
       {bloqueado && <Ban size={14} className="text-ink-muted" role="img" aria-label="Tem bloqueio" />}
+      {feriado && (
+        <span title={feriado.nome} className="rounded-full bg-brand/15 px-1.5 py-0.5 text-xs font-medium text-brand-ink">
+          Feriado<span className="sr-only">: {feriado.nome}</span>
+        </span>
+      )}
     </span>
   );
 }
@@ -58,10 +63,12 @@ export function GradeHoras({
   config,
   hoje,
   agoraMin = null,
+  feriados = {},
   onAbrir,
   onVazio,
 }: {
   dias: string[];
+  feriados?: Record<string, FeriadoAgenda>;
   eventos: EventoAgenda[];
   config: AgendaConfig | null;
   hoje: string;
@@ -125,7 +132,7 @@ export function GradeHoras({
         <div />
         {dias.map((d) => (
           <div key={d} className="min-w-0 truncate border-l border-line px-2 py-2.5">
-            <RotuloDia dia={d} eventos={eventos} config={config} hoje={hoje} />
+            <RotuloDia dia={d} eventos={eventos} config={config} hoje={hoje} feriado={feriados[d]} />
           </div>
         ))}
       </div>
