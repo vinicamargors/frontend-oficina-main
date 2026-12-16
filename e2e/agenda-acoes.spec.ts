@@ -263,12 +263,12 @@ test.describe('agenda: agendar, chegou e bloqueio', () => {
   });
 });
 
-test.describe('agenda: configurações na Oficina', () => {
+test.describe('agenda: configurações dentro da Agenda', () => {
   test('dono muda vagas para 4 e a ocupação passa a x/4', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
-    const { escritas } = await abrir(page, tema, { tela: 'oficina', vagas: 2 });
+    const { escritas } = await abrir(page, tema, { vagas: 2 });
 
-    await page.getByRole('tab', { name: 'Agenda' }).click();
+    await page.getByRole('button', { name: 'Configurar agenda' }).click();
     await expect(page.getByLabel('Vagas')).toHaveValue('2');
     await page.getByLabel('Vagas').fill('4');
     await page.getByRole('button', { name: 'Adicionar tipo' }).click();
@@ -283,15 +283,17 @@ test.describe('agenda: configurações na Oficina', () => {
     expect(escritas.filter((e) => e.caminho.startsWith('/tipos')).map((e) => [e.metodo, e.corpo])).toEqual([['POST', { nome: 'Troca de óleo', duracao_min: 30, ordem: 1 }]]);
     expect(Object.keys(put.corpo.grade_semanal as object).sort()).toEqual(['0', '1', '2', '3', '4', '5', '6']);
 
-    await abrirTela(page, 'agenda');
+    await page.getByRole('button', { name: 'Voltar à agenda' }).click();
     await expect(page.getByText('Qui 17 · 3/4')).toBeVisible();
   });
 
-  test('mecânico não vê a aba Agenda em Oficina', async ({ page }, info) => {
+  test('mecânico não vê o botão de configurar nem a aba Agenda na Oficina', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
-    await abrir(page, tema, { tela: 'oficina', cargo: 'MECANICO' });
+    await abrir(page, tema, { cargo: 'MECANICO' });
+    await expect(page.getByRole('button', { name: 'Configurar agenda' })).toHaveCount(0);
+    await abrirTela(page, 'oficina');
 
-    // sem acesso à Oficina o app devolve ao pátio; a aba Agenda da Oficina nunca aparece
+    // sem acesso à Oficina o app devolve ao pátio; a aba Agenda da Oficina não existe mais
     await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveCount(0);
     await expect(page.getByRole('heading', { level: 1, name: 'Dados da oficina' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Dados da oficina' })).toHaveCount(0);
@@ -370,9 +372,9 @@ test.describe('agenda: link público (lado da oficina)', () => {
 
   test('dono liga o link, o endereço sai do nome da oficina e a configuração vai para a API', async ({ page }, info) => {
     const { tema } = contextoDoProjeto(info);
-    const { escritas } = await abrir(page, tema, { tela: 'oficina' });
+    const { escritas } = await abrir(page, tema);
 
-    await page.getByRole('tab', { name: 'Agenda' }).click();
+    await page.getByRole('button', { name: 'Configurar agenda' }).click();
     await page.getByLabel('Ligar o link de agendamento').check();
     const endereco = page.getByLabel('Endereço do link');
     await expect(endereco).toHaveValue(/^[a-z0-9-]{3,60}$/);

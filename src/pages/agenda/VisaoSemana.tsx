@@ -30,7 +30,7 @@ function ListaDeDias({ dias, eventos, config, hoje, feriados = {}, onAbrir }: Pr
       {dias.map((d) => {
         const doDia = eventosDoDia(eventos, d);
         const aberto = !fechados.has(d);
-        const fechadoNoDia = expedienteDoDia(d, config)?.aberto === false;
+        const fechadoNoDia = expedienteDoDia(d, config, feriados[d])?.aberto === false;
         return (
           <section key={d} data-testid={`dia-${d}`} className="rounded-2xl bg-surface">
             <h3>
@@ -47,7 +47,7 @@ function ListaDeDias({ dias, eventos, config, hoje, feriados = {}, onAbrir }: Pr
             </h3>
             {aberto && (
               <div id={`lista-${d}`} className="space-y-1.5 px-3 pb-3">
-                {doDia.length === 0 && <p className="px-1 text-sm text-ink-subtle">{feriados[d] && !feriados[d].aberto ? `Fechado: ${feriados[d].nome}` : fechadoNoDia ? 'Fechado' : 'Sem eventos'}</p>}
+                {doDia.length === 0 && <p className="px-1 text-sm text-ink-subtle">{fechadoNoDia ? (feriados[d] ? `Fechado: ${feriados[d].nome}` : 'Fechado') : 'Sem eventos'}</p>}
                 {doDia.map(({ evento, seg }) => (
                   <CartaoEvento key={evento.id} evento={evento} onAbrir={onAbrir} densidade="lista" continuaAntes={seg.continuaAntes} continuaDepois={seg.continuaDepois} className="py-1.5" />
                 ))}

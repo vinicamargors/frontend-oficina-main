@@ -67,7 +67,7 @@ export function VisaoDia({
           )}
         </div>
       )}
-      <GradeHoras dias={[dia]} eventos={eventos} config={config} hoje={hoje} agoraMin={dia === hoje ? agoraMin : null} onAbrir={onAbrir} onVazio={onVazio} />
+      <GradeHoras dias={[dia]} eventos={eventos} config={config} hoje={hoje} feriados={feriado ? { [dia]: feriado } : undefined} agoraMin={dia === hoje ? agoraMin : null} onAbrir={onAbrir} onVazio={onVazio} />
       {chegaram.length > 0 && (
         <section aria-labelledby="sem-agendamento" className="h-fit rounded-2xl bg-surface p-5">
           <h3 id="sem-agendamento" className="text-base font-semibold text-ink">

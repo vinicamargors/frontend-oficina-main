@@ -32,6 +32,8 @@ async function abrir(page: Page, tema: 'claro' | 'escuro', opcoes: { cargo?: 'DO
   return escritas;
 }
 
+const dia_ = (page: Page) => page.getByTestId('dia-2026-12-18');
+
 test.describe('agenda: feriados', () => {
   test('cabeçalho do dia mostra o feriado e o botão trabalhar neste feriado', async ({ page }, info) => {
     const { tema, largura } = contextoDoProjeto(info);
@@ -40,7 +42,9 @@ test.describe('agenda: feriados', () => {
     // semana: o cabeçalho de sexta leva a marca com o nome (celular: lista de dias)
     const sexta = largura >= 641 ? page.getByText(/^Sex 18/) : page.getByRole('button', { name: /Sex 18/ });
     await expect(sexta).toBeVisible();
-    await expect(page.getByTitle('Feriado de teste').first()).toBeVisible();
+    // o nome fica visível no cabeçalho do dia (celular: no cabeçalho da seção) e o dia sai fechado
+    await expect(page.getByText('Feriado de teste').first()).toBeVisible();
+    if (largura >= 641) await expect(dia_(page).getByText('Fechado: Feriado de teste')).toBeVisible();
 
     await page.getByRole('tab', { name: 'Dia' }).click();
     // vai até sexta 18 (hoje é quarta 16)

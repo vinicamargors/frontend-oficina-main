@@ -84,10 +84,12 @@ export function faixaDeHoras(dias: string[], config: AgendaConfig | null, evento
 }
 
 /** Faixas fechadas do dia em minutos: expediente (fora dele) e almoço. `null` = sem configuração. */
-export function expedienteDoDia(dia: string, config: AgendaConfig | null): { aberto: boolean; inicio: number; fim: number; almoco: [number, number] | null } | null {
+export function expedienteDoDia(dia: string, config: AgendaConfig | null, feriado?: { aberto: boolean }): { aberto: boolean; inicio: number; fim: number; almoco: [number, number] | null } | null {
   const g = config?.grade_semanal[String(diaDaSemana(dia))];
   if (!g) return null;
-  if (!g.ativo || !g.inicio || !g.fim) return { aberto: false, inicio: 0, fim: 0, almoco: null };
+  // feriado sem "trabalhar neste feriado" fecha o dia inteiro (igual ao backend)
+  const fechaFeriado = !!feriado && !feriado.aberto && !config?.trabalhar_feriados;
+  if (fechaFeriado || !g.ativo || !g.inicio || !g.fim) return { aberto: false, inicio: 0, fim: 0, almoco: null };
   return { aberto: true, inicio: paraMin(g.inicio), fim: paraMin(g.fim), almoco: g.almoco_inicio && g.almoco_fim ? [paraMin(g.almoco_inicio), paraMin(g.almoco_fim)] : null };
 }
 
