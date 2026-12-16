@@ -744,6 +744,8 @@ export const api = {
       longitude_gps: cfg.longitude_gps ?? null,
       raio_gps_metros: cfg.raio_gps_metros || 100,
       margem_padrao_pct: cfg.margem_padrao_pct ?? null,
+      taxa_debito_pct: cfg.taxa_debito_pct ?? null,
+      taxas_credito_pct: cfg.taxas_credito_pct || {},
     };
   },
 
@@ -774,6 +776,8 @@ export const api = {
       longitude_gps: dados.longitude_gps ?? null,
       raio_gps_metros: dados.raio_gps_metros ?? 100,
       ...(dados.margem_padrao_pct !== undefined ? { margem_padrao_pct: dados.margem_padrao_pct } : {}),
+      ...(dados.taxa_debito_pct !== undefined ? { taxa_debito_pct: dados.taxa_debito_pct } : {}),
+      ...(dados.taxas_credito_pct !== undefined ? { taxas_credito_pct: dados.taxas_credito_pct } : {}),
     });
   },
 

@@ -28,10 +28,12 @@ export function ConfirmarPagamento({
   nomeOficina?: string;
   cidadeOficina?: string;
   osId?: string;
-  aoConfirmar: (forma: string) => void;
+  aoConfirmar: (forma: string, parcelas?: number) => void;
   aoCancelar: () => void;
 }) {
   const [forma, setForma] = useState<string | null>(null);
+  const [parcelas, setParcelas] = useState(1);
+  const credito = forma === 'Cartão de Crédito';
   const [pixCopiado, setPixCopiado] = useState<'chave' | 'codigo' | null>(null);
   const formasPagamento = useFormasPagamento();
   const nomeGrupo = useId();
@@ -52,6 +54,7 @@ export function ConfirmarPagamento({
   useEffect(() => {
     if (!aberto) {
       setForma(null);
+      setParcelas(1);
       setPixCopiado(null);
     }
   }, [aberto]);
@@ -75,7 +78,7 @@ export function ConfirmarPagamento({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (forma) aoConfirmar(forma);
+          if (forma) aoConfirmar(forma, credito ? parcelas : undefined);
         }}
         className="space-y-5"
       >
@@ -108,6 +111,23 @@ export function ConfirmarPagamento({
             );
           })}
         </fieldset>
+
+        {credito && (
+          <label className="flex items-center gap-3 text-sm font-medium text-ink">
+            Parcelas
+            <select
+              value={parcelas}
+              onChange={(e) => setParcelas(Number(e.target.value))}
+              className="h-11 rounded-lg border border-line-strong bg-sunken px-3 text-sm tabular-nums text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={n}>
+                  {n === 1 ? 'À vista (1x)' : `${n}x de ${formatBRL(total / n)}`}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         {forma === 'PIX' && pixConfigurado && (
           <div className="flex flex-wrap items-center gap-4 rounded-xl bg-muted p-4">

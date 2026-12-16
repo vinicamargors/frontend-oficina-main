@@ -148,6 +148,9 @@ export function Oficina({
   const [pagaHoraExtra, setPagaHoraExtra] = useState<boolean>(true);
   const [valorHoraExtra, setValorHoraExtra] = useState<number>(25);
   const [margemPadrao, setMargemPadrao] = useState<string>('');
+  const [taxaDebito, setTaxaDebito] = useState<string>('');
+  // Índice 0 = 1x … índice 11 = 12x; texto vazio = sem taxa configurada para aquela parcela
+  const [taxasCredito, setTaxasCredito] = useState<string[]>(() => Array(12).fill(''));
 
   // Alterações não salvas: compara o formulário com o que veio do servidor (ou foi salvo por último).
   // As coordenadas ficam de fora porque o app as resolve sozinho ao carregar.
@@ -175,6 +178,8 @@ export function Oficina({
     pagaHoraExtra,
     valorHoraExtra,
     margemPadrao,
+    taxaDebito,
+    taxasCredito.join('|'),
   ]);
   const sujo = jaCarregou && baseline !== null && atual !== baseline;
 
@@ -273,6 +278,11 @@ export function Oficina({
       setMargemPadrao(
         cfg.margem_padrao_pct != null ? String(cfg.margem_padrao_pct) : ''
       );
+      setTaxaDebito(cfg.taxa_debito_pct != null ? String(cfg.taxa_debito_pct) : '');
+      setTaxasCredito(Array.from({ length: 12 }, (_, i) => {
+        const v = cfg.taxas_credito_pct?.[String(i + 1)];
+        return v != null ? String(v) : '';
+      }));
       setEmpresaDosDados(empresaId);
       setPedirBaseline(true);
     } catch (e) {
@@ -429,6 +439,13 @@ export function Oficina({
         raio_gps_metros: raioGps,
         margem_padrao_pct:
           margemPadrao.trim() !== '' ? Number(margemPadrao.replace(',', '.')) : null,
+        taxa_debito_pct: taxaDebito.trim() !== '' ? Number(taxaDebito.replace(',', '.')) : null,
+        taxas_credito_pct: Object.fromEntries(
+          taxasCredito
+            .map((v, i) => [String(i + 1), v.trim()] as const)
+            .filter(([, v]) => v !== '')
+            .map(([k, v]) => [k, Number(v.replace(',', '.'))])
+        ),
       });
 
       // Salva parâmetros de folha e comissões
@@ -667,6 +684,43 @@ export function Oficina({
                 placeholder="Ex.: 50"
               />
             </Field>
+          </div>
+          <div className="sm:col-span-2 space-y-3">
+            <Field
+              rotulo="Taxa do cartão de débito (%)"
+              dica="Cobrada pela maquininha. Ao marcar a OS como paga no débito, o valor da taxa sai do lucro."
+            >
+              <input
+                type="number"
+                step="any"
+                min={0}
+                max={100}
+                value={taxaDebito}
+                onChange={(e) => setTaxaDebito(e.target.value)}
+                placeholder="Ex.: 1,49"
+              />
+            </Field>
+            <fieldset>
+              <legend className="mb-1 text-sm font-medium text-ink">Taxas do cartão de crédito por parcelas (%)</legend>
+              <p className="mb-2 text-xs text-ink-muted">Deixe em branco a parcela que a maquininha não cobra ou que você não aceita.</p>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                {taxasCredito.map((v, i) => (
+                  <label key={i} className="flex items-center gap-2 text-sm text-ink">
+                    <span className="w-8 shrink-0 tabular-nums text-ink-muted">{i + 1}x</span>
+                    <input
+                      type="number"
+                      step="any"
+                      min={0}
+                      max={100}
+                      value={v}
+                      aria-label={`Taxa do crédito em ${i + 1}x (%)`}
+                      onChange={(e) => setTaxasCredito((ant) => ant.map((x, j) => (j === i ? e.target.value : x)))}
+                      className="h-10 min-h-11 md:min-h-10 w-full rounded-lg border border-line-strong bg-sunken px-2 text-sm tabular-nums text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    />
+                  </label>
+                ))}
+              </div>
+            </fieldset>
           </div>
         </Secao>
 

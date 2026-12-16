@@ -776,7 +776,8 @@ export function OrdensServico({
   const handleMudarStatus = async (
     osId: string,
     novoStatus: StatusOS,
-    formaPag?: string
+    formaPag?: string,
+    parcelas?: number
   ) => {
     // PAGO só com forma de pagamento escolhida (sem padrão silencioso)
     if (novoStatus === 'PAGO' && !formaPag) return;
@@ -797,7 +798,7 @@ export function OrdensServico({
 
       await api.atualizarOS(empresaId, osId, {
         status: novoStatus,
-        ...(novoStatus === 'PAGO' ? { forma_pagamento: formaPag } : {}),
+        ...(novoStatus === 'PAGO' ? { forma_pagamento: formaPag, ...(parcelas ? { parcelas } : {}) } : {}),
       });
 
       if (view === 'bancada' && selectedOsId === osId) {
@@ -860,10 +861,10 @@ export function OrdensServico({
       cidadeOficina={extrairCidadeDoEndereco(dossie?.empresa?.endereco) || cidadeOficina}
       osId={pagamentoPendente?.osId}
       aoCancelar={() => setPagamentoPendente(null)}
-      aoConfirmar={(forma) => {
+      aoConfirmar={(forma, parcelas) => {
         const pendente = pagamentoPendente;
         setPagamentoPendente(null);
-        if (pendente) handleMudarStatus(pendente.osId, 'PAGO', forma);
+        if (pendente) handleMudarStatus(pendente.osId, 'PAGO', forma, parcelas);
       }}
     />
   );
