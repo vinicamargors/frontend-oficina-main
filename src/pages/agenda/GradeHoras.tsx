@@ -23,6 +23,7 @@ export function RotuloDia({ dia, eventos, config, hoje, feriado }: { dia: string
   const cor = vagas == null ? 'text-ink-muted' : ocup > vagas ? 'text-danger' : ocup === vagas ? 'text-warning' : 'text-ink-muted';
   const bloqueado = eventos.some((e) => e.tipo === 'BLOQUEIO' && !encerrado(e) && eventosDoDia([e], dia).length > 0);
   return (
+    <span className="inline-flex max-w-full flex-col items-start">
     <span className="inline-flex items-center gap-1.5">
       <span className={dia === hoje ? 'font-semibold text-brand-ink' : 'font-medium text-ink'} aria-current={dia === hoje ? 'date' : undefined}>
         {rotuloCurto(dia)}
@@ -33,9 +34,11 @@ export function RotuloDia({ dia, eventos, config, hoje, feriado }: { dia: string
         {vagas != null && `/${vagas}`}
       </span>
       {bloqueado && <Ban size={14} className="text-ink-muted" role="img" aria-label="Tem bloqueio" />}
+    </span>
       {feriado && (
-        <span title={feriado.nome} className="rounded-full bg-brand/15 px-1.5 py-0.5 text-xs font-medium text-brand-ink">
-          Feriado<span className="sr-only">: {feriado.nome}</span>
+        <span title={feriado.nome} className="max-w-full truncate text-xs font-medium text-brand-ink">
+          <span className="sr-only">Feriado: </span>
+          {feriado.nome}
         </span>
       )}
     </span>
@@ -145,7 +148,7 @@ export function GradeHoras({
           ))}
         </div>
         {dias.map((d) => {
-          const exp = expedienteDoDia(d, config);
+          const exp = expedienteDoDia(d, config, feriados[d]);
           // Evento de 1 minuto (chegou antes da hora, reserva liberada na hora) vira uma linha invisível: desenha com 1 faixa (30 min).
           const itens = eventosDoDia(eventos, d).map(({ evento, seg }) => {
             const topoReal = Math.max(seg.topoMin, iniMin);
@@ -216,7 +219,7 @@ export function GradeHoras({
               )}
               {exp && !exp.aberto && (
                 <Faixa de={iniMin} ate={fimMin} iniMin={iniMin} fimMin={fimMin} className="bg-muted/60">
-                  <span className="block p-2 text-xs text-ink-subtle">Fechado</span>
+                  <span className="block p-2 text-xs text-ink-subtle">{feriados[d] ? `Fechado: ${feriados[d].nome}` : 'Fechado'}</span>
                 </Faixa>
               )}
               {exp?.aberto && (

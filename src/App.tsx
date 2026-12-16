@@ -28,7 +28,6 @@ import { FolhaPonto } from './components/FolhaPonto';
 import { LembretePontoToast, usuarioBatePonto } from './components/LembretePontoToast';
 import {
   AlertTriangle,
-  CalendarDays,
   CreditCard,
   Ellipsis,
   LayoutDashboard,
@@ -409,13 +408,6 @@ function AppShell() {
       visible: true,
     },
     {
-      id: 'agenda',
-      label: 'Agenda',
-      shortLabel: 'Agenda',
-      icon: CalendarDays,
-      visible: true,
-    },
-    {
       id: 'os',
       label: 'Ordens de serviço',
       shortLabel: 'Ordens',
@@ -590,7 +582,7 @@ function AppShell() {
             <ul className="space-y-1">
               {visibleNav.map((item) => {
                 const Icon = item.icon;
-                const active = activeTab === item.id;
+                const active = activeTab === item.id || (item.id === 'patio' && activeTab === 'agenda'); // a Agenda abre pelo Radar
                 return (
                   <li key={item.id}>
                     <button
@@ -603,7 +595,7 @@ function AppShell() {
                     >
                       <Icon size={20} strokeWidth={1.75} className={`shrink-0 ${active ? 'text-brand-ink' : ''}`} aria-hidden="true" />
                       <span className="truncate">{item.label}</span>
-                      {item.id === 'agenda' && <ContadorNovos total={novosAgenda} className="ml-auto" />}
+                      {item.id === 'patio' && <ContadorNovos total={novosAgenda} className="ml-auto" />}
                     </button>
                   </li>
                 );
@@ -854,7 +846,7 @@ function AppShell() {
             chave: item.id as string,
             rotulo: item.shortLabel,
             Icon: item.icon,
-            ativo: activeTab === item.id,
+            ativo: activeTab === item.id || (item.id === 'patio' && activeTab === 'agenda'),
             aoClicar: () => irPara(item.id),
           })),
         ].map(({ chave, rotulo, Icon, ativo, aoClicar }) => (
@@ -869,7 +861,7 @@ function AppShell() {
           >
             <span className="relative">
               <Icon size={20} strokeWidth={1.75} className={ativo ? 'text-brand-ink' : ''} aria-hidden="true" />
-              {chave === 'agenda' && <ContadorNovos total={novosAgenda} className="absolute -right-3 -top-2 !h-4 !min-w-4 !px-1 !text-[0.625rem]" />}
+              {chave === 'patio' && <ContadorNovos total={novosAgenda} className="absolute -right-3 -top-2 !h-4 !min-w-4 !px-1 !text-[0.625rem]" />}
             </span>
             <span className="truncate max-w-full leading-none">{rotulo}</span>
           </button>

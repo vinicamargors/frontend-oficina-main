@@ -34,6 +34,7 @@ export function VisaoMes({
   aoAbrirDia: (dia: string) => void;
 }) {
   const mes = referencia.slice(0, 7);
+  const fechadoPorFeriado = (d: string) => !!feriados[d] && !feriados[d].aberto && !config?.trabalhar_feriados;
   return (
     <div className="rounded-2xl bg-surface p-2 sm:p-3">
       <div className="grid grid-cols-7 pb-1 text-center text-xs font-medium text-ink-muted" aria-hidden="true">
@@ -50,7 +51,7 @@ export function VisaoMes({
           const lotado = vagas != null && ocupacaoMaxDoDia(eventos, d) >= vagas;
           const bloqueado = doDia.some((e) => e.tipo === 'BLOQUEIO' && !encerrado(e));
           const extras = doDia.length - MAX_PILULAS;
-          const rotulo = `${diaEMes(d)}, ${doDia.length} ${doDia.length === 1 ? 'evento' : 'eventos'}${lotado ? ', lotado' : ''}${bloqueado ? ', com bloqueio' : ''}${feriados[d] ? `, feriado: ${feriados[d].nome}` : ''}`;
+          const rotulo = `${diaEMes(d)}, ${doDia.length} ${doDia.length === 1 ? 'evento' : 'eventos'}${lotado ? ', lotado' : ''}${bloqueado ? ', com bloqueio' : ''}${feriados[d] ? `, feriado: ${feriados[d].nome}${fechadoPorFeriado(d) ? ', fechado' : ''}` : ''}`;
           return (
             <button
               key={d}
@@ -59,7 +60,7 @@ export function VisaoMes({
               aria-current={d === hoje ? 'date' : undefined}
               onClick={() => aoAbrirDia(d)}
               className={`flex min-h-16 min-w-0 flex-col gap-1 rounded-lg p-1 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink sm:min-h-28 sm:p-1.5 ${
-                d.startsWith(mes) ? 'bg-canvas hover:bg-muted' : 'bg-transparent text-ink-subtle hover:bg-muted'
+                !d.startsWith(mes) ? 'bg-transparent text-ink-subtle hover:bg-muted' : fechadoPorFeriado(d) ? 'bg-muted/70 hover:bg-muted' : 'bg-canvas hover:bg-muted'
               }`}
             >
               <span className="flex items-center justify-between gap-1">
@@ -79,7 +80,7 @@ export function VisaoMes({
               <span className="flex min-w-0 flex-col gap-0.5" aria-hidden="true">
                 {feriados[d] && (
                   <span title={feriados[d].nome} className="truncate rounded-md bg-brand/15 px-1 py-px text-xs font-medium text-brand-ink">
-                    <span className="hidden sm:inline">{feriados[d].nome}</span>
+                    <span className="hidden sm:inline">{feriados[d].nome}{fechadoPorFeriado(d) ? ' · fechado' : ''}</span>
                     <span className="sm:hidden">Feriado</span>
                   </span>
                 )}

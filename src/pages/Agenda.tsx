@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertOctagon, RefreshCw } from 'lucide-react';
+import { AlertOctagon, ArrowLeft, RefreshCw, Settings } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Button, PageHeader, Panel, Skeleton } from '../components/ui';
@@ -15,6 +15,7 @@ import { dataDeISO, semChegadaDuplicada, tituloDaVisao } from './agenda/grade';
 import { VisaoDia } from './agenda/VisaoDia';
 import { VisaoMes } from './agenda/VisaoMes';
 import { VisaoSemana } from './agenda/VisaoSemana';
+import { SecaoAgenda } from './oficina/SecaoAgenda';
 
 /** Agenda: barra, visões Dia/Semana/Mês, a busca do período e as ações (agendar, bloquear, chegou, remarcar, reservas). */
 export function Agenda({ empresaId, oficinaNome, diaInicial, onNavigateTab }: { empresaId: string; oficinaNome?: string; diaInicial?: string; onNavigateTab?: (tab: string, status?: undefined, osId?: string) => void }) {
@@ -36,6 +37,7 @@ export function Agenda({ empresaId, oficinaNome, diaInicial, onNavigateTab }: { 
   const [erro, setErro] = useState<string | null>(null);
   const [erroFeriado, setErroFeriado] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
+  const [configurando, setConfigurando] = useState(false);
   // Cada carga (inicial, Atualizar, Tentar novamente) pega um número; trocar de oficina invalida todas as em voo.
   const geracao = useRef(0);
   const configRef = useRef<AgendaConfig | null>(null);
@@ -93,13 +95,42 @@ export function Agenda({ empresaId, oficinaNome, diaInicial, onNavigateTab }: { 
     <PageHeader
       titulo="Agenda"
       acoes={
-        <Button variante="fantasma" aria-label="Atualizar" title="Atualizar" onClick={() => void carregar(true)}>
-          <RefreshCw size={16} className={carregando ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
-          <span className="hidden md:inline">Atualizar</span>
-        </Button>
+        <div className="flex items-center gap-1">
+          {podeConfigurar && (
+            <Button variante="fantasma" aria-label="Configurar agenda" title="Configurar agenda" onClick={() => setConfigurando(true)}>
+              <Settings size={16} aria-hidden="true" />
+              <span className="hidden md:inline">Configurar</span>
+            </Button>
+          )}
+          <Button variante="fantasma" aria-label="Atualizar" title="Atualizar" onClick={() => void carregar(true)}>
+            <RefreshCw size={16} className={carregando ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
+            <span className="hidden md:inline">Atualizar</span>
+          </Button>
+        </div>
       }
     />
   );
+
+  if (configurando) {
+    return (
+      <div>
+        {cabecalho}
+        <Button
+          variante="fantasma"
+          icone={ArrowLeft}
+          className="mb-4"
+          onClick={() => {
+            configCarregada.current = false; // a configuração mudou: a agenda lê de novo
+            setConfigurando(false);
+            void carregar(true);
+          }}
+        >
+          Voltar à agenda
+        </Button>
+        <SecaoAgenda empresaId={empresaId} nomeOficina={oficinaNome} />
+      </div>
+    );
+  }
 
   if (erro) {
     return (
