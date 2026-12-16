@@ -603,6 +603,8 @@ export interface ConfiguracoesOficina {
   taxa_debito_pct?: number | null;
   /** % da maquininha por nº de parcelas no crédito: {"1": 3.19, ..., "12": 12.9} */
   taxas_credito_pct?: Record<string, number>;
+  /** Até quantas parcelas sem juros (oficina paga a taxa); acima disso o cliente paga. */
+  parcelas_sem_juros?: number;
 }
 
 export interface FolhaColaboradorPrevia {

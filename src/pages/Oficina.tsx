@@ -151,6 +151,7 @@ export function Oficina({
   const [taxaDebito, setTaxaDebito] = useState<string>('');
   // Índice 0 = 1x … índice 11 = 12x; texto vazio = sem taxa configurada para aquela parcela
   const [taxasCredito, setTaxasCredito] = useState<string[]>(() => Array(12).fill(''));
+  const [parcelasSemJuros, setParcelasSemJuros] = useState(12);
 
   // Alterações não salvas: compara o formulário com o que veio do servidor (ou foi salvo por último).
   // As coordenadas ficam de fora porque o app as resolve sozinho ao carregar.
@@ -180,6 +181,7 @@ export function Oficina({
     margemPadrao,
     taxaDebito,
     taxasCredito.join('|'),
+    parcelasSemJuros,
   ]);
   const sujo = jaCarregou && baseline !== null && atual !== baseline;
 
@@ -279,6 +281,7 @@ export function Oficina({
         cfg.margem_padrao_pct != null ? String(cfg.margem_padrao_pct) : ''
       );
       setTaxaDebito(cfg.taxa_debito_pct != null ? String(cfg.taxa_debito_pct) : '');
+      setParcelasSemJuros(cfg.parcelas_sem_juros ?? 12);
       setTaxasCredito(Array.from({ length: 12 }, (_, i) => {
         const v = cfg.taxas_credito_pct?.[String(i + 1)];
         return v != null ? String(v) : '';
@@ -440,6 +443,7 @@ export function Oficina({
         margem_padrao_pct:
           margemPadrao.trim() !== '' ? Number(margemPadrao.replace(',', '.')) : null,
         taxa_debito_pct: taxaDebito.trim() !== '' ? Number(taxaDebito.replace(',', '.')) : null,
+        parcelas_sem_juros: parcelasSemJuros,
         taxas_credito_pct: Object.fromEntries(
           taxasCredito
             .map((v, i) => [String(i + 1), v.trim()] as const)
@@ -703,6 +707,20 @@ export function Oficina({
             <fieldset>
               <legend className="mb-1 text-sm font-medium text-ink">Taxas do cartão de crédito por parcelas (%)</legend>
               <p className="mb-2 text-xs text-ink-muted">Deixe em branco a parcela que a maquininha não cobra ou que você não aceita.</p>
+              <label className="mb-3 flex flex-wrap items-center gap-2 text-sm text-ink">
+                Parcelar sem juros até
+                <select
+                  value={parcelasSemJuros}
+                  onChange={(e) => setParcelasSemJuros(Number(e.target.value))}
+                  className="h-10 min-h-11 md:min-h-10 rounded-lg border border-line-strong bg-sunken px-2 text-sm tabular-nums text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  <option value={0}>nenhuma (sempre com juros)</option>
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                    <option key={n} value={n}>{n}x</option>
+                  ))}
+                </select>
+                <span className="text-xs text-ink-muted">Sem juros a oficina paga a taxa; acima disso o cliente paga a taxa.</span>
+              </label>
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                 {taxasCredito.map((v, i) => (
                   <label key={i} className="flex items-center gap-2 text-sm text-ink">

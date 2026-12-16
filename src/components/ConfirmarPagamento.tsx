@@ -19,6 +19,8 @@ export function ConfirmarPagamento({
   nomeOficina,
   cidadeOficina,
   osId,
+  taxasCredito = {},
+  parcelasSemJuros = 12,
   aoConfirmar,
   aoCancelar,
 }: {
@@ -28,12 +30,19 @@ export function ConfirmarPagamento({
   nomeOficina?: string;
   cidadeOficina?: string;
   osId?: string;
+  taxasCredito?: Record<string, number>;
+  parcelasSemJuros?: number;
   aoConfirmar: (forma: string, parcelas?: number) => void;
   aoCancelar: () => void;
 }) {
   const [forma, setForma] = useState<string | null>(null);
   const [parcelas, setParcelas] = useState(1);
   const credito = forma === 'Cartão de Crédito';
+  // Acima do limite sem juros o cliente paga a taxa: total / (1 - taxa), para a oficina receber o total (igual ao backend).
+  const valorCliente = (n: number) => {
+    const pct = Number(taxasCredito[String(n)] || 0);
+    return n > parcelasSemJuros && pct > 0 && pct < 100 ? Math.round((total / (1 - pct / 100)) * 100) / 100 : total;
+  };
   const [pixCopiado, setPixCopiado] = useState<'chave' | 'codigo' | null>(null);
   const formasPagamento = useFormasPagamento();
   const nomeGrupo = useId();
@@ -120,13 +129,22 @@ export function ConfirmarPagamento({
               onChange={(e) => setParcelas(Number(e.target.value))}
               className="h-11 rounded-lg border border-line-strong bg-sunken px-3 text-sm tabular-nums text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             >
-              {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
-                <option key={n} value={n}>
-                  {n === 1 ? 'À vista (1x)' : `${n}x de ${formatBRL(total / n)}`}
-                </option>
-              ))}
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => {
+                const cliente = valorCliente(n);
+                const juros = cliente > total;
+                return (
+                  <option key={n} value={n}>
+                    {`${n}x de ${formatBRL(cliente / n)}${juros ? ` (com juros, total ${formatBRL(cliente)})` : ' sem juros'}`}
+                  </option>
+                );
+              })}
             </select>
           </label>
+        )}
+        {credito && valorCliente(parcelas) > total && (
+          <p className="text-sm text-ink">
+            Cobrar do cliente <strong className="tabular-nums">{formatBRL(valorCliente(parcelas))}</strong> na maquininha. A oficina recebe {formatBRL(total)}.
+          </p>
         )}
 
         {forma === 'PIX' && pixConfigurado && (

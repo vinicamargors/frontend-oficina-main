@@ -144,6 +144,7 @@ export function OrdensServico({
   const [contagens, setContagens] = useState<Partial<Record<StatusOS | 'TODAS', number>>>({});
   // Folha obrigatória de forma de pagamento antes de marcar como PAGO
   const [pagamentoPendente, setPagamentoPendente] = useState<{ osId: string; total: number } | null>(null);
+  const [configCartao, setConfigCartao] = useState<{ taxas: Record<string, number>; semJuros: number }>({ taxas: {}, semJuros: 12 });
   // Celular: toda troca de etapa na bancada passa por "Mover para…?" (toque acidental não muda o status)
   const celular = useCelular();
   const [etapaPendente, setEtapaPendente] = useState<{ osId: string; status: StatusOS } | null>(null);
@@ -838,6 +839,15 @@ export function OrdensServico({
     />
   );
 
+  // Taxas do crédito e limite sem juros: lidos a cada pagamento (o dono pode ter mudado na configuração).
+  useEffect(() => {
+    if (!pagamentoPendente || !empresaId) return;
+    api
+      .obterConfiguracoesOficina(empresaId)
+      .then((cfg) => setConfigCartao({ taxas: cfg.taxas_credito_pct || {}, semJuros: cfg.parcelas_sem_juros ?? 12 }))
+      .catch(() => {});
+  }, [pagamentoPendente, empresaId]);
+
   useEffect(() => {
     if (!pagamentoPendente || !empresaId) return;
     if (chavePixOficina && cidadeOficina) return;
@@ -860,6 +870,8 @@ export function OrdensServico({
       nomeOficina={dossie?.empresa?.nome_fantasia || nomeOficina}
       cidadeOficina={extrairCidadeDoEndereco(dossie?.empresa?.endereco) || cidadeOficina}
       osId={pagamentoPendente?.osId}
+      taxasCredito={configCartao.taxas}
+      parcelasSemJuros={configCartao.semJuros}
       aoCancelar={() => setPagamentoPendente(null)}
       aoConfirmar={(forma, parcelas) => {
         const pendente = pagamentoPendente;
