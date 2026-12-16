@@ -1,5 +1,5 @@
 import { Ban } from 'lucide-react';
-import type { AgendaConfig, EventoAgenda } from '../../types';
+import type { AgendaConfig, EventoAgenda, FeriadoAgenda } from '../../types';
 import { classesDoEvento, nomeDoEvento } from './CartaoEvento';
 import { ocupacaoMaxDoDia } from './datas';
 import { dataDeISO, diaEMes, encerrado, eventosDoDia, horaBR } from './grade';
@@ -21,8 +21,10 @@ export function VisaoMes({
   eventos,
   config,
   hoje,
+  feriados = {},
   aoAbrirDia,
 }: {
+  feriados?: Record<string, FeriadoAgenda>;
   dias: string[];
   /** Qualquer dia do mês mostrado (`AAAA-MM-DD`); os outros meses da grade ficam esmaecidos. */
   referencia: string;
@@ -48,7 +50,7 @@ export function VisaoMes({
           const lotado = vagas != null && ocupacaoMaxDoDia(eventos, d) >= vagas;
           const bloqueado = doDia.some((e) => e.tipo === 'BLOQUEIO' && !encerrado(e));
           const extras = doDia.length - MAX_PILULAS;
-          const rotulo = `${diaEMes(d)}, ${doDia.length} ${doDia.length === 1 ? 'evento' : 'eventos'}${lotado ? ', lotado' : ''}${bloqueado ? ', com bloqueio' : ''}`;
+          const rotulo = `${diaEMes(d)}, ${doDia.length} ${doDia.length === 1 ? 'evento' : 'eventos'}${lotado ? ', lotado' : ''}${bloqueado ? ', com bloqueio' : ''}${feriados[d] ? `, feriado: ${feriados[d].nome}` : ''}`;
           return (
             <button
               key={d}
@@ -75,6 +77,12 @@ export function VisaoMes({
                 </span>
               </span>
               <span className="flex min-w-0 flex-col gap-0.5" aria-hidden="true">
+                {feriados[d] && (
+                  <span title={feriados[d].nome} className="truncate rounded-md bg-brand/15 px-1 py-px text-xs font-medium text-brand-ink">
+                    <span className="hidden sm:inline">{feriados[d].nome}</span>
+                    <span className="sm:hidden">Feriado</span>
+                  </span>
+                )}
                 {itens.slice(0, MAX_PILULAS).map(({ evento: e, seg }) => (
                   <span key={e.id} className="min-w-0">
                     <span className={`block h-1.5 rounded-full sm:hidden ${corSolida(e)}`} />

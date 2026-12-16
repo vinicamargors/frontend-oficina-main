@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { CalendarDays } from 'lucide-react';
 import { formatarPlaca } from '../../components/ui';
-import type { AgendaConfig, AgendaOSSemAgendamento, EventoAgenda } from '../../types';
+import { Button } from '../../components/ui';
+import type { AgendaConfig, AgendaOSSemAgendamento, EventoAgenda, FeriadoAgenda } from '../../types';
 import { GradeHoras } from './GradeHoras';
 import { diaBR, minutosAgoraBR } from './grade';
 
@@ -10,9 +12,17 @@ export function VisaoDia({
   semAgendamento,
   config,
   hoje,
+  feriado,
+  podeAbrirFeriado = false,
+  aoMudarFeriado,
   onAbrir,
   onVazio,
 }: {
+  /** Feriado deste dia, se for. */
+  feriado?: FeriadoAgenda;
+  /** DONO/master podem escolher trabalhar no feriado; a oficina já configurada para trabalhar em todos não precisa. */
+  podeAbrirFeriado?: boolean;
+  aoMudarFeriado?: (dia: string, trabalhar: boolean) => Promise<void>;
   dia: string;
   eventos: EventoAgenda[];
   semAgendamento: AgendaOSSemAgendamento[];
@@ -30,8 +40,33 @@ export function VisaoDia({
   }, [dia, hoje]);
 
   const chegaram = semAgendamento.filter((o) => diaBR(o.data_abertura) === dia);
+  const [mudando, setMudando] = useState(false);
+  const trabalhar = async (valor: boolean) => {
+    setMudando(true);
+    try {
+      await aoMudarFeriado?.(dia, valor);
+    } finally {
+      setMudando(false);
+    }
+  };
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      {feriado && (
+        <div role="status" data-testid="aviso-feriado" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand/15 px-4 py-3 text-sm text-ink lg:col-span-2">
+          <p className="flex items-center gap-2 font-medium">
+            <CalendarDays size={16} aria-hidden="true" />
+            Feriado: {feriado.nome}.{' '}
+            <span className="font-normal text-ink-muted">
+              {config?.trabalhar_feriados ? 'A oficina está configurada para trabalhar em feriados.' : feriado.aberto ? 'A oficina vai trabalhar neste dia.' : 'A oficina está fechada neste dia.'}
+            </span>
+          </p>
+          {podeAbrirFeriado && !config?.trabalhar_feriados && (
+            <Button variante="secundario" tamanho="sm" disabled={mudando} onClick={() => void trabalhar(!feriado.aberto)}>
+              {feriado.aberto ? 'Fechar de novo' : 'Trabalhar neste feriado'}
+            </Button>
+          )}
+        </div>
+      )}
       <GradeHoras dias={[dia]} eventos={eventos} config={config} hoje={hoje} agoraMin={dia === hoje ? agoraMin : null} onAbrir={onAbrir} onVazio={onVazio} />
       {chegaram.length > 0 && (
         <section aria-labelledby="sem-agendamento" className="h-fit rounded-2xl bg-surface p-5">

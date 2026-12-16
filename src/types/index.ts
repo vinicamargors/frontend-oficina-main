@@ -1119,12 +1119,20 @@ export interface AgendaOSSemAgendamento {
   data_abertura: string;
 }
 
+export interface FeriadoAgenda {
+  data: string;
+  nome: string;
+  aberto: boolean;
+}
+
 export interface CalendarioResposta {
   eventos: EventoAgenda[];
   sem_agendamento: AgendaOSSemAgendamento[];
   folgas: AgendaFolga[];
-  /** Sempre [] na Fase 1 (formato definido na fase dos feriados). */
-  feriados: unknown[];
+  /** Feriados do período para a cidade da oficina; `aberto` = a oficina escolheu trabalhar nesse dia. */
+  feriados: FeriadoAgenda[];
+  /** A oficina ainda não informou a cidade: só entram feriados nacionais e estaduais. */
+  sem_cidade: boolean;
 }
 
 /** `detail` do 409 de criar/atualizar evento: reenviar com `forcar: true` para confirmar. */
