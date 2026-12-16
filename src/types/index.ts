@@ -274,6 +274,7 @@ export interface OSUpdateInput {
   km_atual?: number | null;
   status?: StatusOS;
   forma_pagamento?: string | null;
+  parcelas?: number | null;
 }
 
 export interface OSItem {
@@ -599,6 +600,11 @@ export interface ConfiguracoesOficina {
   longitude_gps?: number | null;
   raio_gps_metros?: number | null;
   margem_padrao_pct?: number | null;
+  taxa_debito_pct?: number | null;
+  /** % da maquininha por nº de parcelas no crédito: {"1": 3.19, ..., "12": 12.9} */
+  taxas_credito_pct?: Record<string, number>;
+  /** Até quantas parcelas sem juros (oficina paga a taxa); acima disso o cliente paga. */
+  parcelas_sem_juros?: number;
 }
 
 export interface FolhaColaboradorPrevia {
