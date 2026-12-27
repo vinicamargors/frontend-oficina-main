@@ -49,11 +49,27 @@ label {
   touch-action: manipulation;
 }
 
-/* Mobile inputs >= 16px to prevent iOS auto-zoom */
+/* Toque duplo não dá zoom em lugar nenhum da página (o zoom com dois dedos continua funcionando) */
+html {
+  touch-action: manipulation;
+}
+
 input,
 select,
 textarea {
   font-size: 1rem;
+}
+
+/*
+ * No celular, focar um campo com letra menor que 16px faz o navegador dar zoom e não voltar. O `!important` é necessário:
+ * sem ele o `text-sm` dos campos vence. `text-lg` já passa de 16px e fica como está.
+ */
+@media (max-width: 767px), (pointer: coarse) {
+  input:not(.text-lg),
+  select:not(.text-lg),
+  textarea:not(.text-lg) {
+    font-size: max(16px, 1rem) !important;
+  }
 }
 
 /* User-interaction validity styling (browser-ui-theming) */
