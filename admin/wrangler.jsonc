@@ -1,0 +1,26 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "mecanify-admin",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Só existe em admin.mecanify.com.br, atrás do Cloudflare Access: sem workers.dev e sem URL de prévia.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "admin.mecanify.com.br", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": { "enabled": true },
+  "vars": {
+    "SUPABASE_URL": "https://uyoiauhiorvwwdkjyofs.supabase.co",
+    "SUPABASE_ANON_KEY": "sb_publishable_uecyGG9W32CbJDkpPeuR9A_ywREnnSw",
+    "API_URL": "https://app.mecanify.com.br/api/v1",
+    // Preenchidos ao criar a aplicação no Access. Vazios = a API do admin recusa tudo (503).
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
+  }
+  // Segredo: npx wrangler secret put SUPABASE_SERVICE_KEY
+}

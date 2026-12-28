@@ -1,0 +1,17 @@
+{
+  "name": "mecanify-admin",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc -p tsconfig.worker.json",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "jose": "^6.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4",
+    "typescript": "^5.7.3",
+    "wrangler": "^4.177.0"
+  }
+}
