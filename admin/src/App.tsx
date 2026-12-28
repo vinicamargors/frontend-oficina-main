@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Building2, Database, House, LogOut, Tag, Users, type LucideIcon } from 'lucide-react';
+import { Building2, Database, House, LogOut, Server, Tag, Users, type LucideIcon } from 'lucide-react';
 import { Logo } from '../../src/components/ui/Logo';
 import { ThemeToggle } from '../../src/components/ui/ThemeToggle';
 import { api, ErroApi, iniciar, NOME_PERFIL, type Eu, type Perfil } from './api';
@@ -9,12 +9,14 @@ import { Oficinas } from './paginas/Oficinas';
 import { Oficina } from './paginas/Oficina';
 import { Planos } from './paginas/Planos';
 import { Banco } from './paginas/Banco';
+import { Servidores } from './paginas/Servidores';
 import { Equipe } from './paginas/Equipe';
 
 const MENU: { id: string; rotulo: string; icone: LucideIcon; so?: Perfil[] }[] = [
   { id: 'inicio', rotulo: 'Início', icone: House },
   { id: 'oficinas', rotulo: 'Oficinas', icone: Building2 },
   { id: 'planos', rotulo: 'Planos', icone: Tag },
+  { id: 'servidor', rotulo: 'Servidor', icone: Server, so: ['SUPER_ADMIN'] },
   { id: 'banco', rotulo: 'Banco', icone: Database, so: ['SUPER_ADMIN'] },
   { id: 'equipe', rotulo: 'Equipe', icone: Users, so: ['SUPER_ADMIN'] },
 ];
@@ -117,7 +119,7 @@ function Casca({ eu, sair }: { eu: Eu; sair: () => void }) {
               key={id}
               href={`#/${id}`}
               aria-current={aba === id ? 'page' : undefined}
-              className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand md:min-h-10 md:flex-none md:flex-row md:justify-start md:gap-3 md:rounded-lg md:px-3 md:text-sm ${aba === id ? 'text-brand-ink md:bg-surface md:text-ink' : 'text-ink-muted hover:text-ink'}`}
+              className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand md:min-h-10 md:flex-none md:flex-row md:justify-start md:gap-3 md:rounded-lg md:px-3 md:text-sm ${aba === id ? 'text-brand-ink md:bg-surface md:text-ink' : 'text-ink-muted hover:text-ink'}`}
             >
               <Icone size={19} aria-hidden="true" className={aba === id ? 'text-brand-ink' : ''} />
               {r}
@@ -137,6 +139,7 @@ function Casca({ eu, sair }: { eu: Eu; sair: () => void }) {
         {aba === 'inicio' && <Inicio eu={eu} />}
         {aba === 'oficinas' && (rota[1] ? <Oficina key={rota[1]} id={rota[1]} eu={eu} /> : <Oficinas eu={eu} />)}
         {aba === 'planos' && <Planos eu={eu} />}
+        {aba === 'servidor' && <Servidores />}
         {aba === 'banco' && <Banco />}
         {aba === 'equipe' && <Equipe eu={eu} />}
       </main>

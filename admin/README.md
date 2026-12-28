@@ -12,6 +12,8 @@ Celular → Cloudflare Access → Worker mecanify-admin ─┬→ Supabase (leit
 - **Cliente real:** oficina com `empresa_teste = false` só muda depois de "Destravar edição".
 - **SQL:** roda como `admin_leitura`, que só tem SELECT no schema `public` (migration 121 do backend).
 
+- **Servidor:** um agente em cada VM (backend, `deploy/agente.py`) manda as métricas e busca pedidos de uma lista fechada. O painel nunca se conecta à VM. Exige a migration 122.
+
 ## Publicar (uma vez)
 
 1. Backend com `/api/v1/admin/empresas` em produção e migration 121 aplicada.

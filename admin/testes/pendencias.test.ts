@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import type { Oficina } from '../src/api';
-import { pendencias } from '../src/pendencias';
+import type { Oficina, Servidor } from '../src/api';
+import { pendencias, problemas } from '../src/pendencias';
 
 const AGORA = new Date('2026-12-28T01:30:00Z'); // ainda dia 27 em Brasília
 const base = {
@@ -28,4 +28,16 @@ it('parada a partir de 7 dias; oficina recém-criada tem prazo', () => {
 it('limite avisa em 90%; o mais grave vem primeiro', () => {
   expect(textos({ os_mes: 9, max_os_mes: 10, status_efetivo: 'ATRASADA' })).toEqual(['Pagamento atrasado', 'Usou 9 de 10 OS']);
   expect(textos({ notas_mes: 0, max_notas_mes: 0 })).toEqual([]);
+});
+
+it('servidor: saudável não aparece; sem sinal esconde o resto, que é velho', () => {
+  const v = (dados: object = {}, sinal_s = 10) => ({ nome: 'vm1', sinal_s, dados: {
+    disco_pct: 40, ram_pct: 50, containers: [{ servico: 'api', estado: 'running', saude: 'healthy' }], deploy: { ok: true, rodando: false },
+    backup: { ok: true, rodando: false, ultimo_ok: AGORA.getTime() / 1000 - 3600 }, ...dados } }) as unknown as Servidor;
+  const t = (...a: Parameters<typeof v>) => problemas(v(...a), AGORA.getTime()).map((p) => p.texto);
+  expect(t()).toEqual([]);
+  expect(t({ disco_pct: 99 }, 600)).toEqual(['Sem sinal há 10 min']);
+  expect(t({ ram_pct: 95, containers: [{ servico: 'api', estado: 'exited' }] })).toEqual(['API fora do ar', 'Memória em 95%']);
+  expect(t({ backup: { ok: true, rodando: false, ultimo_ok: AGORA.getTime() / 1000 - 30 * 3600 } })).toEqual(['Último backup há 30 horas']);
+  expect(t({ backup: { ok: false, rodando: true, ultimo_ok: null }, deploy: { ok: false, rodando: true } })).toEqual([]);
 });

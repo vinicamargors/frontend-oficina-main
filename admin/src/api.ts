@@ -23,6 +23,17 @@ export interface Plano {
   max_funcionarios: number | null; max_notas_mes: number | null; max_os_mes: number | null; recursos: Record<string, boolean>; ativo: boolean; visivel_publico: boolean; padrao_onboarding: boolean;
 }
 
+export interface Container { servico: string; estado: string; saude?: string | null; desde?: string; reinicios?: number; imagem_de?: string; cpu?: string; ram?: string; ram_pct?: string }
+export interface Servidor {
+  nome: string; sinal_s: number;
+  dados: {
+    cpu_pct: number; carga: number[]; nucleos: number; ram_total: number; ram_usada: number; ram_pct: number;
+    disco_total: number; disco_livre: number; disco_pct: number; ligada_s: number; commit: string;
+    containers: Container[]; deploy: { rodando: boolean; ok: boolean }; backup: { rodando: boolean; ok: boolean; ultimo_ok: number | null };
+  };
+}
+export interface AcaoVm { id: string; vm: string; acao: string; alvo: string | null; status: 'PENDENTE' | 'EXECUTANDO' | 'OK' | 'FALHOU'; resultado: string | null; pedido_por: string; criado_em: string }
+
 export const RECURSOS: Record<string, string> = {
   emissao_nfe: 'Notas fiscais', bot_whatsapp: 'Bot do WhatsApp', ia_audio: 'Áudio com IA', bi_financeiro: 'Relatórios financeiros', ponto_gps: 'Ponto com GPS',
 };

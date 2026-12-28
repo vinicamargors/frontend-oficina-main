@@ -78,7 +78,7 @@ describe('perfis', () => {
     ['SUPORTE', 'PATCH', `/oficinas/${TESTE}/assinatura`, 403], ['FINANCEIRO', 'PATCH', `/oficinas/${TESTE}/assinatura`, 200],
     ['FINANCEIRO', 'PUT', `/oficinas/${TESTE}`, 403], ['SUPORTE', 'PUT', `/oficinas/${TESTE}`, 200],
     ['COMERCIAL', 'POST', '/oficinas', 200], ['COMERCIAL', 'POST', `/oficinas/${TESTE}/usuarios`, 403], ['COMERCIAL', 'POST', `/oficinas/${TESTE}/cobranca`, 403],
-    ['FINANCEIRO', 'POST', '/banco/sql', 403], ['SUPORTE', 'GET', '/banco', 403], ['COMERCIAL', 'GET', '/equipe', 403], ['FINANCEIRO', 'GET', '/historico', 403],
+    ['FINANCEIRO', 'POST', '/banco/sql', 403], ['SUPORTE', 'GET', '/banco', 403], ['COMERCIAL', 'GET', '/equipe', 403], ['SUPORTE', 'GET', '/servidores', 403], ['FINANCEIRO', 'POST', '/servidores/vm1/pedidos', 403], ['FINANCEIRO', 'GET', '/historico', 403],
   ];
   it.each(casos)('%s %s %s → %i', async (p, metodo, caminho, status) => {
     perfil = p;
@@ -123,5 +123,18 @@ describe('ações', () => {
   it('senha da equipe não entra na trilha', async () => {
     await pedir('POST', '/equipe', { corpo: { nome: 'N', email: 'n@x.com', perfil: 'SUPORTE', senha: 'segredo-bem-longo' } });
     expect(JSON.stringify(chamadas.find((c) => c.url.includes('admin_audit_logs'))!.corpo)).not.toContain('segredo');
+  });
+  it('servidor: só a lista fechada passa, e a trilha vem antes do pedido', async () => {
+    const ir = (corpo: unknown, vm = 'vm1') => pedir('POST', `/servidores/${vm}/pedidos`, { corpo });
+    for (const c of [{ acao: 'shell' }, { acao: 'constructor' }, { acao: 'reiniciar' }, { acao: 'reiniciar', alvo: 'postgres' }, { acao: 'reiniciar', alvo: 'deploy' }, { acao: 'backup', alvo: 'api' }])
+      expect((await ir(c)).status).toBe(400);
+    expect((await ir({ acao: 'backup' }, 'vm1%26x')).status).toBe(404);
+    expect(chamadas).toEqual([]);
+    expect((await ir({ acao: 'reiniciar', alvo: 'api' })).status).toBe(200);
+    expect(chamadas.map((c) => c.url.split('/').pop())).toEqual(['admin_audit_logs', 'admin_vm_pedir']);
+    expect(chamadas[0].corpo).toMatchObject({ acao: 'VM_REINICIAR', alvo_id: 'vm1', detalhes: { servico: 'api' } });
+    chamadas = []; trilhaFalha = true;
+    expect((await ir({ acao: 'reiniciar', alvo: 'api' })).status).toBe(503);
+    expect(chamadas).toHaveLength(1);
   });
 });

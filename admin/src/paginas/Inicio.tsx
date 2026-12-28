@@ -1,6 +1,6 @@
 import { ChevronRight, CircleCheck } from 'lucide-react';
-import { useDados, type Eu, type Oficina } from '../api';
-import { pendencias } from '../pendencias';
+import { useDados, type Eu, type Oficina, type Servidor } from '../api';
+import { pendencias, problemas } from '../pendencias';
 import { Aviso, formatBRL, Linha, Lista, Skeleton } from '../ui';
 
 interface Saude { api: { ok: boolean; ms: number }; banco: { ok: boolean; ms: number } }
@@ -8,9 +8,13 @@ interface Saude { api: { ok: boolean; ms: number }; banco: { ok: boolean; ms: nu
 export function Inicio({ eu }: { eu: Eu }) {
   const { dados, erro, recarregar } = useDados<Oficina[]>('/oficinas');
   const saude = useDados<Saude>('/saude');
+  const servidores = useDados<{ vms: Servidor[] }>(eu.perfil === 'SUPER_ADMIN' ? '/servidores' : null);
 
   if (!dados) return erro ? <Aviso aoRepetir={recarregar}>{erro}</Aviso> : <Skeleton linhas={6} />;
-  const lista = pendencias(dados);
+  const lista = [
+    ...(servidores.dados?.vms ?? []).flatMap((v) => problemas(v).map((p) => ({ ...p, titulo: `Servidor ${v.nome}`, destino: '/servidor' }))),
+    ...pendencias(dados).map((p) => ({ texto: p.texto, grave: p.grave, titulo: p.oficina.nome, destino: `/oficinas/${p.oficina.empresa_id}` })),
+  ];
   const reais = dados.filter((o) => !o.empresa_teste && o.ativo);
   const pagantes = reais.filter((o) => (o.mrr ?? 0) > 0);
   const n = lista.length;
@@ -28,17 +32,17 @@ export function Inicio({ eu }: { eu: Eu }) {
     <>
       <p className="text-sm text-ink-muted">Olá, {eu.nome.split(' ')[0]}</p>
       <h1 className="mb-5 mt-1 text-2xl font-semibold leading-tight text-balance md:text-[1.75rem]">
-        {n === 0 ? 'Nenhuma oficina pede atenção hoje' : n === 1 ? '1 ponto pede atenção hoje' : `${n} pontos pedem atenção hoje`}
+        {n === 0 ? 'Nada pede atenção hoje' : n === 1 ? '1 ponto pede atenção hoje' : `${n} pontos pedem atenção hoje`}
       </h1>
       {erro && <div className="mb-4"><Aviso aoRepetir={recarregar}>{erro}</Aviso></div>}
 
       {n > 0 ? (
         <Lista>
           {lista.map((p, i) => (
-            <Linha key={i} aoClicar={() => { window.location.hash = `/oficinas/${p.oficina.empresa_id}`; }}>
+            <Linha key={i} aoClicar={() => { window.location.hash = p.destino; }}>
               <span className="flex items-center gap-3">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{p.oficina.nome}</span>
+                  <span className="block truncate font-medium">{p.titulo}</span>
                   <span className={`block text-sm ${p.grave ? 'text-danger' : 'text-ink-muted'}`}>{p.texto}</span>
                 </span>
                 <ChevronRight size={18} className="shrink-0 text-ink-subtle" aria-hidden="true" />

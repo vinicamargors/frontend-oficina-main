@@ -8,7 +8,7 @@ interface Membro { user_id: string; email: string; nome: string; perfil: Perfil;
 interface Registro { id: string; admin_email: string; acao: string; alvo_tipo: string | null; alvo_id: string | null; detalhes: Record<string, unknown>; created_at: string }
 
 const PODE: Record<Perfil, string> = {
-  SUPER_ADMIN: 'Tudo, inclusive banco e equipe',
+  SUPER_ADMIN: 'Tudo, inclusive servidores, banco e equipe',
   FINANCEIRO: 'Assinaturas, cobranças e planos. Vê as oficinas',
   SUPORTE: 'Oficinas e usuários. Não vê valores',
   COMERCIAL: 'Cria oficinas. Vê planos e uso',
@@ -16,6 +16,7 @@ const PODE: Record<Perfil, string> = {
 const ACAO: Record<string, string> = {
   EMPRESA_CRIAR: 'Criou oficina', EMPRESA_EDITAR: 'Editou oficina', USUARIO_CRIAR: 'Criou usuário', USUARIO_EDITAR: 'Editou usuário', ASSINATURA_EDITAR: 'Alterou assinatura', COBRANCA_EMITIR: 'Gerou cobrança',
   PLANO_CRIAR: 'Criou plano', PLANO_EDITAR: 'Editou plano', EQUIPE_CRIAR: 'Adicionou à equipe', EQUIPE_EDITAR: 'Mudou acesso da equipe', SQL_LEITURA: 'Consultou o banco',
+  VM_REINICIAR: 'Reiniciou serviço', VM_ATUALIZAR: 'Buscou atualização no servidor', VM_BACKUP: 'Pediu backup', VM_LOGS: 'Leu logs do servidor',
 };
 
 export function Equipe({ eu }: { eu: Eu }) {

@@ -1,4 +1,4 @@
-import type { Oficina } from './api';
+import type { Oficina, Servidor } from './api';
 
 export interface Pendencia { oficina: Oficina; tipo: 'atrasada' | 'cancelando' | 'teste' | 'limite' | 'parada'; texto: string; grave: boolean }
 
@@ -35,4 +35,29 @@ export function pendencias(oficinas: Oficina[], agora = new Date()): Pendencia[]
   }
   const ordem = ['atrasada', 'cancelando', 'teste', 'limite', 'parada'];
   return lista.sort((a, b) => ordem.indexOf(a.tipo) - ordem.indexOf(b.tipo));
+}
+
+export const NOME_SERVICO: Record<string, string> = { api: 'API', web: 'Site', 'whatsapp-bot': 'Bot do WhatsApp', cloudflared: 'Túnel da Cloudflare' };
+export const SEM_SINAL_S = 120;
+
+/** Problemas de um servidor, do mais grave para o menos. Sem sinal, o resto dos dados é velho e não conta. */
+export function problemas(v: Servidor, agora = Date.now()): { texto: string; grave: boolean }[] {
+  if (v.sinal_s > SEM_SINAL_S) return [{ texto: `Sem sinal há ${Math.round(v.sinal_s / 60)} min`, grave: true }];
+  const d = v.dados;
+  const lista: { texto: string; grave: boolean }[] = [];
+  for (const c of d.containers ?? []) {
+    const nome = NOME_SERVICO[c.servico] ?? c.servico;
+    if (c.estado !== 'running') lista.push({ texto: `${nome} fora do ar`, grave: true });
+    else if (c.saude === 'unhealthy') lista.push({ texto: `${nome} no ar, mas sem responder`, grave: true });
+  }
+  if (d.disco_pct >= 85) lista.push({ texto: `Disco ${Math.round(d.disco_pct)}% cheio`, grave: d.disco_pct >= 95 });
+  if (d.ram_pct >= 90) lista.push({ texto: `Memória em ${Math.round(d.ram_pct)}%`, grave: false });
+  if (d.deploy && !d.deploy.ok && !d.deploy.rodando) lista.push({ texto: 'A última atualização falhou', grave: true });
+  if (d.backup && !d.backup.rodando) {
+    const horas = d.backup.ultimo_ok ? (agora / 1000 - d.backup.ultimo_ok) / 3600 : null;
+    if (!d.backup.ok) lista.push({ texto: 'O último backup falhou', grave: true });
+    else if (horas === null) lista.push({ texto: 'Nenhum backup registrado neste servidor', grave: true });
+    else if (horas > 26) lista.push({ texto: `Último backup há ${Math.round(horas)} horas`, grave: true });
+  }
+  return lista.sort((a, b) => Number(b.grave) - Number(a.grave));
 }

@@ -10,6 +10,12 @@ interface Ctx { req: Request; env: Env; url: URL; p: string[]; m: Membro }
 type Rota = [metodo: string, caminho: RegExp, perfis: Perfil[] | 'todos', acao: (c: Ctx) => Promise<unknown>];
 
 const ID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
+const VM = '([A-Za-z0-9._-]{1,64})';
+const SERVICOS = ['api', 'web', 'whatsapp-bot', 'cloudflared'];
+/** Lista fechada. O banco (migration 122) e o agente conferem a mesma lista. */
+const PEDIDOS: Record<string, (string | null)[]> = {
+  reiniciar: SERVICOS, logs: [...SERVICOS, 'deploy', 'backup', 'agente'], atualizar: [null], backup: [null],
+};
 const PERFIS: Perfil[] = ['SUPER_ADMIN', 'FINANCEIRO', 'SUPORTE', 'COMERCIAL'];
 
 async function corpo(req: Request): Promise<Record<string, unknown>> {
@@ -188,6 +194,31 @@ const rotas: Rota[] = [
     // A proteção de verdade está no banco: a função roda como `admin_leitura`, que só tem SELECT (migration 121).
     const linhas = await banco<string[]>(env, 'rpc/admin_sql_leitura', { method: 'POST', body: JSON.stringify({ p_sql: sql }) });
     return { linhas: linhas.slice(0, 100).map((l) => JSON.parse(l)), cortado: linhas.length > 100 };
+  }],
+
+  // Servidores da Oracle: o agente de cada VM (backend, deploy/agente.py) manda as métricas e busca os pedidos daqui.
+  ['GET', /^\/servidores$/, [], async ({ env }) => {
+    const [vms, abertos] = await Promise.all([
+      banco<{ nome: string; dados: unknown; visto_em: string }[]>(env, 'admin_vms?select=nome,dados,visto_em&order=nome'),
+      banco<unknown[]>(env, 'admin_vm_comandos?select=id,vm,acao,alvo,status,resultado,pedido_por,criado_em&acao=neq.logs&order=criado_em.desc&limit=10'),
+    ]);
+    // A idade do sinal é calculada aqui: o relógio do celular pode estar errado.
+    return { vms: vms.map((v) => ({ ...v, sinal_s: Math.max(0, Math.round((Date.now() - Date.parse(v.visto_em)) / 1000)) })), acoes: abertos };
+  }],
+  ['GET', new RegExp(`^/servidores/${VM}/historico$`), [], ({ env, p }) =>
+    banco(env, `admin_vm_historico?select=em,cpu_pct,ram_pct&vm=eq.${p[0]}&order=em.desc&limit=288`)],
+  ['POST', new RegExp(`^/servidores/${VM}/pedidos$`), [], async ({ req, env, m, p }) => {
+    const d = await corpo(req);
+    const acao = String(d.acao ?? '');
+    const alvo = d.alvo == null ? null : String(d.alvo);
+    if (!Object.hasOwn(PEDIDOS, acao) || !PEDIDOS[acao].includes(alvo)) throw new Erro(400, 'Ação não permitida.');
+    await registrar(env, req, m, `VM_${acao.toUpperCase()}`, 'vm', p[0], alvo ? { servico: alvo } : {});
+    return { id: await banco<string>(env, 'rpc/admin_vm_pedir', { method: 'POST', body: JSON.stringify({ p_vm: p[0], p_acao: acao, p_alvo: alvo, p_por: m.email }) }) };
+  }],
+  ['GET', new RegExp(`^/servidores/pedidos/${ID}$`), [], async ({ env, p }) => {
+    const [c] = await banco<unknown[]>(env, `admin_vm_comandos?select=id,vm,acao,alvo,status,resultado&id=eq.${p[0]}`);
+    if (!c) throw new Erro(404, 'Pedido não encontrado.');
+    return c;
   }],
 ];
 
