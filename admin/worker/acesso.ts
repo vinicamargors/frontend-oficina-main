@@ -10,6 +10,10 @@ export interface Env {
   ACCESS_AUD: string;
   /** Segredo do Worker (`wrangler secret put`). */
   SUPABASE_SERVICE_KEY: string;
+  /** Cofre (opcionais; sem eles a tela explica o que falta). OCI_CONFIG é o trecho que a Oracle mostra ao criar a API key. */
+  OCI_CONFIG?: string;
+  OCI_PRIVATE_KEY?: string;
+  OCI_SECRET_OCID?: string;
 }
 
 export type Perfil = 'SUPER_ADMIN' | 'FINANCEIRO' | 'SUPORTE' | 'COMERCIAL';

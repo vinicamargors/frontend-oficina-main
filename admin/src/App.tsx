@@ -9,7 +9,7 @@ import { Oficinas } from './paginas/Oficinas';
 import { Oficina } from './paginas/Oficina';
 import { Planos } from './paginas/Planos';
 import { Banco } from './paginas/Banco';
-import { Servidores } from './paginas/Servidores';
+import { Servidor } from './paginas/Servidores';
 import { Equipe } from './paginas/Equipe';
 
 const MENU: { id: string; rotulo: string; icone: LucideIcon; so?: Perfil[] }[] = [
@@ -139,7 +139,7 @@ function Casca({ eu, sair }: { eu: Eu; sair: () => void }) {
         {aba === 'inicio' && <Inicio eu={eu} />}
         {aba === 'oficinas' && (rota[1] ? <Oficina key={rota[1]} id={rota[1]} eu={eu} /> : <Oficinas eu={eu} />)}
         {aba === 'planos' && <Planos eu={eu} />}
-        {aba === 'servidor' && <Servidores />}
+        {aba === 'servidor' && <Servidor />}
         {aba === 'banco' && <Banco />}
         {aba === 'equipe' && <Equipe eu={eu} />}
       </main>

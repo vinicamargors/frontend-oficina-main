@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, useDados, type AcaoVm, type Container, type Servidor } from '../api';
 import { NOME_SERVICO, problemas, SEM_SINAL_S } from '../pendencias';
-import { Aviso, Badge, Button, dataHora, Field, Folha, Linha, Lista, Panel, Skeleton, tamanho, Titulo } from '../ui';
+import { Aviso, Badge, Button, dataHora, Field, Folha, Linha, Lista, Panel, Skeleton, Tabs, tamanho, Titulo } from '../ui';
+import { Cofre } from './Cofre';
 
 type Pedido = { vm: string; acao: 'reiniciar' | 'atualizar' | 'backup'; alvo: string | null };
 const ALVOS_LOG: [string, string][] = [...Object.entries(NOME_SERVICO), ['deploy', 'Atualizações'], ['backup', 'Backup'], ['agente', 'Agente do painel']];
@@ -22,7 +23,18 @@ function duracao(s: number) {
   return s < 172_800 ? `${Math.round(s / 3600)} horas` : `${Math.floor(s / 86_400)} dias`;
 }
 
-export function Servidores() {
+export function Servidor() {
+  const [aba, setAba] = useState('servidores');
+  return (
+    <>
+      <Titulo>Servidor</Titulo>
+      <Tabs rotuloGrupo="Servidor" ativo={aba} aoMudar={setAba} idPainel="painel-servidor" itens={[{ id: 'servidores', rotulo: 'Servidores' }, { id: 'cofre', rotulo: 'Cofre de senhas' }]} />
+      <div id="painel-servidor" role="tabpanel" aria-labelledby={`aba-${aba}`} className="mt-5">{aba === 'servidores' ? <Servidores /> : <Cofre />}</div>
+    </>
+  );
+}
+
+function Servidores() {
   const { dados, erro, recarregar } = useDados<{ vms: Servidor[]; acoes: AcaoVm[] }>('/servidores');
   const [pedido, setPedido] = useState<Pedido | null>(null);
   const [logs, setLogs] = useState<{ vm: string; alvo: string } | null>(null);
@@ -36,7 +48,6 @@ export function Servidores() {
 
   return (
     <>
-      <Titulo>Servidores</Titulo>
       {erro && <div className="mb-4"><Aviso aoRepetir={recarregar}>{erro}</Aviso></div>}
       {!dados && !erro && <Skeleton linhas={6} />}
       {dados && !dados.vms.length && (

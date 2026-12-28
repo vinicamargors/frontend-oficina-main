@@ -8,7 +8,7 @@ interface Membro { user_id: string; email: string; nome: string; perfil: Perfil;
 interface Registro { id: string; admin_email: string; acao: string; alvo_tipo: string | null; alvo_id: string | null; detalhes: Record<string, unknown>; created_at: string }
 
 const PODE: Record<Perfil, string> = {
-  SUPER_ADMIN: 'Tudo, inclusive servidores, banco e equipe',
+  SUPER_ADMIN: 'Tudo, inclusive servidores, cofre, banco e equipe',
   FINANCEIRO: 'Assinaturas, cobranças e planos. Vê as oficinas',
   SUPORTE: 'Oficinas e usuários. Não vê valores',
   COMERCIAL: 'Cria oficinas. Vê planos e uso',
@@ -17,6 +17,7 @@ const ACAO: Record<string, string> = {
   EMPRESA_CRIAR: 'Criou oficina', EMPRESA_EDITAR: 'Editou oficina', USUARIO_CRIAR: 'Criou usuário', USUARIO_EDITAR: 'Editou usuário', ASSINATURA_EDITAR: 'Alterou assinatura', COBRANCA_EMITIR: 'Gerou cobrança',
   PLANO_CRIAR: 'Criou plano', PLANO_EDITAR: 'Editou plano', EQUIPE_CRIAR: 'Adicionou à equipe', EQUIPE_EDITAR: 'Mudou acesso da equipe', SQL_LEITURA: 'Consultou o banco',
   VM_REINICIAR: 'Reiniciou serviço', VM_ATUALIZAR: 'Buscou atualização no servidor', VM_BACKUP: 'Pediu backup', VM_LOGS: 'Leu logs do servidor',
+  COFRE_REVELAR: 'Viu um segredo', COFRE_TROCAR: 'Trocou um segredo', COFRE_CRIAR: 'Criou um segredo', COFRE_REMOVER: 'Removeu um segredo', COFRE_VOLTAR: 'Voltou a versão do cofre',
 };
 
 export function Equipe({ eu }: { eu: Eu }) {
@@ -35,6 +36,7 @@ function Pessoas({ eu }: { eu: Eu }) {
   const [aberto, setAberto] = useState<Membro | 'novo' | null>(null);
   const m = aberto === 'novo' ? null : aberto;
   return (
+    <>
     <div className="space-y-4">
       <Button icone={Plus} onClick={() => setAberto('novo')}>Adicionar pessoa</Button>
       {erro && <Aviso aoRepetir={recarregar}>{erro}</Aviso>}
@@ -47,6 +49,7 @@ function Pessoas({ eu }: { eu: Eu }) {
               {x.email !== eu.email && <Button variante="fantasma" tamanho="sm" onClick={() => setAberto(x)} aria-label={`Editar ${x.nome}`}>Editar</Button>}</span>
           </span>
         </Linha>))}</Lista>}
+    </div>
       {aberto && (
         <Formulario titulo={m ? `Acesso de ${m.nome}` : 'Adicionar pessoa'} botao={m ? 'Salvar acesso' : 'Adicionar pessoa'} fechar={() => setAberto(null)} enviar={async (f) => {
           await api(m ? `/equipe/${m.user_id}` : '/equipe', m ? 'PUT' : 'POST', m ? { perfil: f.perfil, ativo: f.ativo === 'sim' } : f);
@@ -62,7 +65,7 @@ function Pessoas({ eu }: { eu: Eu }) {
           {m && <Field rotulo="Acesso ao painel"><select name="ativo" defaultValue={m.ativo ? 'sim' : 'nao'}><option value="sim">Liberado</option><option value="nao">Bloqueado</option></select></Field>}
         </Formulario>
       )}
-    </div>
+    </>
   );
 }
 

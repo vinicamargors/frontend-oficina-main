@@ -4,6 +4,7 @@
  * que confere o perfil de novo e grava a trilha.
  */
 import { banco, cabecalhosServico, Erro, exigirAccess, exigirMembro, registrar, type Env, type Membro, type Perfil } from './acesso';
+import { abrir, CATALOGO, diferenca, gravar, infoDe, lerArquivo, linhaSegura, mascara, trocar, versoes, voltarPara } from './cofre';
 import { filtroBusca, limparLinha, TABELAS } from './tabelas';
 
 interface Ctx { req: Request; env: Env; url: URL; p: string[]; m: Membro }
@@ -58,6 +59,13 @@ function camposPlano(d: Record<string, unknown>): Record<string, unknown> {
   const v = Object.fromEntries(Object.entries(d).filter(([k]) => livres.includes(k)));
   if (!Object.keys(v).length) throw new Erro(400, 'Nada para salvar.');
   return v;
+}
+
+/** Chave de serviço errada derruba o app inteiro: testa contra o banco antes de gravar. */
+async function conferirSupabase(env: Env, chave: string): Promise<void> {
+  const r = await fetch(`${env.SUPABASE_URL}/rest/v1/admin_equipe?select=user_id&limit=1`, { headers: cabecalhosServico({ ...env, SUPABASE_SERVICE_KEY: chave }) }).catch(() => null);
+  if (!r || r.status >= 500) throw new Erro(503, 'Não consegui testar a chave no Supabase agora. Nada foi trocado.');
+  if (!r.ok) throw new Erro(400, 'O Supabase recusou esta chave. Nada foi trocado.');
 }
 
 const rotas: Rota[] = [
@@ -219,6 +227,54 @@ const rotas: Rota[] = [
     const [c] = await banco<unknown[]>(env, `admin_vm_comandos?select=id,vm,acao,alvo,status,resultado&id=eq.${p[0]}`);
     if (!c) throw new Erro(404, 'Pedido não encontrado.');
     return c;
+  }],
+
+  // Cofre (OCI Vault). A trilha guarda o nome da variável e quem mexeu; o valor, nunca.
+  ['GET', /^\/cofre$/, [], async ({ env }) => {
+    const c = await abrir(env);
+    const v = lerArquivo(c.texto);
+    return {
+      versao: c.versao,
+      variaveis: [...v].map(([nome, valor]) => ({ nome, mascara: mascara(nome, valor), vazia: !valor, ...infoDe(nome) })),
+      disponiveis: Object.keys(CATALOGO).filter((n) => !v.has(n)).sort(),
+    };
+  }],
+  ['POST', /^\/cofre\/([A-Za-z_][A-Za-z0-9_]{0,63})\/revelar$/, [], async ({ req, env, m, p: [nome] }) => {
+    const v = lerArquivo((await abrir(env)).texto);
+    if (!v.has(nome)) throw new Erro(404, 'Esta variável não está no cofre.');
+    await registrar(env, req, m, 'COFRE_REVELAR', 'cofre', nome);
+    return { valor: v.get(nome) };
+  }],
+  ['PUT', /^\/cofre\/([A-Za-z_][A-Za-z0-9_]{0,63})$/, [], async ({ req, env, m, p: [nome] }) => {
+    const d = await corpo(req);
+    const valor = d.valor === null ? null : typeof d.valor === 'string' ? d.valor.trim() : undefined;
+    if (valor === undefined || valor === '') throw new Erro(400, 'Informe o valor novo.');
+    const c = await abrir(env);
+    if (d.versao !== c.versao) throw new Erro(409, 'O cofre mudou desde que você abriu a tela. Recarregue e tente de novo.');
+    const existe = lerArquivo(c.texto).has(nome);
+    if (!existe && (valor === null || !Object.hasOwn(CATALOGO, nome))) throw new Erro(400, 'Esta variável não é usada pelo Mecanify.');
+    if (valor === null && infoDe(nome).essencial) throw new Erro(400, 'O app não funciona sem esta variável. Troque o valor em vez de remover.');
+    if (/_TAG$/.test(nome) && valor && !/^(main|[0-9a-f]{40})$/.test(valor)) throw new Erro(400, 'Use o código completo da versão (40 caracteres) ou main.');
+    if (valor !== null) linhaSegura(nome, valor);
+    if (nome === 'SUPABASE_SERVICE_KEY' && valor) await conferirSupabase(env, valor);
+    await registrar(env, req, m, valor === null ? 'COFRE_REMOVER' : existe ? 'COFRE_TROCAR' : 'COFRE_CRIAR', 'cofre', nome, { versao_anterior: c.versao });
+    await gravar(env, c, trocar(c.texto, nome, valor));
+    return { ok: true };
+  }],
+  ['GET', /^\/cofre\/versoes$/, [], ({ env }) => versoes(env)],
+  ['GET', /^\/cofre\/versoes\/(\d{1,6})$/, [], async ({ env, p: [n] }) => {
+    const [atual, antiga] = await Promise.all([abrir(env), abrir(env, Number(n))]);
+    return { versao: atual.versao, mudancas: diferenca(lerArquivo(atual.texto), lerArquivo(antiga.texto)) };
+  }],
+  ['POST', /^\/cofre\/versoes\/(\d{1,6})\/voltar$/, [], async ({ req, env, m, p: [n] }) => {
+    const [d, c, antiga] = [await corpo(req), await abrir(env), await abrir(env, Number(n))];
+    if (d.versao !== c.versao) throw new Erro(409, 'O cofre mudou desde que você abriu a tela. Recarregue e tente de novo.');
+    if (Number(n) === c.versao) throw new Erro(400, 'Esta já é a versão em uso.');
+    const falta = Object.keys(CATALOGO).filter((k) => CATALOGO[k].essencial && lerArquivo(c.texto).has(k) && !lerArquivo(antiga.texto).get(k));
+    if (falta.length) throw new Erro(400, `A versão ${n} não tem ${falta.join(', ')}. O app não funcionaria.`);
+    await registrar(env, req, m, 'COFRE_VOLTAR', 'cofre', `versão ${n}`, { versao_anterior: c.versao });
+    await voltarPara(env, c, Number(n));
+    return { ok: true };
   }],
 ];
 
