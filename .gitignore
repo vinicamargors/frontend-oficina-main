@@ -16,3 +16,7 @@ dist-ssr
 prints/
 test-results/
 playwright-report/
+
+# Worker do admin
+.wrangler/
+.dev.vars
