@@ -9,7 +9,7 @@ const EFEITO: Record<string, string> = {
   api: 'As oficinas atendidas por este servidor podem ver erro por até 1 minuto. Quem estiver salvando algo pode precisar repetir.',
   web: 'O app pode não abrir por alguns segundos para quem estiver neste servidor.',
   'whatsapp-bot': 'O bot fica sem responder por cerca de 1 minuto. O pareamento do chip continua.',
-  cloudflared: 'As conexões deste servidor caem por alguns segundos e o outro servidor assume, se estiver no ar.',
+  cloudflared: 'As conexões deste servidor com a internet caem por alguns segundos.',
   atualizar: 'Busca a versão mais nova publicada na main. Isso já acontece sozinho a cada 2 minutos. Se houver versão nova, os serviços reiniciam.',
   backup: 'Copia o banco e os arquivos para o armazenamento da Oracle. O backup de hoje é substituído pelo novo.',
 };
@@ -170,7 +170,7 @@ function Confirmar({ p, vms, fechar, feito }: { p: Pedido; vms: Servidor[]; fech
   return (
     <Folha aberto titulo={`${nomeAcao(p)} em ${p.vm}?`} aoCancelar={fechar} fecharNoFundo={false} bloquearFechar={indo}>
       <p className="text-sm text-ink-muted">{EFEITO[p.alvo ?? p.acao]}</p>
-      {derruba && !outroNoAr && <Aviso>O outro servidor não está saudável. Se você continuar, o app das oficinas pode sair do ar.</Aviso>}
+      {derruba && !outroNoAr && <Aviso>{vms.length > 1 ? 'O outro servidor não está saudável.' : 'Este é o único servidor.'} O app sai do ar para todas as oficinas até o serviço voltar.</Aviso>}
       {erro && <Aviso>{erro}</Aviso>}
       <div className="flex justify-end gap-2">
         <Button variante="fantasma" onClick={fechar} disabled={indo}>Cancelar</Button>
