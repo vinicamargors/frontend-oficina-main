@@ -19,8 +19,8 @@
     "SUPABASE_ANON_KEY": "sb_publishable_uecyGG9W32CbJDkpPeuR9A_ywREnnSw",
     "API_URL": "https://app.mecanify.com.br/api/v1",
     // Preenchidos ao criar a aplicação no Access. Vazios = a API do admin recusa tudo (503).
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    "ACCESS_TEAM_DOMAIN": "https://lingering-mode-e730.cloudflareaccess.com",
+    "ACCESS_AUD": "1bd7669e36b80b652689ab780e4d6b46b88b94fad4cb15d9ed025d0a5d7fb37b"
   }
   // Segredo: npx wrangler secret put SUPABASE_SERVICE_KEY
 }
